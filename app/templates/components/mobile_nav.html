@@ -1,35 +1,190 @@
-<!-- Mobile Thumb-Friendly Bottom Navigation Bar -->
+<!-- Condensed Phone-Only Bottom Dock, Filter Strips, Search & System Menu -->
 <nav id="mobileBottomNav" aria-label="Mobile quick navigation"
-	class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-xl border-t border-zinc-200 dark:border-zinc-800 px-2 pt-1.5 pb-safe shadow-[0_-8px_30px_rgba(0,0,0,0.18)]">
-	<div class="grid grid-cols-5 items-center gap-1 max-w-md mx-auto">
-		<button type="button" onclick="window.openMobileSearch()"
-			class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
-			<i data-lucide="search" class="w-5 h-5"></i>
-			<span class="text-[10px] font-bold tracking-tight">Search</span>
-		</button>
+	class="md:hidden fixed bottom-0 inset-x-0 z-40 pointer-events-none flex flex-col items-stretch">
 
-		<button type="button" onclick="window.toggleSortMenu(); event.stopPropagation();"
-			class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all relative">
-			<i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
-			<span class="text-[10px] font-bold tracking-tight">Filters</span>
-		</button>
+	<!-- Floating Sort, View & System Sheet -->
+	<div id="mobileMoreSheet"
+		class="hidden pointer-events-auto mx-2 mb-1.5 p-3 rounded-2xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl flex-col gap-3 max-h-[65dvh] overflow-y-auto custom-scrollbar">
 
-		<button type="button" onclick="window.openModal()"
-			class="min-h-[46px] mx-1 flex items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black">
-			<i data-lucide="plus" class="w-5 h-5"></i>
-			<span class="text-[11px] uppercase tracking-wider">Add</span>
-		</button>
+		<div>
+			<div
+				class="text-[9px] font-black uppercase tracking-widest text-zinc-400 dark:text-zinc-500 mb-1.5 px-1 flex items-center gap-1.5">
+				<i data-lucide="list-ordered" class="w-3 h-3"></i> Ordering
+			</div>
+			<div class="flex flex-col gap-1.5">
+				<div id="mobileSortFieldFilters"
+					class="flex items-center justify-between gap-1 p-1 bg-zinc-100 dark:bg-black/30 rounded-xl overflow-x-auto no-scrollbar whitespace-nowrap w-full">
+				</div>
+				<div id="mobileSortDirectionFilters"
+					class="grid grid-cols-2 gap-1.5 p-1 bg-zinc-100 dark:bg-black/30 rounded-xl">
+				</div>
+			</div>
+		</div>
 
-		<button type="button" id="bottomAggModeBtn" onclick="window.toggleAggregationMode()"
-			class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
-			<i data-lucide="folder-tree" class="w-5 h-5"></i>
-			<span class="text-[10px] font-bold tracking-tight">Groups</span>
-		</button>
+		<div>
+			<div
+				class="text-[9px] font-black uppercase tracking-widest text-zinc-400 dark:text-zinc-500 mb-1.5 px-1 flex items-center gap-1.5">
+				<i data-lucide="layout" class="w-3 h-3"></i> View &amp; Tools
+			</div>
+			<div class="grid grid-cols-5 gap-1.5">
+				<button type="button" onclick="setViewMode('grid')" aria-label="Grid View" title="Grid View"
+					class="view-grid-btn py-2 rounded-xl text-zinc-400 flex flex-col items-center justify-center gap-0.5 transition-all bg-zinc-200/50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
+					<i data-lucide="layout-grid" class="w-4 h-4"></i>
+					<span class="text-[8px] font-bold uppercase">Grid</span>
+				</button>
+				<button type="button" onclick="setViewMode('list')" aria-label="List View" title="List View"
+					class="view-list-btn py-2 rounded-xl text-zinc-400 flex flex-col items-center justify-center gap-0.5 transition-all bg-zinc-200/50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
+					<i data-lucide="list" class="w-4 h-4"></i>
+					<span class="text-[8px] font-bold uppercase">List</span>
+				</button>
+				<button type="button" onclick="window.toggleTheme()" aria-label="Toggle Theme" title="Toggle Theme"
+					class="py-2 rounded-xl text-zinc-600 dark:text-zinc-300 flex flex-col items-center justify-center gap-0.5 transition-all bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 active:scale-95">
+					<i data-lucide="sun" id="themeIconBottom" class="w-4 h-4"></i>
+					<span class="text-[8px] font-bold uppercase">Theme</span>
+				</button>
+				<button type="button" id="mobileBottomCalendarBtn"
+					onclick="window.closeMobileMoreSheet?.(); window.openCalendarModal?.();"
+					aria-label="Release Calendar" title="Release Calendar"
+					class="py-2 rounded-xl text-zinc-600 dark:text-zinc-300 flex flex-col items-center justify-center gap-0.5 transition-all bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 active:scale-95">
+					<i data-lucide="calendar" class="w-4 h-4"></i>
+					<span class="text-[8px] font-bold uppercase">Dates</span>
+				</button>
+				<button type="button" id="mobileBottomStatsBtn"
+					onclick="window.closeMobileMoreSheet?.(); window.openStatsModal?.();" aria-label="Library Stats"
+					title="Library Stats"
+					class="py-2 rounded-xl text-zinc-600 dark:text-zinc-300 flex flex-col items-center justify-center gap-0.5 transition-all bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 active:scale-95">
+					<i data-lucide="pie-chart" class="w-4 h-4"></i>
+					<span class="text-[8px] font-bold uppercase">Stats</span>
+				</button>
+			</div>
+		</div>
 
-		<button type="button" id="mobileBottomCalendarBtn" onclick="window.openCalendarModal?.()"
-			class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
-			<i data-lucide="calendar" class="w-5 h-5"></i>
-			<span class="text-[10px] font-bold tracking-tight">Calendar</span>
+		<div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-800">
+			<button type="button" onclick="window.closeMobileMoreSheet?.(); window.openSettingsModal?.();"
+				class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all">
+				<i data-lucide="settings" class="w-3.5 h-3.5"></i> Settings
+			</button>
+			<button type="button" onclick="window.closeMobileMoreSheet?.(); openExportModal();"
+				class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all">
+				<i data-lucide="download" class="w-3.5 h-3.5"></i> Export
+			</button>
+			<button type="button" onclick="window.closeMobileMoreSheet?.(); openInfoModal();"
+				class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all">
+				<i data-lucide="info" class="w-3.5 h-3.5"></i> Info
+			</button>
+		</div>
+	</div>
+
+	<!-- Floating Bottom Search Drawer -->
+	<div id="mobileSearchDrawer"
+		class="hidden pointer-events-auto mx-2 mb-1.5 px-3 py-2 rounded-2xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl items-center gap-2">
+		<i data-lucide="search" class="w-4 h-4 text-zinc-400 shrink-0"></i>
+		<input type="text" id="mobileSearchInput" placeholder="Search library..."
+			class="w-full bg-transparent text-base text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none font-medium min-w-0">
+		<button type="button" id="mobileClearSearchBtn" onpointerdown="clearSearch(); event.preventDefault();"
+			aria-label="Clear search"
+			class="hidden p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white shrink-0">
+			<i data-lucide="x" class="w-3.5 h-3.5"></i>
 		</button>
+		<button type="button" onclick="window.toggleMobileSearchDrawer(false)" aria-label="Close search"
+			class="p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 shrink-0">
+			<i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+		</button>
+	</div>
+
+	<!-- Compact Status (Top) & Media Type (Bottom) Rows Above Bottom Bar -->
+	<div id="mobileFilterStrip"
+		class="pointer-events-auto px-1.5 py-1 bg-white/90 dark:bg-[#0c0c0e]/90 backdrop-blur-xl border-t border-zinc-200/80 dark:border-zinc-800/80 flex flex-col gap-1">
+		<div id="mobileBottomGroupFilters" class="hidden items-center gap-1 overflow-x-auto no-scrollbar"></div>
+		<div id="mobileBottomRatingFilters" class="hidden items-center gap-1 overflow-x-auto no-scrollbar"></div>
+		<div id="mobileBottomStatusFilters" class="flex items-center gap-1 overflow-x-auto no-scrollbar"></div>
+		<div id="mobileBottomTypeFilters" class="flex items-center gap-1 overflow-x-auto no-scrollbar"></div>
+	</div>
+
+	<!-- Main Condensed Bottom Bar: Left (Details, Multi, Hidden, Only, View) | Center (Search, Add) | Right (Filters, Groups, Menu) -->
+	<div
+		class="pointer-events-auto bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-xl border-t border-zinc-200 dark:border-zinc-800 px-1.5 pt-1 pb-safe shadow-[0_-8px_30px_rgba(0,0,0,0.22)]">
+		<div class="flex items-center justify-between gap-1 w-full">
+			<!-- Left Controls -->
+			<div class="flex items-center gap-1 flex-1 justify-stretch min-w-0">
+				<button type="button" id="mobileDockDetailsBtn" onclick="toggleDetails()" aria-label="Toggle Details"
+					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+					<i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
+					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Details</span>
+				</button>
+
+				<button type="button" id="mobileDockMultiBtn" onclick="toggleMultiSelect()"
+					aria-label="Multi-Select Mode"
+					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+					<i data-lucide="list-checks" class="w-4 h-4 shrink-0"></i>
+					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Multi</span>
+				</button>
+
+				<button type="button" id="mobileDockHiddenBtn" onclick="toggleHidden()" aria-label="Show Hidden Items"
+					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+					<i data-lucide="shield-off" class="w-4 h-4 shrink-0"></i>
+					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Hidden</span>
+				</button>
+
+				<button type="button" id="mobileDockHiddenOnlyBtn" onclick="toggleHiddenOnly()"
+					aria-label="Show Only Hidden"
+					class="hiddenOnly-btn hidden flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all border border-transparent">
+					<i data-lucide="shield-alert" class="w-4 h-4 shrink-0"></i>
+					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Only</span>
+				</button>
+
+				<button type="button" id="mobileDockViewBtn" onclick="window.toggleViewMode()"
+					aria-label="Toggle Grid or List View"
+					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+					<i id="mobileDockViewIcon" data-lucide="layout-grid" class="w-4 h-4 shrink-0"></i>
+					<span id="mobileDockViewLabel"
+						class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Grid</span>
+				</button>
+			</div>
+
+			<!-- Center Primary Actions (Search & Add) -->
+			<div class="flex items-center gap-1.5 shrink-0 px-0.5">
+				<button type="button" id="mobileSearchToggleBtn" onclick="window.toggleMobileSearchDrawer()"
+					aria-label="Search"
+					class="w-[13vw] min-w-[58px] max-w-[78px] min-h-[48px] px-2 flex flex-col items-center justify-center gap-0.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-md active:scale-95 transition-all font-black relative">
+					<i data-lucide="search" class="w-[18px] h-[18px] shrink-0"></i>
+					<span class="text-[8.5px] uppercase tracking-tight leading-none">Search</span>
+					<span id="mobileSearchActiveDot"
+						class="hidden absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+				</button>
+
+				<button type="button" onclick="window.openModal()" aria-label="Add Entry"
+					class="w-[13vw] min-w-[58px] max-w-[78px] min-h-[48px] px-2 flex flex-col items-center justify-center gap-0.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-md active:scale-95 transition-all font-black">
+					<i data-lucide="plus" class="w-[18px] h-[18px] shrink-0"></i>
+					<span class="text-[8.5px] uppercase tracking-tight leading-none">Add</span>
+				</button>
+			</div>
+
+			<!-- Right Controls -->
+			<div class="flex items-center gap-1 flex-1 justify-stretch min-w-0">
+				<button type="button" id="mobileFilterToggleBtn" onclick="window.toggleMobileFilterStrip()"
+					aria-label="Toggle Filter Bar"
+					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all relative">
+					<i data-lucide="filter" class="w-4 h-4 shrink-0"></i>
+					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Filters</span>
+					<span id="mobileFilterActiveDot"
+						class="hidden absolute top-1 right-2 w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+				</button>
+
+				<button type="button" id="bottomAggModeBtn" onclick="window.toggleAggregationMode()"
+					aria-label="Group By Commonalities"
+					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+					<i data-lucide="folder-tree" class="w-4 h-4 shrink-0"></i>
+					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Groups</span>
+				</button>
+
+				<button type="button" id="mobileMoreToggleBtn"
+					onclick="window.toggleMobileMoreSheet(); event.stopPropagation();" aria-label="Sort and Menu"
+					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+					<i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0"></i>
+					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Menu</span>
+				</button>
+			</div>
+		</div>
 	</div>
 </nav>

@@ -212,10 +212,9 @@ export function applySettingsToGlobalUI() {
 	document.getElementById('calendarBtn')?.classList.toggle('hidden', calDisabled);
 	document.getElementById('mobileBottomCalendarBtn')?.classList.toggle('hidden', calDisabled);
 
-	const statsBtn = document.getElementById('statsBtn');
-	if (statsBtn) {
-		statsBtn.classList.toggle('hidden', state.appSettings.disabledFeatures.includes('stats'));
-	}
+	const statsDisabled = state.appSettings.disabledFeatures.includes('stats');
+	document.getElementById('statsBtn')?.classList.toggle('hidden', statsDisabled);
+	document.getElementById('mobileBottomStatsBtn')?.classList.toggle('hidden', statsDisabled);
 }
 
 export function switchSettingsTab(tabId) {

@@ -146,9 +146,14 @@ export function renderDetailView(item, content) {
 	const completedDisplay = formatDisplayDate(item.completedAt);
 
 	content.innerHTML = `
-		<div class="media-${escapeAttr(safeType)} relative h-full flex flex-col lg:flex-row">
-			<div class="relative w-full lg:w-[45%] h-56 sm:h-64 lg:h-full shrink-0 bg-zinc-100 dark:bg-zinc-900 overflow-hidden group border-b lg:border-b-0 lg:border-r border-zinc-200 dark:border-zinc-800">
-				${coverUrl ? `<img src="${escapeAttr(coverUrl)}" loading="lazy" alt="${escapeAttr(item.title || 'Cover')}" class="w-full h-full object-contain bg-zinc-50 dark:bg-zinc-950/50">` : '<div class="w-full h-full flex items-center justify-center text-zinc-400 dark:text-zinc-700 bg-zinc-100 dark:bg-zinc-900"><i data-lucide="image" class="w-24 h-24 opacity-20"></i></div>'}
+		<div class="media-${escapeAttr(safeType)} relative block lg:h-full lg:flex lg:flex-row">
+			<div id="detailHeroContainer" class="sticky top-0 z-0 w-full h-[64dvh] lg:relative lg:z-auto lg:w-[45%] lg:h-full shrink-0 bg-zinc-950 lg:bg-zinc-100 lg:dark:bg-zinc-900 overflow-hidden group lg:border-r border-zinc-200 dark:border-zinc-800">
+				${coverUrl ? `
+					<img src="${escapeAttr(coverUrl)}" aria-hidden="true" class="lg:hidden absolute inset-0 w-full h-full object-cover blur-2xl opacity-50 scale-110 pointer-events-none select-none">
+					<img id="detailHeroImg" src="${escapeAttr(coverUrl)}" loading="lazy" alt="${escapeAttr(item.title || 'Cover')}" class="w-full h-full object-contain relative z-[1] lg:bg-zinc-50 lg:dark:bg-zinc-950/50 will-change-transform">
+					<div class="lg:hidden absolute inset-x-0 bottom-0 h-24 z-[2] bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none"></div>
+				` : '<div class="w-full h-full flex items-center justify-center text-zinc-400 dark:text-zinc-700 bg-zinc-100 dark:bg-zinc-900"><i data-lucide="image" class="w-24 h-24 opacity-20"></i></div>'}
+				<div id="detailCoverShade" class="lg:hidden absolute inset-0 z-[3] bg-black pointer-events-none" style="opacity: 0;"></div>
 				
 				<div class="hidden lg:flex absolute inset-0 z-20 flex-col opacity-0 group-hover:opacity-100 transition-opacity duration-300">
 					<button type="button" id="detailEditBtn" class="flex-1 w-full bg-black/60 backdrop-blur-sm hover:bg-black/80 transition-all flex flex-col items-center justify-center gap-2 text-white border-b border-white/10">
@@ -162,25 +167,27 @@ export function renderDetailView(item, content) {
 					</button>
 				</div>
 			</div>
-
-			<div class="flex lg:hidden items-center justify-between gap-2 px-3 py-2 bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-				<button type="button" id="detailMobileNavPrev" onclick="window.navigateDetail(-1)" class="min-h-[42px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 disabled:opacity-30 flex items-center gap-1 text-xs font-bold active:scale-95 transition-all">
-					<i data-lucide="chevron-left" class="w-4 h-4"></i> Prev
-				</button>
-				<div class="flex items-center gap-2">
-					<button type="button" id="detailMobileEditBtn" class="min-h-[42px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center gap-1.5 text-xs font-black uppercase tracking-wider active:scale-95 transition-all">
-						<i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Edit
-					</button>
-					<button type="button" id="detailMobileDeleteBtn" class="min-h-[42px] px-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 flex items-center gap-1 text-xs font-bold active:scale-95 transition-all">
-						<i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-					</button>
-				</div>
-				<button type="button" id="detailMobileNavNext" onclick="window.navigateDetail(1)" class="min-h-[42px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 disabled:opacity-30 flex items-center gap-1 text-xs font-bold active:scale-95 transition-all">
-					Next <i data-lucide="chevron-right" class="w-4 h-4"></i>
-				</button>
-			</div>
 			
-			<div class="flex-1 overflow-y-auto custom-scrollbar h-full bg-white dark:bg-[#0c0c0e] relative pb-safe">
+			<div class="relative z-10 -mt-6 lg:mt-0 rounded-t-3xl lg:rounded-none shadow-[0_-14px_40px_rgba(0,0,0,0.65)] lg:shadow-none border-t border-zinc-200/80 dark:border-white/10 lg:border-t-0 lg:flex-1 lg:overflow-y-auto custom-scrollbar lg:h-full bg-white dark:bg-[#0c0c0e] pb-safe">
+				<div class="flex lg:hidden flex-col pt-2.5 pb-2 px-3 border-b border-zinc-200/70 dark:border-zinc-800/80 bg-white/95 dark:bg-[#0c0c0e]/95 rounded-t-3xl">
+					<div class="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto mb-2.5"></div>
+					<div class="flex items-center justify-between gap-2">
+						<button type="button" id="detailMobileNavPrev" onclick="window.navigateDetail(-1)" class="min-h-[40px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 disabled:opacity-30 flex items-center gap-1 text-xs font-bold active:scale-95 transition-all">
+							<i data-lucide="chevron-left" class="w-4 h-4"></i> Prev
+						</button>
+						<div class="flex items-center gap-2">
+							<button type="button" id="detailMobileEditBtn" class="min-h-[40px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black flex items-center gap-1.5 text-xs font-black uppercase tracking-wider active:scale-95 transition-all">
+								<i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Edit
+							</button>
+							<button type="button" id="detailMobileDeleteBtn" class="min-h-[40px] px-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 flex items-center gap-1 text-xs font-bold active:scale-95 transition-all" aria-label="Delete Entry">
+								<i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+							</button>
+						</div>
+						<button type="button" id="detailMobileNavNext" onclick="window.navigateDetail(1)" class="min-h-[40px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 disabled:opacity-30 flex items-center gap-1 text-xs font-bold active:scale-95 transition-all">
+							Next <i data-lucide="chevron-right" class="w-4 h-4"></i>
+						</button>
+					</div>
+				</div>
 				<div class="p-5 sm:p-10 pb-5 sm:pb-6 border-b border-zinc-100 dark:border-white/5 relative">
 					${isFieldVisible('external_links') && linksHtml ? `<div class="sm:absolute sm:top-8 sm:right-16 sm:mr-6 flex flex-wrap gap-2 mb-4 sm:mb-0 z-20">${linksHtml}</div>` : ''}
 					<div class="flex flex-wrap gap-2 mb-4 sm:mt-12">
@@ -255,6 +262,23 @@ export function renderDetailView(item, content) {
 	if (deleteBtn) deleteBtn.onclick = () => window.deleteFromDetail?.(item.id);
 	if (mobileEditBtn) mobileEditBtn.onclick = () => window.editFromDetail?.(item.id);
 	if (mobileDeleteBtn) mobileDeleteBtn.onclick = () => window.deleteFromDetail?.(item.id);
+
+	content.scrollTop = 0;
+	content.onscroll = () => {
+		if (window.innerWidth >= 1024) return;
+		const hero = content.querySelector('#detailHeroContainer');
+		const shade = content.querySelector('#detailCoverShade');
+		const heroImg = content.querySelector('#detailHeroImg');
+		if (!hero || !shade) return;
+		const maxScroll = Math.max(1, hero.offsetHeight * 0.8);
+		const progress = Math.min(1, Math.max(0, content.scrollTop / maxScroll));
+		shade.style.opacity = (progress * 0.92).toFixed(3);
+		if (heroImg) {
+			const shiftY = Math.round(content.scrollTop * 0.22);
+			const scale = (1 - progress * 0.06).toFixed(3);
+			heroImg.style.transform = `translate3d(0, ${shiftY}px, 0) scale(${scale})`;
+		}
+	};
 
 	bindDetailTouchSwipe();
 	safeCreateIcons(content);
