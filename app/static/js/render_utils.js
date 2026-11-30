@@ -131,6 +131,8 @@ export function renderFilters() {
 		dotBg?.classList.add('bg-indigo-500');
 
 		updateHeaderAggregationButtons();
+		renderMobileBottomDock();
+		safeCreateIcons(document.getElementById('mobileBottomNav'));
 		renderAdvancedSidebar();
 		return;
 	}
@@ -399,8 +401,220 @@ export function renderFilters() {
 	}
 
 	updateHeaderAggregationButtons();
+	renderMobileBottomDock(counts, enabledTypes, enabledStatuses, ratingAllowed);
 	safeCreateIcons();
 	renderAdvancedSidebar();
+}
+
+/**
+ * Renders the condensed mobile-only bottom filter icon strips and sort controls.
+ * @param {Object} [countsArg]
+ * @param {Array<string>} [enabledTypesArg]
+ * @param {Array<string>} [enabledStatusesArg]
+ * @param {boolean} [ratingAllowedArg]
+ */
+function renderMobileBottomDock(countsArg, enabledTypesArg, enabledStatusesArg, ratingAllowedArg) {
+	const mobileNav = document.getElementById('mobileBottomNav');
+	if (!mobileNav) return;
+
+	const counts = countsArg || getCounts();
+	const enabledTypes = enabledTypesArg || getEnabledTypes(state);
+	const enabledStatuses = enabledStatusesArg || getEnabledStatuses(state);
+	const ratingAllowed = typeof ratingAllowedArg === 'boolean'
+		? ratingAllowedArg
+		: state.filterStatuses.some((s) => ['Completed', 'Anticipating', 'Dropped', 'On Hold'].includes(s));
+
+	const isGroups = state.aggregationMode === 'groups';
+	const stripOpen = state.mobileFilterStripOpen !== false;
+
+	const stripEl = document.getElementById('mobileFilterStrip');
+	if (stripEl) {
+		stripEl.classList.toggle('hidden', !stripOpen);
+		stripEl.classList.toggle('flex', stripOpen);
+	}
+
+	const filterToggleBtn = document.getElementById('mobileFilterToggleBtn');
+	if (filterToggleBtn) {
+		filterToggleBtn.className = `flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl active:scale-95 transition-all relative ${
+			stripOpen
+				? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 font-black'
+				: 'text-zinc-500 dark:text-zinc-400'
+		}`;
+	}
+
+	const hasActiveFilters = !state.filterTypes.includes('All')
+		|| !state.filterStatuses.includes('All')
+		|| state.filterRatings.length > 0
+		|| state.filterHiddenOnly
+		|| (isGroups && !state.filterGroupTypes.includes('All'));
+	document.getElementById('mobileFilterActiveDot')?.classList.toggle('hidden', !hasActiveFilters);
+
+	const groupRow = document.getElementById('mobileBottomGroupFilters');
+	if (groupRow) {
+		if (isGroups) {
+			const groupDefs = [
+				{ val: 'All', label: 'All', title: 'All Groups', icon: 'folder-tree' },
+				{ val: 'Author/Studio', label: 'Creator', title: 'Author/Studio', icon: 'users' },
+				{ val: 'Series', label: 'Series', title: 'Series', icon: 'library' },
+				{ val: 'Universe', label: 'Universe', title: 'Universe', icon: 'globe' },
+				{ val: 'Tag', label: 'Tag', title: 'Tag', icon: 'tag' }
+			];
+			groupRow.classList.remove('hidden');
+			groupRow.classList.add('flex');
+			groupRow.innerHTML = groupDefs.map((g) => {
+				const isActive = state.filterGroupTypes.includes(g.val);
+				const cls = isActive
+					? 'bg-indigo-600 text-white border-transparent shadow-md'
+					: 'bg-zinc-100/80 dark:bg-zinc-900 border-zinc-200/70 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400';
+				return `<button type="button" onclick="setFilterGroupType('${g.val}')" title="${g.title}" aria-label="${g.title}"
+					class="flex-1 min-w-[52px] h-11 px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 border transition-all active:scale-95 ${cls}">
+					<i data-lucide="${g.icon}" class="w-4 h-4 shrink-0"></i>
+					<span class="text-[8px] font-bold leading-none truncate w-full text-center">${g.label}</span>
+				</button>`;
+			}).join('');
+		} else {
+			groupRow.classList.add('hidden');
+			groupRow.classList.remove('flex');
+			groupRow.innerHTML = '';
+		}
+	}
+
+	const typeRow = document.getElementById('mobileBottomTypeFilters');
+	if (typeRow) {
+		const mediaTypes = ['All', ...enabledTypes];
+		typeRow.innerHTML = mediaTypes.map((t) => {
+			const isActive = state.filterTypes.includes(t);
+			const icon = t === 'All' ? 'layout-grid' : (ICON_MAP[t] || 'layer');
+			let cls = isActive
+				? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-black border-transparent shadow-sm'
+				: 'bg-zinc-100/80 dark:bg-zinc-900 border-zinc-200/70 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400';
+
+			if (isActive && t !== 'All') {
+				const baseColor = TYPE_COLOR_MAP[t]?.split(' ')[0].replace('text-', 'bg-') || 'bg-indigo-500';
+				cls = `${baseColor} text-white border-transparent shadow-md`;
+			} else if (!isActive && t !== 'All') {
+				cls = `${TYPE_COLOR_MAP[t] || ''} border bg-opacity-10`;
+			}
+
+			const count = counts.typeCounts[t] || 0;
+			return `<button type="button" onclick="setFilterType('${t}')" title="${t} (${count})" aria-label="${t} (${count})"
+				class="flex-1 min-w-[50px] h-11 px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 border transition-all active:scale-95 ${cls}">
+				<i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i>
+				<span class="text-[8px] font-bold leading-none truncate w-full text-center">${t}</span>
+			</button>`;
+		}).join('');
+	}
+
+	const statusRow = document.getElementById('mobileBottomStatusFilters');
+	if (statusRow) {
+		const availableStatuses = ['All', ...enabledStatuses];
+		const mappedBgColors = {
+			'Reading/Watching': 'bg-amber-500',
+			Completed: 'bg-emerald-500',
+			Planning: 'bg-zinc-500',
+			'On Hold': 'bg-indigo-500',
+			Anticipating: 'bg-purple-500',
+			Dropped: 'bg-red-500'
+		};
+
+		if (availableStatuses.length <= 2) {
+			statusRow.classList.add('hidden');
+			statusRow.classList.remove('flex');
+			statusRow.innerHTML = '';
+		} else {
+			statusRow.classList.remove('hidden');
+			statusRow.classList.add('flex');
+			statusRow.innerHTML = availableStatuses.map((s) => {
+				const isActive = state.filterStatuses.includes(s);
+				const icon = s === 'All' ? 'list' : (STATUS_ICON_MAP[s] || 'circle');
+				const bgClass = mappedBgColors[s] || 'bg-indigo-500';
+				let cls = isActive
+					? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-black border-transparent shadow-sm'
+					: 'bg-zinc-100/80 dark:bg-zinc-900 border-zinc-200/70 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400';
+
+				if (isActive && s !== 'All') {
+					cls = `${bgClass} text-white border-transparent shadow-md`;
+				} else if (!isActive && s !== 'All') {
+					cls = `${STATUS_COLOR_MAP[s] || ''} border bg-opacity-10`;
+				}
+
+				const count = counts.statusCounts[s] || 0;
+				const shortLabel = s === 'Reading/Watching' ? 'Reading' : s;
+				return `<button type="button" onclick="setFilterStatus('${s}')" title="${s} (${count})" aria-label="${s} (${count})"
+					class="flex-1 min-w-[52px] h-11 px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 border transition-all active:scale-95 ${cls}">
+					<i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i>
+					<span class="text-[8px] font-bold leading-none truncate w-full text-center">${shortLabel}</span>
+				</button>`;
+			}).join('');
+		}
+	}
+
+	const ratingRow = document.getElementById('mobileBottomRatingFilters');
+	if (ratingRow) {
+		if (ratingAllowed) {
+			ratingRow.classList.remove('hidden');
+			ratingRow.classList.add('flex');
+			const anyActive = state.filterRatings.length === 0;
+			const anyCls = anyActive
+				? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-black border-transparent font-black shadow-sm'
+				: 'bg-zinc-100/80 dark:bg-zinc-900 border-zinc-200/70 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 font-bold';
+			let ratingHtml = `<button type="button" onclick="setFilterRating('Any')" title="Any Rating (${counts.ratingCounts.Any})"
+				class="flex-1 min-w-[50px] h-11 px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 border transition-all active:scale-95 ${anyCls}">
+				<i data-lucide="sparkles" class="w-4 h-4 shrink-0"></i>
+				<span class="text-[8px] font-bold leading-none truncate w-full text-center">Any</span>
+			</button>`;
+
+			ratingHtml += [1, 2, 3, 4].map((r) => {
+				const isActive = state.filterRatings.includes(r);
+				const colorClass = TEXT_COLORS[r] || '';
+				const cls = isActive
+					? 'bg-zinc-800 dark:bg-zinc-200 text-white dark:text-black border-transparent font-black shadow-sm'
+					: `bg-zinc-100/80 dark:bg-zinc-900 border-zinc-200/70 dark:border-zinc-800 ${colorClass} font-bold`;
+				return `<button type="button" onclick="setFilterRating(${r})" title="${RATING_LABELS[r]} (${counts.ratingCounts[r] || 0})"
+					class="flex-1 min-w-[52px] h-11 px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 border transition-all active:scale-95 ${cls}">
+					<div class="flex items-center justify-center gap-0.5 leading-none">
+						<span class="text-[11px] font-black leading-none">${r}</span>
+						<i data-lucide="star" class="w-3.5 h-3.5 ${isActive ? 'fill-current' : ''}"></i>
+					</div>
+					<span class="text-[8px] font-bold leading-none truncate w-full text-center">${RATING_LABELS[r]}</span>
+				</button>`;
+			}).join('');
+			ratingRow.innerHTML = ratingHtml;
+		} else {
+			ratingRow.classList.add('hidden');
+			ratingRow.classList.remove('flex');
+			ratingRow.innerHTML = '';
+		}
+	}
+
+	const mobileSortField = document.getElementById('mobileSortFieldFilters');
+	if (mobileSortField) {
+		mobileSortField.innerHTML = SORT_OPTIONS.map((opt) => {
+			const isActive = state.sortBy === opt.id;
+			const activeClass = isActive
+				? 'text-white font-bold bg-zinc-800 dark:bg-zinc-700 shadow-sm'
+				: 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300';
+			return `<button type="button" onclick="setSortBy('${opt.id}')" class="flex-1 text-[10px] font-bold uppercase px-2 py-1.5 rounded-lg transition-all text-center ${activeClass}">${opt.label}</button>`;
+		}).join('');
+	}
+
+	const mobileSortDir = document.getElementById('mobileSortDirectionFilters');
+	if (mobileSortDir) {
+		const dirs = [
+			{ val: 'asc', icon: 'arrow-up-narrow-wide', label: 'Asc' },
+			{ val: 'desc', icon: 'arrow-down-narrow-wide', label: 'Desc' }
+		];
+		mobileSortDir.innerHTML = dirs.map((d) => {
+			const isActive = state.sortOrder === d.val;
+			const activeClass = isActive
+				? 'text-indigo-600 dark:text-indigo-400 bg-white dark:bg-zinc-800 shadow-sm ring-1 ring-black/5 dark:ring-white/10'
+				: 'text-zinc-500';
+			return `<button type="button" onclick="setSortOrder('${d.val}')" class="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg transition-all ${activeClass}">
+				<i data-lucide="${d.icon}" class="w-3.5 h-3.5"></i>
+				<span class="text-[10px] font-black uppercase tracking-widest">${d.label}</span>
+			</button>`;
+		}).join('');
+	}
 }
 
 window.setSortFieldSidebar = (field) => {
@@ -711,7 +925,7 @@ function updateHeaderAggregationButtons() {
 		mobile.className = `p-2.5 rounded-lg flex items-center justify-center transition-all border ${isGroups ? activeClassMobile : inactiveClassMobile}`;
 	}
 	if (bottom) {
-		bottom.className = `min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl active:scale-95 transition-all ${
+		bottom.className = `flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl active:scale-95 transition-all ${
 			isGroups
 				? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 font-black'
 				: 'text-zinc-500 dark:text-zinc-400'
@@ -734,6 +948,13 @@ export function renderGrid() {
 	if (clearBtn) {
 		clearBtn.classList.toggle('hidden', searchVal.length === 0);
 	}
+
+	const mobileSearchInput = document.getElementById('mobileSearchInput');
+	if (mobileSearchInput && document.activeElement !== mobileSearchInput && mobileSearchInput.value !== searchRaw) {
+		mobileSearchInput.value = searchRaw;
+	}
+	document.getElementById('mobileClearSearchBtn')?.classList.toggle('hidden', searchVal.length === 0);
+	document.getElementById('mobileSearchActiveDot')?.classList.toggle('hidden', searchVal.trim().length === 0);
 
 	const filtered = state.aggregationMode === 'groups'
 		? groupItems(state.items, state, searchRaw)

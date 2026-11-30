@@ -38,6 +38,7 @@ export const state = {
 	isMultiSelect: false,
 	filterHiddenOnly: false,
 	advancedFiltersEnabled: false,
+	mobileFilterStripOpen: true,
 
 	currentStep: 1,
 	maxReachedStep: 1,
@@ -100,7 +101,7 @@ const PERSISTED_KEYS = [
 	'isHidden', 'isMultiSelect', 'filterHiddenOnly', 'theme',
 	'statsChartTypes', 'calendarView', 'appSettings', 'activeTimeframe',
 	'statsCustomStart', 'statsCustomEnd', 'statsStrictTrackingMomentum',
-	'statsStrictTrackingSpread', 'advancedFiltersEnabled'
+	'statsStrictTrackingSpread', 'advancedFiltersEnabled', 'mobileFilterStripOpen'
 ];
 
 function hasNativeBridge() {
