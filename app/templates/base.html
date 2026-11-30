@@ -3,40 +3,36 @@
 
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+	<meta name="theme-color" content="#09090b">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 	<title>{% block title %}UpNext{% endblock %}</title>
-	<link rel="icon" type="image/svg+xml" href="static/img/symbol.svg">
-	<link rel="preconnect" href="https://fonts.googleapis.com">
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link
-		href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;700;800&display=swap"
-		rel="stylesheet">
-	<script src="https://cdn.tailwindcss.com"></script>
-	<script src="static/js/lucide.min.js"></script>
-	<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-	<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
-	<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-	<link rel="stylesheet" href="static/css/style.css">
+	<link rel="icon" type="image/svg+xml" href="/static/img/symbol.svg">
+	<link rel="apple-touch-icon" href="/static/img/icon.png">
+	<link rel="manifest" href="/static/manifest.json">
 	<script>
-		tailwind.config = {
-			darkMode: 'class',
-			theme: {
-				extend: {
-					colors: {
-						zinc: { 850: '#1f1f22', 900: '#18181b', 950: '#09090b' }
-					},
-					fontFamily: {
-						sans: ['Inter', 'sans-serif'],
-						heading: ['Outfit', 'sans-serif'],
+		(function () {
+			try {
+				var raw = localStorage.getItem('upnext_ui_state');
+				if (raw) {
+					var parsed = JSON.parse(raw);
+					if (parsed && parsed.theme === 'light') {
+						document.documentElement.classList.remove('dark');
 					}
 				}
-			}
-		}
-	</script>
-	<script>
-		// Global App State Injections
+			} catch (e) { }
+		})();
 		window.UPNEXT_VERSION = "{{ APP_VERSION }}";
 	</script>
+	<link rel="stylesheet" href="/static/css/tailwind.min.css?v={{ ASSET_VERSION }}">
+	<link rel="stylesheet" href="/static/css/style.css?v={{ ASSET_VERSION }}">
+	<link rel="stylesheet" href="/static/css/update_guide.css?v={{ ASSET_VERSION }}">
+	<script src="/static/js/lucide.min.js"></script>
+	<script src="/static/vendor/chart.umd.min.js"></script>
+	<script src="/static/vendor/chartjs-plugin-datalabels.min.js"></script>
+	<script src="/static/vendor/marked.min.js"></script>
+	<script src="/static/vendor/Sortable.min.js"></script>
 	{% block extra_head %}{% endblock %}
 </head>
 
@@ -47,26 +43,15 @@
 	{% include 'components/header.html' %}
 	{% endblock %}
 
-	<main class="w-full px-4 md:px-8 py-6">
+	<main class="w-full px-3 sm:px-4 md:px-8 py-4 md:py-6 pb-28 md:pb-8">
 		{% block content %}{% endblock %}
 	</main>
 
+	{% block modals %}
 	{% include 'components/modals.html' %}
+	{% endblock %}
 
-	<!-- Global Scripts -->
-	<script type="module" src="./static/js/state.js"></script>
-	<script type="module" src="./static/js/constants.js"></script>
-	<script type="module" src="./static/js/dom_utils.js"></script>
-	<script type="module" src="./static/js/api_service.js"></script>
-	<script type="module" src="./static/js/render_utils.js"></script>
-	<script type="module" src="./static/js/wizard_logic.js"></script>
-	<script type="module" src="./static/js/main_helpers.js"></script>
-	<script type="module" src="./static/js/export_utils.js"></script>
-	<script type="module" src="./static/js/main.js"></script>
-	<script type="module" src="./static/js/stats.js"></script>
-	<script type="module" src="./static/js/toast.js"></script>
-	<script type="module" src="./static/js/calendar.js"></script>
-
+	<script type="module" src="/static/js/main.js?v={{ ASSET_VERSION }}"></script>
 	{% block extra_scripts %}{% endblock %}
 </body>
 

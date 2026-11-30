@@ -1,9 +1,19 @@
+"""Image resizing, format conversion, EXIF normalization, and quality settings helpers."""
+
 import io
 import logging
-from PIL import Image
-from typing import Optional, Tuple, Dict, Any
+from typing import Any, Dict, Tuple
+
+from PIL import Image, ImageOps
 
 logger = logging.getLogger("image_processor")
+
+SUPPORTED_IMAGE_FORMATS = {
+    "image/webp": "WEBP",
+    "image/jpeg": "JPEG",
+    "image/png": "PNG",
+    "image/avif": "AVIF",
+}
 
 
 def process_image(
@@ -13,69 +23,80 @@ def process_image(
     quality: int = 85,
 ) -> Tuple[bytes, str]:
     """
-    Processes an image: resizes, converts format, and compresses.
+    Resize, normalize orientation, convert color mode, and encode an image.
 
-    Args:
-        image_data: Raw image bytes.
-        target_width: Maximum width for the image.
-        target_format: Target MIME type (image/webp, image/jpeg, image/png).
-        quality: Compression quality (1-100).
-
-    Returns:
-        Tuple of (processed_image_bytes, new_mime_type).
+    Raises ``ValueError`` when ``image_data`` is invalid or ``target_format`` is unsupported.
     """
-    # Map MIME type to Pillow format string
-    format_map = {
-        "image/webp": "WEBP",
-        "image/jpeg": "JPEG",
-        "image/png": "PNG",
-        "image/avif": "AVIF",
-    }
-    pil_format = format_map.get(target_format, "WEBP")
+    if not image_data:
+        raise ValueError("Image data is empty")
+
+    if target_format not in SUPPORTED_IMAGE_FORMATS:
+        raise ValueError(f"Unsupported image format: {target_format}")
+
+    pil_format = SUPPORTED_IMAGE_FORMATS[target_format]
+    clamped_width = max(16, min(4096, int(target_width)))
+    clamped_quality = max(10, min(100, int(quality)))
 
     try:
-        img = Image.open(io.BytesIO(image_data))
+        with Image.open(io.BytesIO(image_data)) as raw_img:
+            img = ImageOps.exif_transpose(raw_img)
+            img.load()
+    except Exception as exc:
+        logger.error("Image decode failed: %s", exc)
+        raise ValueError("Invalid or corrupted image file") from exc
 
-        # 1. Resize if necessary
-        if img.width > target_width:
-            ratio = target_width / img.width
-            new_height = int(img.height * ratio)
-            # Use LANCZOS for high-quality downsampling
-            img = img.resize((target_width, new_height), Image.Resampling.LANCZOS)
+    if img.width > clamped_width:
+        ratio = clamped_width / img.width
+        new_height = max(1, int(round(img.height * ratio)))
+        img = img.resize((clamped_width, new_height), Image.Resampling.LANCZOS)
 
-        # 2. Convert to RGB if saving as JPEG (cannot save RGBA as JPEG)
-        if img.mode != "RGB" and pil_format == "JPEG":
+    if pil_format == "JPEG":
+        if img.mode in ("RGBA", "LA") or (
+            img.mode == "P" and "transparency" in img.info
+        ):
+            rgba = img.convert("RGBA")
+            background = Image.new("RGB", rgba.size, (9, 9, 11))
+            background.paste(rgba, mask=rgba.split()[3])
+            img = background
+        elif img.mode != "RGB":
             img = img.convert("RGB")
+    elif img.mode not in ("RGB", "RGBA"):
+        img = img.convert("RGBA" if "A" in img.getbands() else "RGB")
 
-        # 3. Save to buffer
-        out = io.BytesIO()
-        save_kwargs = {"quality": quality, "optimize": True}
+    out = io.BytesIO()
+    if pil_format == "PNG":
+        img.save(out, format="PNG", optimize=True)
+    else:
+        img.save(out, format=pil_format, quality=clamped_quality, optimize=True)
 
-        if pil_format == "PNG":
-            # PNG is lossless, so quality doesn't apply, only optimization level
-            save_kwargs = {"optimize": True}
-
-        img.save(out, format=pil_format, **save_kwargs)
-        return out.getvalue(), target_format
-
-    except Exception as e:
-        logger.error(f"Image processing failed: {e}")
-        # Return original data if processing fails
-        return image_data, "image/jpeg"  # Fallback mime
+    return out.getvalue(), target_format
 
 
 def get_default_image_settings(config: Dict[str, Any]) -> Tuple[int, str, int]:
-    """Extracts image settings from app config with defaults."""
+    """Extract normalized ``(width, mime_format, quality_percent)`` from app config."""
     img_settings = config.get("appSettings", {}).get("imageSettings", {})
+    if not isinstance(img_settings, dict):
+        img_settings = {}
 
-    width = int(img_settings.get("width", 800))
-    format = img_settings.get("format", "image/webp")
-    # Settings store quality as 0.0-1.0 float usually, or 1-100 int.
-    # Let's check how it's stored in main.js/settings_logic.js.
-    # From settings_logic.js: quality is stored as float (0.85).
+    try:
+        width = max(100, min(4000, int(img_settings.get("width", 800))))
+    except (TypeError, ValueError):
+        width = 800
+
+    target_format = img_settings.get("format", "image/webp")
+    if target_format not in SUPPORTED_IMAGE_FORMATS:
+        target_format = "image/webp"
+
     quality_raw = img_settings.get("quality", 0.85)
-    quality = (
-        int(quality_raw * 100) if isinstance(quality_raw, float) else int(quality_raw)
-    )
+    try:
+        quality_num = float(quality_raw)
+    except (TypeError, ValueError):
+        quality_num = 0.85
 
-    return width, format, quality
+    if 0 < quality_num <= 1.0:
+        quality = int(round(quality_num * 100))
+    else:
+        quality = int(round(quality_num))
+
+    quality = max(10, min(100, quality))
+    return width, target_format, quality

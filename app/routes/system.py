@@ -1,0 +1,270 @@
+"""System configuration, update check, shutdown, and batch image optimization routes."""
+
+import json
+import logging
+import os
+import sqlite3
+import threading
+import time
+
+from flask import (
+    Blueprint,
+    Response,
+    current_app,
+    jsonify,
+    request,
+    stream_with_context,
+)
+from packaging.version import InvalidVersion, Version
+
+from app.config import get_active_db_path, get_data_dir
+from app.database import db
+from app.models import utc_now_naive
+from app.services.lifecycle.ipc import remove_lock_file
+from app.services.updater import get_latest_release
+from app.utils.config_manager import load_config, save_config
+from app.utils.image_processor import SUPPORTED_IMAGE_FORMATS, process_image
+from app.utils.security import sanitize_db_filename
+
+bp = Blueprint("system", __name__, url_prefix="/api")
+logger = logging.getLogger(__name__)
+_OPTIMIZE_LOCK = threading.Lock()
+
+
+def _parse_version(raw: str) -> Version:
+    """Parse semantic version strings safely using ``packaging.version``."""
+    try:
+        return Version(str(raw).strip().lstrip("vV"))
+    except InvalidVersion:
+        return Version("0.0.0")
+
+
+@bp.route("/config", methods=["GET"])
+def get_config():
+    """
+    Return the application configuration with API secrets masked to booleans.
+    """
+    config = load_config(data_dir=get_data_dir())
+    sanitized = dict(config)
+    raw_keys = config.get("apiKeys")
+    if isinstance(raw_keys, dict):
+        sanitized["apiKeys"] = {k: bool(v) for k, v in raw_keys.items()}
+    else:
+        sanitized["apiKeys"] = {}
+    return jsonify(sanitized)
+
+
+@bp.route("/config", methods=["POST"])
+def update_config():
+    """Merge partial UI/application configuration updates safely."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not data:
+        return jsonify({"error": "No data provided"}), 400
+
+    sanitized = dict(data)
+    sanitized.pop("apiKeys", None)
+
+    if "last_db" in sanitized:
+        try:
+            sanitized["last_db"] = sanitize_db_filename(sanitized["last_db"])
+        except ValueError as exc:
+            return jsonify({"status": "error", "message": str(exc)}), 400
+
+    if not save_config(sanitized, data_dir=get_data_dir()):
+        return jsonify({"status": "error", "message": "Failed to save config"}), 500
+    return jsonify({"status": "success"})
+
+
+@bp.route("/settings", methods=["GET"])
+def get_settings():
+    """Return the ``appSettings`` section of configuration."""
+    config = load_config(data_dir=get_data_dir())
+    return jsonify(config.get("appSettings", {}))
+
+
+@bp.route("/settings", methods=["POST"])
+def save_settings():
+    """Merge partial updates into ``appSettings``."""
+    new_settings = request.get_json(silent=True)
+    if not isinstance(new_settings, dict):
+        return jsonify({"status": "error", "message": "Invalid JSON payload"}), 400
+
+    if not save_config({"appSettings": new_settings}, data_dir=get_data_dir()):
+        return jsonify({"status": "error", "message": "Failed to save settings"}), 500
+    return jsonify({"status": "success", "message": "Settings saved"})
+
+
+@bp.route("/system/check_update", methods=["GET"])
+def check_update():
+    """Check GitHub Releases for a newer version of UpNext."""
+    current_version = str(current_app.config.get("APP_VERSION", "0.0.0"))
+    latest = get_latest_release()
+
+    if not latest:
+        return (
+            jsonify(
+                {
+                    "current_version": current_version,
+                    "error": "Could not fetch latest release info",
+                }
+            ),
+            502,
+        )
+
+    update_available = _parse_version(latest["tag_name"]) > _parse_version(
+        current_version
+    )
+    return jsonify(
+        {
+            "current_version": current_version,
+            "latest_version": latest["tag_name"],
+            "update_available": update_available,
+            "download_url": latest["html_url"],
+            "release_notes": latest["body"],
+            "published_at": latest["published_at"],
+        }
+    )
+
+
+@bp.route("/system/shutdown", methods=["POST"])
+def shutdown_app():
+    """Cleanly dispose database resources, remove lock file, and exit desktop mode."""
+    if os.environ.get("UPNEXT_HEADLESS") == "1":
+        return (
+            jsonify(
+                {"status": "error", "message": "Shutdown disabled in headless mode"}
+            ),
+            403,
+        )
+
+    try:
+        db.session.remove()
+        db.engine.dispose()
+    except Exception:
+        pass
+    remove_lock_file()
+
+    def shutdown():
+        time.sleep(0.5)
+        os._exit(0)
+
+    threading.Thread(target=shutdown, daemon=True).start()
+    return jsonify({"status": "success", "message": "Shutting down..."})
+
+
+@bp.route("/admin/optimize-images", methods=["POST"])
+def optimize_images():
+    """Batch optimize stored cover images row-by-row via Server-Sent Events."""
+    data_req = request.get_json(silent=True)
+    if data_req is None:
+        data_req = {}
+    if not isinstance(data_req, dict):
+        return jsonify({"error": "Invalid JSON payload"}), 400
+
+    try:
+        target_width = int(data_req.get("width", 800))
+        target_quality = int(data_req.get("quality", 85))
+    except (TypeError, ValueError):
+        return jsonify({"error": "width and quality must be integers"}), 400
+
+    target_format = str(data_req.get("format", "image/webp"))
+    if target_format not in SUPPORTED_IMAGE_FORMATS:
+        return jsonify({"error": f"Unsupported image format: {target_format}"}), 400
+    if not (100 <= target_width <= 4000):
+        return jsonify({"error": "width must be between 100 and 4000"}), 400
+    if not (10 <= target_quality <= 100):
+        return jsonify({"error": "quality must be between 10 and 100"}), 400
+
+    if not _OPTIMIZE_LOCK.acquire(blocking=False):
+        return jsonify({"error": "Image optimization already in progress"}), 409
+
+    db_path = get_active_db_path()
+    try:
+        db.session.remove()
+        db.engine.dispose()
+    except Exception:
+        pass
+
+    def generate():
+        conn = None
+        try:
+            conn = sqlite3.connect(db_path, timeout=15.0)
+            cursor = conn.cursor()
+
+            cursor.execute(
+                "SELECT item_id FROM media_covers WHERE cover_image IS NOT NULL"
+            )
+            item_ids = [row[0] for row in cursor.fetchall()]
+            total = len(item_ids)
+
+            yield f"data: {json.dumps({'progress': 0, 'total': total, 'message': 'Starting...'})}\n\n"
+
+            processed = 0
+            original_size_total = 0
+            new_size_total = 0
+
+            for item_id in item_ids:
+                row = cursor.execute(
+                    "SELECT cover_image FROM media_covers WHERE item_id = ?",
+                    (item_id,),
+                ).fetchone()
+                if not row or not row[0]:
+                    continue
+
+                blob = row[0]
+                original_size_total += len(blob)
+
+                try:
+                    new_blob, actual_mime = process_image(
+                        blob,
+                        target_width=target_width,
+                        target_format=target_format,
+                        quality=target_quality,
+                    )
+                    cursor.execute(
+                        "UPDATE media_covers SET cover_image = ?, cover_mime = ? WHERE item_id = ?",
+                        (new_blob, actual_mime, item_id),
+                    )
+                    timestamp_str = utc_now_naive().strftime("%Y-%m-%d %H:%M:%S.%f")
+                    cursor.execute(
+                        "UPDATE media_items SET updated_at = ? WHERE id = ?",
+                        (timestamp_str, item_id),
+                    )
+                    new_size_total += len(new_blob)
+                    processed += 1
+
+                    if processed % 10 == 0:
+                        conn.commit()
+
+                    if processed % 5 == 0 or processed == total:
+                        yield (
+                            "data: "
+                            + json.dumps(
+                                {
+                                    "progress": processed,
+                                    "total": total,
+                                    "message": f"Processing {processed}/{total}",
+                                }
+                            )
+                            + "\n\n"
+                        )
+                except Exception as exc:
+                    logger.error("Failed to optimize cover for %s: %s", item_id, exc)
+
+            conn.commit()
+            yield f"data: {json.dumps({'progress': total, 'total': total, 'message': 'Vacuuming database...'})}\n\n"
+            cursor.execute("VACUUM")
+            conn.commit()
+
+            saved_bytes = original_size_total - new_size_total
+            saved_mb = round(saved_bytes / (1024 * 1024), 2)
+            yield f"data: {json.dumps({'done': True, 'stats': {'processed': processed, 'savedMB': saved_mb}})}\n\n"
+        except Exception as exc:
+            logger.exception("Image optimization failed")
+            yield f"data: {json.dumps({'error': str(exc)})}\n\n"
+        finally:
+            if conn is not None:
+                conn.close()
+            _OPTIMIZE_LOCK.release()
+
+    return Response(stream_with_context(generate()), mimetype="text/event-stream")

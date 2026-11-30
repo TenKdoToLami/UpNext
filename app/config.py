@@ -1,93 +1,184 @@
+"""Application path, server, and database configuration helpers."""
+
+import json
+import logging
 import os
-import sys
 import socket
+import sys
+from typing import List, Optional, Sequence
 
-# App Identification
+from flask import current_app, has_app_context
+
+from app.utils.security import ensure_within_directory, sanitize_db_filename
+
+logger = logging.getLogger("app.config")
+
 APP_NAME = "UpNext"
-HOST = "127.0.0.1"
-
-
-def find_available_port(host, preferred_ports):
-    """
-    Finds an available port from a list of preferred ports.
-    If none are available, returns a random free port.
-    """
-    for port in preferred_ports:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            if s.connect_ex((host, port)) != 0:
-                return port
-
-    # Fallback: bind to 0 to let OS choose
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind((host, 0))
-        return s.getsockname()[1]
-
-
+DEFAULT_HOST = "127.0.0.1"
+ALL_INTERFACES_HOST = "0.0.0.0"  # nosec B104
+WILDCARD_HOSTS = (ALL_INTERFACES_HOST, "::", "")
+HOST = os.environ.get("UPNEXT_HOST", DEFAULT_HOST).strip() or DEFAULT_HOST
+DEFAULT_PORT = 5000
 PREFERRED_PORTS = [5000, 5001, 8000, 8080, 8888]
-PORT = find_available_port(HOST, PREFERRED_PORTS)
 
-# Path and Environment Configuration
-# We handle both standard development runs and frozen PyInstaller executables.
+
+def resolve_runtime_host(
+    cli_host: Optional[str] = None, default_server: bool = False
+) -> str:
+    """
+    Resolve the runtime bind host from CLI flag, ``UPNEXT_HOST``, or mode default.
+
+    Server-only executables default to ``0.0.0.0`` so LAN/Tailscale devices can
+    connect immediately unless overridden; desktop builds default to ``127.0.0.1``.
+    """
+    if cli_host and cli_host.strip():
+        return cli_host.strip()
+    env_host = os.environ.get("UPNEXT_HOST", "").strip()
+    if env_host:
+        return env_host
+    return ALL_INTERFACES_HOST if default_server else DEFAULT_HOST
+
+
+def _get_env_port() -> Optional[int]:
+    """Read and validate UPNEXT_PORT if defined in the environment."""
+    raw = os.environ.get("UPNEXT_PORT")
+    if not raw:
+        return None
+    try:
+        port = int(raw)
+        if 1 <= port <= 65535:
+            return port
+    except ValueError:
+        logger.warning("Ignoring invalid UPNEXT_PORT value: %s", raw)
+    return None
+
+
+def find_available_port(
+    host: str = HOST, preferred_ports: Sequence[int] = PREFERRED_PORTS
+) -> int:
+    """
+    Find an available TCP port by attempting ``bind()`` rather than ``connect_ex()``.
+
+    Checks ``UPNEXT_PORT`` first if set, then preferred ports, then lets the OS assign
+    an ephemeral port.
+    """
+    candidates: List[int] = []
+    env_port = _get_env_port()
+    if env_port is not None:
+        candidates.append(env_port)
+    for port in preferred_ports:
+        if port not in candidates:
+            candidates.append(port)
+
+    for port in candidates:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.bind((host, port))
+                return port
+        except OSError:
+            continue
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((host, 0))
+        return int(sock.getsockname()[1])
+
+
+def resolve_runtime_port(host: str = HOST, cli_port: Optional[int] = None) -> int:
+    """Resolve the runtime port from CLI flag, ``UPNEXT_PORT``, or preferred ports."""
+    if cli_port is not None:
+        if 1 <= int(cli_port) <= 65535:
+            return int(cli_port)
+        logger.warning("Ignoring invalid CLI port value: %s", cli_port)
+    return find_available_port(host, PREFERRED_PORTS)
+
+
+PORT = _get_env_port() or DEFAULT_PORT
+
 if getattr(sys, "frozen", False):
-    # Production Mode (compiled .exe)
-    # BASE_DIR is the directory containing the executable.
     BASE_DIR = os.path.dirname(sys.executable)
-    # RESOURCE_DIR points to the temporary filesystem where PyInstaller unpacks the app.
     RESOURCE_DIR = sys._MEIPASS
     SQLALCHEMY_ECHO = False
 else:
-    # Development Mode (running from source)
     BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     RESOURCE_DIR = BASE_DIR
-    SQLALCHEMY_ECHO = False  # Set to True only when debugging SQL queries locally
+    SQLALCHEMY_ECHO = False
 
-# Directories
 DATA_DIR = os.path.join(BASE_DIR, "data")
-# Database Configuration
 APP_CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 DEFAULT_DB_NAME = "library.db"
 
 
-def get_sqlite_db_path(db_filename=None):
-    """
-    Returns the absolute path to the specified or default database file.
+def get_data_dir() -> str:
+    """Return the active data directory, honoring test/app config overrides."""
+    if has_app_context():
+        configured = current_app.config.get("DATA_DIR")
+        if configured:
+            return str(configured)
+    return DATA_DIR
 
-    If no filename is provided, it attempts to look up the 'last_db'
-    from the persistent configuration.
+
+def get_sqlite_db_path(
+    db_filename: Optional[str] = None, data_dir: Optional[str] = None
+) -> str:
     """
+    Return the validated absolute path to the requested or configured SQLite database.
+
+    All filenames are sanitized and verified to reside inside ``data_dir``.
+    """
+    base_data_dir = data_dir or get_data_dir()
+    config_file = os.path.join(base_data_dir, "config.json")
+
     if db_filename:
-        return os.path.join(DATA_DIR, db_filename)
+        safe_name = sanitize_db_filename(db_filename)
+        candidate = os.path.join(base_data_dir, safe_name)
+        return ensure_within_directory(candidate, base_data_dir)
 
-    # Check for persisted selection in config.json
-    if os.path.exists(APP_CONFIG_FILE):
+    if os.path.exists(config_file):
         try:
-            import json
-
-            with open(APP_CONFIG_FILE, "r") as f:
-                config = json.load(f)
+            with open(config_file, "r", encoding="utf-8") as handle:
+                config = json.load(handle)
+            if isinstance(config, dict):
                 last_db = config.get("last_db")
-                if last_db and os.path.exists(os.path.join(DATA_DIR, last_db)):
-                    return os.path.join(DATA_DIR, last_db)
-        except Exception:
-            # Fallback to default on error (e.g. malformed JSON)
-            pass
+                if isinstance(last_db, str) and last_db.strip():
+                    safe_last = sanitize_db_filename(last_db)
+                    candidate = ensure_within_directory(
+                        os.path.join(base_data_dir, safe_last), base_data_dir
+                    )
+                    if os.path.isfile(candidate):
+                        return candidate
+        except Exception as exc:
+            logger.warning("Could not resolve last_db from config: %s", exc)
 
-    return os.path.join(DATA_DIR, DEFAULT_DB_NAME)
+    return ensure_within_directory(
+        os.path.join(base_data_dir, DEFAULT_DB_NAME), base_data_dir
+    )
 
 
-def list_available_databases():
-    """Lists all .db files in the data directory."""
-    if not os.path.exists(DATA_DIR):
+def get_active_db_path() -> str:
+    """Return the path of the currently active SQLite database."""
+    if has_app_context():
+        uri = str(current_app.config.get("SQLALCHEMY_DATABASE_URI", ""))
+        if uri.startswith("sqlite:///") and not uri.endswith(":memory:"):
+            return uri.removeprefix("sqlite:///")
+    return get_sqlite_db_path()
+
+
+def list_available_databases(data_dir: Optional[str] = None) -> List[str]:
+    """List all ``.db`` files inside the active data directory, sorted alphabetically."""
+    target_dir = data_dir or get_data_dir()
+    if not os.path.isdir(target_dir):
         return []
-    return [f for f in os.listdir(DATA_DIR) if f.endswith(".db")]
+    return sorted(
+        entry
+        for entry in os.listdir(target_dir)
+        if entry.lower().endswith(".db")
+        and os.path.isfile(os.path.join(target_dir, entry))
+    )
 
 
-# Initial Database Setup
 SQLITE_DB_PATH = get_sqlite_db_path()
 SQLALCHEMY_DATABASE_URI = f"sqlite:///{SQLITE_DB_PATH}"
 SQLALCHEMY_TRACK_MODIFICATIONS = False
 
-
-# Template and Static directories
 TEMPLATE_DIR = os.path.join(RESOURCE_DIR, "app", "templates")
 STATIC_DIR = os.path.join(RESOURCE_DIR, "app", "static")

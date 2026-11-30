@@ -2,9 +2,16 @@
 requires = ["setuptools>=45", "wheel"]
 build-backend = "setuptools.build_meta"
 
+[project]
+name = "upnext"
+version = "1.3.0"
+description = "Personal local-first media tracker for Anime, Manga, Books, Movies, and Series."
+readme = "README.md"
+requires-python = ">=3.11"
+
 [tool.black]
 line-length = 88
-target-version = ['py38']
+target-version = ["py311"]
 include = '\.pyi?$'
 exclude = '''
 /(
@@ -38,8 +45,35 @@ testpaths = [
 ]
 python_files = [
     "test_*.py",
-    "*_test.py"
+    "*_test.py",
 ]
 python_functions = [
-    "test_*"
+    "test_*",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+exclude = [
+    ".git",
+    ".venv",
+    "build",
+    "dist",
+]
+
+[tool.ruff.lint]
+ignore = [
+    "E402",  # Allow module-level imports after path modifications (scripts)
+    "E711",  # Allow comparison to None for SQLAlchemy filters
+    "E712",  # Allow comparison to True/False for SQLAlchemy filters
+]
+
+[tool.bandit]
+exclude_dirs = [".venv", "tests", "build", "dist"]
+skips = [
+    "B110",  # Allow try-except-pass blocks for cleanup operations
+    "B404",  # Allow subprocess module imports for system utility integrations
+    "B405",  # Allow xml.etree for generating local XML exports
+    "B603",  # Allow subprocess calls without shell=True
+    "B607",  # Allow system clipboard/utility commands using partial path names
 ]

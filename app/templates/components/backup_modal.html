@@ -3,7 +3,7 @@
     class="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-950/80 backdrop-blur-md hidden opacity-0 transition-opacity duration-300"
     onclick="if(event.target === this) closeBackupModal()">
 
-    <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-xl overflow-hidden flex flex-col shadow-2xl transform scale-95 transition-all duration-300"
+    <div class="bg-white dark:bg-zinc-900 border-0 sm:border border-zinc-200 dark:border-zinc-800 rounded-none sm:rounded-3xl w-full max-w-xl h-[100dvh] sm:h-auto overflow-hidden flex flex-col shadow-2xl transform scale-95 transition-all duration-300"
         id="backupModalContent">
 
         <!-- Header -->
@@ -11,13 +11,13 @@
             class="px-6 py-5 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-white dark:bg-zinc-900">
             <h2
                 class="text-xl font-heading font-bold text-zinc-900 dark:text-white tracking-wide flex items-center gap-3">
-                <div
+                <span
                     class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center">
                     <i data-lucide="archive" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
-                </div>
+                </span>
                 Backup Manager
             </h2>
-            <button onclick="closeBackupModal()"
+            <button type="button" onclick="closeBackupModal()" aria-label="Close Backup Manager"
                 class="text-zinc-400 hover:text-red-500 dark:hover:text-white transition-colors p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">
                 <i data-lucide="x" class="w-5 h-5"></i>
             </button>

@@ -1,438 +1,438 @@
-"""
-API Routes for Release Calendar.
+"""API routes for the Release Calendar (month, upcoming, overdue, catch-up, CRUD)."""
 
-Handles fetching and managing media release events including month-based
-and upcoming/overdue views.
-"""
-
-from datetime import date, datetime, timedelta
 import logging
-from typing import Tuple, Dict, Any, Union
+from datetime import date, datetime, timedelta
+from typing import Any, Dict, Tuple
 
-from flask import Blueprint, jsonify, request, Response
-from sqlalchemy import or_, and_
+from flask import Blueprint, Response, jsonify, request
+from sqlalchemy import and_, func, or_
+from sqlalchemy.orm import joinedload
 
 from app.database import db
-from app.models import MediaRelease, MediaItem
+from app.models import MediaItem, MediaRelease
 
 bp = Blueprint("releases", __name__, url_prefix="/api")
 logger = logging.getLogger(__name__)
 
 
+def _serialize_release(
+    release: MediaRelease, include_rating: bool = False
+) -> Dict[str, Any]:
+    """Serialize a MediaRelease record and optional linked item metadata."""
+    payload: Dict[str, Any] = {
+        "id": release.id,
+        "date": release.date.isoformat(),
+        "time": (
+            release.release_time.strftime("%H:%M") if release.release_time else None
+        ),
+        "content": release.content,
+        "isTracked": release.is_tracked,
+        "itemId": release.item_id,
+    }
+    if release.item:
+        item_payload: Dict[str, Any] = {
+            "id": release.item.id,
+            "title": release.item.title,
+            "type": release.item.type,
+            "coverUrl": release.item.cover_url,
+        }
+        if include_rating:
+            item_payload["userData"] = {"rating": release.item.rating}
+        payload["item"] = item_payload
+    else:
+        payload["item"] = None
+    return payload
+
+
+def _tracked_filter():
+    """Return SQLAlchemy predicate matching tracked releases."""
+    return or_(MediaRelease.is_tracked.is_(True), MediaRelease.is_tracked.is_(None))
+
+
+def _overdue_predicate(today: date, now_time):
+    """Return SQLAlchemy predicate matching strictly overdue releases."""
+    return or_(
+        MediaRelease.date < today,
+        and_(
+            MediaRelease.date == today,
+            or_(
+                MediaRelease.release_time <= now_time,
+                MediaRelease.release_time.is_(None),
+            ),
+        ),
+    )
+
+
+def _future_predicate(today: date, now_time):
+    """Return SQLAlchemy predicate matching releases strictly in the future."""
+    return or_(
+        MediaRelease.date > today,
+        and_(
+            MediaRelease.date == today,
+            MediaRelease.release_time.is_not(None),
+            MediaRelease.release_time > now_time,
+        ),
+    )
+
+
+def _add_months(source_date: date, months: int) -> date:
+    """Advance ``source_date`` by ``months`` calendar months, clamping day to month end."""
+    month_index = source_date.month - 1 + months
+    year = source_date.year + month_index // 12
+    month = month_index % 12 + 1
+    next_month_first = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+    max_day = (next_month_first - timedelta(days=1)).day
+    return date(year, month, min(source_date.day, max_day))
+
+
 @bp.route("/releases", methods=["GET"])
 def get_releases() -> Tuple[Response, int]:
-    """
-    Fetch releases with optional date filtering.
-
-    Query params:
-        from: Start date (YYYY-MM-DD), defaults to 30 days ago
-        to: End date (YYYY-MM-DD), defaults to 60 days from now
-    """
+    """Fetch releases within a ``from``..``to`` date window (optionally filtered by ``item_id``)."""
     try:
         from_str = request.args.get("from")
         to_str = request.args.get("to")
         today = date.today()
 
-        if from_str:
-            from_date = datetime.strptime(from_str, "%Y-%m-%d").date()
-        else:
-            from_date = today - timedelta(days=30)
-
-        if to_str:
-            to_date = datetime.strptime(to_str, "%Y-%m-%d").date()
-        else:
-            to_date = today + timedelta(days=60)
-
-        if item_id := request.args.get("item_id"):
-            query = db.session.query(MediaRelease).filter(
-                MediaRelease.item_id == item_id
-            )
-        else:
-            query = db.session.query(MediaRelease)
-
-        releases = (
-            query.filter(MediaRelease.date >= from_date)
-            .filter(MediaRelease.date <= to_date)
-            .order_by(MediaRelease.date.asc(), MediaRelease.release_time.asc())
-            .all()
+        from_date = (
+            datetime.strptime(from_str, "%Y-%m-%d").date()
+            if from_str
+            else today - timedelta(days=30)
+        )
+        to_date = (
+            datetime.strptime(to_str, "%Y-%m-%d").date()
+            if to_str
+            else today + timedelta(days=60)
         )
 
-        result = []
-        for release in releases:
-            release_data = {
-                "id": release.id,
-                "date": release.date.isoformat(),
-                "time": (
-                    release.release_time.strftime("%H:%M")
-                    if release.release_time
-                    else None
-                ),
-                "content": release.content,
-                "isTracked": release.is_tracked,
-                "itemId": release.item_id,
-            }
+        stmt = (
+            db.select(MediaRelease)
+            .options(joinedload(MediaRelease.item))
+            .where(MediaRelease.date >= from_date, MediaRelease.date <= to_date)
+            .order_by(MediaRelease.date.asc(), MediaRelease.release_time.asc())
+        )
+        if item_id := request.args.get("item_id"):
+            stmt = stmt.where(MediaRelease.item_id == item_id)
 
-            if release.item:
-                release_data["item"] = {
-                    "id": release.item.id,
-                    "title": release.item.title,
-                    "type": release.item.type,
-                    "coverUrl": release.item.cover_url,
-                }
-            result.append(release_data)
-
-        return jsonify(result), 200
-
-    except ValueError as e:
-        logger.warning(f"Invalid date format in releases query: {e}")
+        releases = db.session.execute(stmt).scalars().all()
+        return jsonify([_serialize_release(r) for r in releases]), 200
+    except ValueError:
         return jsonify({"error": "Invalid date format. Use YYYY-MM-DD"}), 400
-    except Exception as e:
-        logger.error(f"Error fetching releases: {e}", exc_info=True)
+    except Exception:
+        logger.exception("Error fetching releases")
         return jsonify({"error": "Failed to fetch releases"}), 500
 
 
 @bp.route("/releases/upcoming", methods=["GET"])
 def get_upcoming_releases() -> Tuple[Response, int]:
-    """
-    Fetch upcoming releases plus past releases that haven't been marked as seen.
-    Includes logic to show today's releases if they are in the future or time is unset.
-    """
+    """Fetch tracked overdue releases followed by upcoming future releases."""
     try:
-        limit = min(int(request.args.get("limit", 50)), 100)
+        limit = int(request.args.get("limit", 50))
         offset = int(request.args.get("offset", 0))
-        today = date.today()
+    except ValueError:
+        return jsonify({"error": "limit and offset must be integers"}), 400
 
-        # 1. Overdue/Unseen Releases (Including Today)
-        overdue_releases = (
-            db.session.query(MediaRelease)
-            .filter(MediaRelease.date <= today)
-            .filter(
-                or_(MediaRelease.is_tracked == True, MediaRelease.is_tracked == None)
-            )
-            .order_by(MediaRelease.date.asc(), MediaRelease.release_time.asc())
-            .all()
+    if offset < 0 or not (1 <= limit <= 500):
+        return (
+            jsonify({"error": "limit must be 1..500 and offset must be >= 0"}),
+            400,
         )
 
-        # 2. Future Releases (Starting Tomorrow)
-        future_releases = (
-            db.session.query(MediaRelease)
-            .filter(MediaRelease.date > today)
-            .filter(
-                or_(MediaRelease.is_tracked == True, MediaRelease.is_tracked == None)
-            )
+    try:
+        today = date.today()
+        now_time = datetime.now().time()
+
+        overdue_stmt = (
+            db.select(MediaRelease)
+            .options(joinedload(MediaRelease.item))
+            .where(_overdue_predicate(today, now_time), _tracked_filter())
+            .order_by(MediaRelease.date.asc(), MediaRelease.release_time.asc())
+        )
+        future_stmt = (
+            db.select(MediaRelease)
+            .options(joinedload(MediaRelease.item))
+            .where(_future_predicate(today, now_time), _tracked_filter())
             .order_by(MediaRelease.date.asc(), MediaRelease.release_time.asc())
             .offset(offset)
             .limit(limit)
-            .all()
         )
 
-        all_releases = overdue_releases + future_releases
+        overdue_releases = (
+            db.session.execute(overdue_stmt).scalars().all() if offset == 0 else []
+        )
+        future_releases = db.session.execute(future_stmt).scalars().all()
 
-        result = []
-        for release in all_releases:
-            release_data = {
-                "id": release.id,
-                "date": release.date.isoformat(),
-                "time": (
-                    release.release_time.strftime("%H:%M")
-                    if release.release_time
-                    else None
-                ),
-                "content": release.content,
-                "isTracked": release.is_tracked,
-                "itemId": release.item_id,
-            }
-
-            if release.item:
-                release_data["item"] = {
-                    "id": release.item.id,
-                    "title": release.item.title,
-                    "type": release.item.type,
-                    "coverUrl": release.item.cover_url,
-                    "userData": {
-                        "rating": release.item.rating if release.item.user_data else 0
-                    },
-                }
-            result.append(release_data)
-
-        return jsonify(result), 200
-
-    except Exception as e:
-        logger.error(f"Error fetching upcoming releases: {e}", exc_info=True)
+        serialized = [
+            _serialize_release(r, include_rating=True)
+            for r in (list(overdue_releases) + list(future_releases))
+        ]
+        return jsonify(serialized), 200
+    except Exception:
+        logger.exception("Error fetching upcoming releases")
         return jsonify({"error": "Failed to fetch upcoming releases"}), 500
 
 
 @bp.route("/releases/overdue", methods=["GET"])
 def get_overdue_releases() -> Tuple[Response, int]:
-    """
-    Get the list of overdue, unseen releases with details.
-    """
+    """Return the count and newest entries for tracked overdue releases."""
     try:
         limit = int(request.args.get("limit", 5))
+    except ValueError:
+        return jsonify({"error": "limit must be an integer"}), 400
+
+    if not (1 <= limit <= 500):
+        return jsonify({"error": "limit must be between 1 and 500"}), 400
+
+    try:
         today = date.today()
+        now_time = datetime.now().time()
+        where_clauses = (_overdue_predicate(today, now_time), _tracked_filter())
 
-        # Query for overdue releases (Including Today)
-        query = (
-            db.session.query(MediaRelease)
-            .filter(MediaRelease.date <= today)
-            .filter(
-                or_(MediaRelease.is_tracked == True, MediaRelease.is_tracked == None)
-            )
-            .order_by(MediaRelease.date.desc())
+        count_stmt = db.select(func.count(MediaRelease.id)).where(*where_clauses)
+        total_count = int(db.session.execute(count_stmt).scalar() or 0)
+
+        items_stmt = (
+            db.select(MediaRelease)
+            .options(joinedload(MediaRelease.item))
+            .where(*where_clauses)
+            .order_by(MediaRelease.date.desc(), MediaRelease.release_time.desc())
+            .limit(limit)
         )
+        releases = db.session.execute(items_stmt).scalars().all()
 
-        total_count = query.count()
-        releases = query.limit(limit).all()
-
-        items = []
-        for release in releases:
-            item_data = {
-                "id": release.id,
-                "date": release.date.isoformat(),
-                "content": release.content,
-                "item": None,
-            }
-            if release.item:
-                item_data["item"] = {
-                    "title": release.item.title,
-                    "type": release.item.type,
-                    "coverUrl": release.item.cover_url,
+        return (
+            jsonify(
+                {
+                    "count": total_count,
+                    "items": [_serialize_release(r) for r in releases],
                 }
-            items.append(item_data)
-
-        return jsonify({"count": total_count, "items": items}), 200
-    except Exception as e:
-        logger.error(f"Error fetching overdue releases: {e}", exc_info=True)
+            ),
+            200,
+        )
+    except Exception:
+        logger.exception("Error fetching overdue releases")
         return jsonify({"error": "Failed to fetch overdue releases"}), 500
 
 
 @bp.route("/releases/catch-up", methods=["POST"])
 def catch_up_releases() -> Tuple[Response, int]:
-    """
-    Mark all previous and current overdue releases as seen.
-
-    Includes strictly past days, and today's releases IF they are before
-    the current system time (or have no specific time set).
-    """
+    """Mark all currently overdue tracked releases as seen (``is_tracked=False``)."""
     try:
         today = date.today()
         now_time = datetime.now().time()
 
-        result = (
-            db.session.query(MediaRelease)
-            .filter(
-                or_(
-                    MediaRelease.date < today,
-                    and_(
-                        MediaRelease.date == today,
-                        or_(
-                            MediaRelease.release_time < now_time,
-                            MediaRelease.release_time == None,
-                        ),
-                    ),
-                )
-            )
-            .filter(
-                or_(MediaRelease.is_tracked == True, MediaRelease.is_tracked == None)
-            )
-            .update({MediaRelease.is_tracked: False}, synchronize_session=False)
+        stmt = (
+            db.update(MediaRelease)
+            .where(_overdue_predicate(today, now_time), _tracked_filter())
+            .values(is_tracked=False)
         )
+        result = db.session.execute(stmt)
         db.session.commit()
-        return jsonify({"status": "success", "updated": result}), 200
-    except Exception as e:
-        logger.error(f"Error catching up releases: {e}", exc_info=True)
+        return jsonify({"status": "success", "updated": result.rowcount}), 200
+    except Exception:
+        logger.exception("Error catching up releases")
         db.session.rollback()
         return jsonify({"error": "Failed to catch up releases"}), 500
 
 
 @bp.route("/releases", methods=["POST"])
 def create_release() -> Tuple[Response, int]:
-    """
-    Create a new release event.
-    Supports single events or recurring series (Series/Manga episode/chapter counting).
-    """
+    """Create a single or recurring release event."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not data.get("date"):
+        return jsonify({"error": "Date is required"}), 400
+
     try:
-        data = request.get_json()
-        if not data or not data.get("date"):
-            return jsonify({"error": "Date is required"}), 400
+        release_date = datetime.strptime(str(data["date"]), "%Y-%m-%d").date()
+    except ValueError:
+        return jsonify({"error": "Invalid date format. Use YYYY-MM-DD"}), 400
 
+    release_time = None
+    if data.get("time"):
         try:
-            release_date = datetime.strptime(data["date"], "%Y-%m-%d").date()
+            release_time = datetime.strptime(str(data["time"]), "%H:%M").time()
         except ValueError:
-            return jsonify({"error": "Invalid date format. Use YYYY-MM-DD"}), 400
+            return jsonify({"error": "Invalid time format. Use HH:MM"}), 400
 
-        release_time = None
-        if data.get("time"):
-            try:
-                release_time = datetime.strptime(data["time"], "%H:%M").time()
-            except ValueError:
-                pass
+    item_id = data.get("itemId") or None
+    linked_item = None
+    if item_id is not None:
+        linked_item = db.session.get(MediaItem, item_id)
+        if not linked_item:
+            return jsonify({"error": "Linked media item not found"}), 400
 
-        recurrence = data.get("recurrence")
-        content_base = data.get("content", "")
-        item_id = data.get("itemId")
+    content_base = str(data.get("content") or "").strip()
+    is_tracked = bool(data.get("isTracked", True))
+    recurrence = data.get("recurrence")
 
-        # Helper to generate content string
-        def get_content(prefix_str: str, count_val: int, base_str: str) -> str:
-            if prefix_str:
-                return f"{prefix_str} {count_val} {base_str}".strip()
-            return base_str
-
-        created_ids = []
-
+    try:
         if recurrence:
-            freq = recurrence.get("frequency", "weekly")
-            count = int(recurrence.get("count", 1))
-            use_counter = recurrence.get("useCounter", False)
-            start_count = int(recurrence.get("startCount", 1))
+            if not isinstance(recurrence, dict):
+                return jsonify({"error": "Invalid recurrence payload"}), 400
 
-            custom_prefix = recurrence.get("prefix")
+            freq = str(recurrence.get("frequency", "weekly")).lower()
+            if freq not in ("daily", "weekly", "monthly"):
+                return (
+                    jsonify(
+                        {
+                            "error": "Recurrence frequency must be daily, weekly, or monthly"
+                        }
+                    ),
+                    400,
+                )
+
+            try:
+                count = int(recurrence.get("count", 1))
+                start_count = int(recurrence.get("startCount", 1))
+            except (TypeError, ValueError):
+                return jsonify({"error": "Invalid recurrence count"}), 400
+
+            if not (1 <= count <= 365):
+                return (
+                    jsonify({"error": "Recurrence count must be between 1 and 365"}),
+                    400,
+                )
+
+            use_counter = bool(recurrence.get("useCounter", False))
+            custom_prefix = str(recurrence.get("prefix") or "").strip()
+
             prefix = ""
-
-            if custom_prefix and custom_prefix.strip():
-                prefix = custom_prefix.strip()
-            # If no custom prefix but use_counter is true, auto-detect
+            if custom_prefix:
+                prefix = custom_prefix
             elif use_counter:
-                if item_id:
-                    # Fetch item to determine type
-                    item = db.session.get(MediaItem, item_id)
-                    if item:
-                        if item.type in ["Anime", "Series", "TV"]:
-                            prefix = "Episode"
-                        elif item.type in ["Manga", "Book", "Novel"]:
-                            prefix = "Chapter"
-                        else:
-                            prefix = "Part"  # Fallback
+                if linked_item:
+                    if linked_item.type in ("Anime", "Series"):
+                        prefix = "Episode"
+                    elif linked_item.type in ("Manga", "Book"):
+                        prefix = "Chapter"
+                    else:
+                        prefix = "Part"
                 else:
                     prefix = "Part"
 
+            created_releases = []
             current_date = release_date
             current_count = start_count
 
             for _ in range(count):
-                final_content = get_content(
-                    prefix if use_counter else "", current_count, content_base
-                )
-                # If content is empty (because optional) and no counter, use fallback
-                if not final_content and item_id:
-                    final_content = "New Release"
+                if use_counter and prefix:
+                    final_content = f"{prefix} {current_count} {content_base}".strip()
+                else:
+                    final_content = content_base or "New Release"
 
                 new_release = MediaRelease(
                     date=current_date,
                     release_time=release_time,
-                    content=final_content or "New Release",
+                    content=final_content,
                     item_id=item_id,
-                    is_tracked=data.get("isTracked", True),
+                    is_tracked=is_tracked,
                     notification_sent=False,
                 )
                 db.session.add(new_release)
-                db.session.flush()  # flush to get ID
-                created_ids.append(new_release.id)
+                created_releases.append(new_release)
 
-                # Increment
                 if freq == "weekly":
                     current_date += timedelta(weeks=1)
                 elif freq == "daily":
                     current_date += timedelta(days=1)
+                else:
+                    current_date = _add_months(current_date, 1)
 
                 current_count += 1
 
             db.session.commit()
             return (
                 jsonify(
-                    {"status": "success", "count": len(created_ids), "ids": created_ids}
+                    {
+                        "status": "success",
+                        "count": len(created_releases),
+                        "ids": [rel.id for rel in created_releases],
+                    }
                 ),
                 201,
             )
 
-        else:
-            # Single Event
-            # Content is optional, so handle empty string
-            final_content = content_base
-            if not final_content:
-                final_content = "New Release"
-
-            new_release = MediaRelease(
-                date=release_date,
-                release_time=release_time,
-                content=final_content,
-                item_id=item_id,
-                is_tracked=data.get("isTracked", True),
-                notification_sent=False,
-            )
-
-            db.session.add(new_release)
-            db.session.commit()
-
-            return jsonify({"status": "success", "id": new_release.id}), 201
-
-    except Exception as e:
-        logger.error(f"Error creating release: {e}", exc_info=True)
+        new_release = MediaRelease(
+            date=release_date,
+            release_time=release_time,
+            content=content_base or "New Release",
+            item_id=item_id,
+            is_tracked=is_tracked,
+            notification_sent=False,
+        )
+        db.session.add(new_release)
+        db.session.commit()
+        return jsonify({"status": "success", "id": new_release.id}), 201
+    except Exception:
+        logger.exception("Error creating release")
         db.session.rollback()
         return jsonify({"error": "Failed to create release"}), 500
 
 
 @bp.route("/releases/<int:release_id>", methods=["PUT"])
 def update_release(release_id: int) -> Tuple[Response, int]:
-    """
-    Update an existing release event.
-    """
+    """Update an existing release event."""
+    release = db.session.get(MediaRelease, release_id)
+    if not release:
+        return jsonify({"error": "Release not found"}), 404
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not data:
+        return jsonify({"error": "No data provided"}), 400
+
     try:
-        release = db.session.get(MediaRelease, release_id)
-        if not release:
-            return jsonify({"error": "Release not found"}), 404
-
-        data = request.get_json()
-        if not data:
-            return jsonify({"error": "No data provided"}), 400
-
         if "date" in data:
+            if not data["date"]:
+                return jsonify({"error": "Date cannot be empty"}), 400
             try:
-                release.date = datetime.strptime(data["date"], "%Y-%m-%d").date()
+                release.date = datetime.strptime(str(data["date"]), "%Y-%m-%d").date()
             except ValueError:
                 return jsonify({"error": "Invalid date format"}), 400
 
         if "content" in data:
-            release.content = data["content"]
+            content_val = str(data["content"] or "").strip()
+            if not content_val:
+                return jsonify({"error": "Content cannot be empty"}), 400
+            release.content = content_val
+
         if "time" in data:
             if data["time"]:
                 try:
                     release.release_time = datetime.strptime(
-                        data["time"], "%H:%M"
+                        str(data["time"]), "%H:%M"
                     ).time()
                 except ValueError:
-                    pass
+                    return jsonify({"error": "Invalid time format. Use HH:MM"}), 400
             else:
                 release.release_time = None
+
         if "itemId" in data:
-            release.item_id = data["itemId"]
+            item_id = data["itemId"] or None
+            if item_id is not None and not db.session.get(MediaItem, item_id):
+                return jsonify({"error": "Linked media item not found"}), 400
+            release.item_id = item_id
+
         if "isTracked" in data:
-            release.is_tracked = data["isTracked"]
+            release.is_tracked = bool(data["isTracked"])
 
         db.session.commit()
         return jsonify({"status": "success"}), 200
-
-    except Exception as e:
-        logger.error(f"Error updating release {release_id}: {e}", exc_info=True)
+    except Exception:
+        logger.exception("Error updating release %s", release_id)
         db.session.rollback()
         return jsonify({"error": "Failed to update release"}), 500
 
 
 @bp.route("/releases/<int:release_id>", methods=["DELETE"])
 def delete_release(release_id: int) -> Tuple[Response, int]:
-    """
-    Remove a release event from the calendar.
-    """
+    """Delete a release event by ID."""
     try:
         release = db.session.get(MediaRelease, release_id)
         if not release:
             return jsonify({"error": "Release not found"}), 404
-
         db.session.delete(release)
         db.session.commit()
         return jsonify({"status": "success"}), 200
-
-    except Exception as e:
-        logger.error(f"Error deleting release {release_id}: {e}", exc_info=True)
+    except Exception:
+        logger.exception("Error deleting release %s", release_id)
         db.session.rollback()
         return jsonify({"error": "Failed to delete release"}), 500

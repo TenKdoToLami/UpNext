@@ -1,31 +1,30 @@
 <!-- ENTRY WIZARD MODAL -->
-<div id="modal"
-	class="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-500/30 dark:bg-black/90 backdrop-blur-md hidden opacity-0 transition-opacity duration-200"
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"
 	class="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-500/30 dark:bg-black/90 backdrop-blur-md hidden opacity-0 transition-opacity duration-200">
-	<div class="bg-white dark:bg-[#0c0c0e] border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-2xl h-[650px] max-h-[90vh] overflow-hidden flex flex-col shadow-2xl transform scale-95 transition-all duration-200 animate-enter"
+	<div class="bg-white dark:bg-[#0c0c0e] border-0 sm:border border-zinc-200 dark:border-zinc-800 rounded-none sm:rounded-3xl w-full max-w-2xl h-[100dvh] sm:h-[650px] sm:max-h-[90dvh] overflow-hidden flex flex-col shadow-2xl transform scale-95 transition-all duration-200 animate-enter"
 		id="modalContent">
 
 		<!-- Modal Header -->
 		<div
-			class="px-8 py-6 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-white dark:bg-[#0c0c0e] relative">
-			<h2 class="text-xl font-heading font-bold text-zinc-900 dark:text-white tracking-wide mx-auto"
+			class="px-4 py-3.5 sm:px-8 sm:py-6 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-white dark:bg-[#0c0c0e] relative shrink-0">
+			<h2 class="text-lg sm:text-xl font-heading font-bold text-zinc-900 dark:text-white tracking-wide mx-auto"
 				id="modalTitle">New Entry
 			</h2>
-			<button onclick="closeModal()"
-				class="absolute right-8 text-zinc-400 hover:text-red-500 dark:hover:text-white transition-colors">
+			<button type="button" id="closeModalBtn" onclick="closeModal()" aria-label="Close Entry Modal"
+				class="absolute right-3 sm:right-8 min-w-[40px] min-h-[40px] flex items-center justify-center text-zinc-400 hover:text-red-500 dark:hover:text-white transition-colors">
 				<i data-lucide="x" class="w-5 h-5"></i>
 			</button>
 		</div>
 
 		<div class="flex flex-1 overflow-hidden relative">
-			<!-- Navigation Sidebar (Edit Mode Only) -->
+			<!-- Navigation Sidebar (Edit Mode Only - hidden on mobile phones) -->
 			<div id="editSidebar"
 				class="hidden w-64 shrink-0 bg-white dark:bg-[#0c0c0e] border-r border-zinc-200 dark:border-zinc-800 flex-col overflow-y-auto custom-scrollbar py-6 pl-6 pr-2">
 				<nav class="space-y-1" id="editSidebarNav"></nav>
 			</div>
 
 			<div id="formScrollWrapper"
-				class="p-8 overflow-y-auto custom-scrollbar flex-1 bg-zinc-50 dark:bg-zinc-950/30 scroll-smooth">
+				class="p-4 sm:p-8 overflow-y-auto custom-scrollbar flex-1 bg-zinc-50 dark:bg-zinc-950/30 scroll-smooth">
 				<form id="entryForm" class="h-full relative overflow-hidden" onsubmit="return false;">
 
 					<!-- Step 1: Media Type -->
@@ -224,7 +223,7 @@
 								</div>
 
 								<!-- Existing Preview (If re-editing) -->
-								<img id="previewImg" src=""
+								<img id="previewImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Cover preview"
 									class="absolute inset-0 w-full h-full object-contain p-4 hidden rounded-3xl">
 							</div>
 
@@ -556,13 +555,21 @@
 										placeholder="Auto">
 								</div>
 								<div class="space-y-1 book-only-total hidden">
-									<label
+									<label for="wordCount"
 										class="text-[10px] font-bold text-zinc-400 uppercase tracking-wider ml-1">Total
 										Words</label>
 									<input type="number" id="wordCount" min="0" readonly
 										oninput="window.syncTotalsToChild('words', parseInt(this.value))"
 										class="w-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-500 dark:text-zinc-400 outline-none transition-all placeholder-zinc-400"
 										placeholder="Auto">
+								</div>
+								<div class="space-y-1 book-pages-group hidden">
+									<label for="pageCount"
+										class="text-[10px] font-bold text-zinc-400 uppercase tracking-wider ml-1">Total
+										Pages</label>
+									<input type="number" id="pageCount" min="0"
+										class="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-800 dark:text-zinc-200 outline-none transition-all placeholder-zinc-400"
+										placeholder="Optional">
 								</div>
 								<div class="space-y-1 col-span-2">
 									<label class="text-[10px] font-bold text-zinc-400 uppercase tracking-wider ml-1"
@@ -707,21 +714,21 @@
 
 		<!-- Wizard Footer Navigation -->
 		<div
-			class="px-8 py-5 border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-white dark:bg-[#0c0c0e] relative z-50">
-			<div class="flex gap-2 w-16 invisible"> <!-- Placeholder to balance layout -->
+			class="px-4 py-3 sm:px-8 sm:py-5 pb-safe border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-white dark:bg-[#0c0c0e] relative z-50 shrink-0">
+			<div class="hidden sm:flex gap-2 w-16 invisible"> <!-- Placeholder to balance layout -->
 				<span id="stepIndicator" class="text-xs font-mono text-zinc-600 font-bold"></span>
 			</div>
 
 			<!-- Centered Dots Container -->
-			<div id="wizardDots" class="absolute left-1/2 -translate-x-1/2 flex gap-3"></div>
+			<div id="wizardDots" class="sm:absolute sm:left-1/2 sm:-translate-x-1/2 flex gap-2 sm:gap-3 overflow-x-auto no-scrollbar max-w-[45vw] sm:max-w-none"></div>
 
-			<div class="flex gap-3">
+			<div class="flex gap-2 sm:gap-3 ml-auto sm:ml-0">
 				<button type="button" id="prevBtn" onclick="prevStep()"
-					class="hidden px-6 py-2.5 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white text-sm font-bold transition-colors">Back</button>
+					class="hidden min-h-[42px] px-4 sm:px-6 py-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white text-sm font-bold transition-colors">Back</button>
 				<button type="button" id="nextBtn" onclick="nextStep()"
-					class="bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-zinc-700 dark:hover:bg-zinc-200 px-8 py-2.5 rounded-xl font-bold shadow-lg shadow-black/10 dark:shadow-white/10 text-sm active:scale-95 transition-all">Next</button>
+					class="min-h-[42px] bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-zinc-700 dark:hover:bg-zinc-200 px-6 sm:px-8 py-2.5 rounded-xl font-bold shadow-lg shadow-black/10 dark:shadow-white/10 text-sm active:scale-95 transition-all">Next</button>
 				<button type="button" id="submitBtn" onclick="saveEntry()"
-					class="hidden bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-zinc-700 dark:hover:bg-zinc-200 px-8 py-2.5 rounded-xl font-bold shadow-lg shadow-black/10 dark:shadow-white/10 text-sm active:scale-95 transition-all">Finish</button>
+					class="hidden min-h-[42px] bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-zinc-700 dark:hover:bg-zinc-200 px-6 sm:px-8 py-2.5 rounded-xl font-bold shadow-lg shadow-black/10 dark:shadow-white/10 text-sm active:scale-95 transition-all">Finish</button>
 			</div>
 		</div>
 	</div>

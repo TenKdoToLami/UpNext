@@ -1,7 +1,7 @@
 <!-- Stats Modal -->
 <div id="statsModal"
-	class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 opacity-0 hidden transition-opacity duration-300"
-	role="dialog" aria-modal="true">
+	class="fixed inset-0 z-[80] flex items-center justify-center p-0 sm:p-6 opacity-0 hidden transition-opacity duration-300"
+	role="dialog" aria-modal="true" aria-labelledby="statsModalTitle">
 
 	<!-- Backdrop -->
 	<div class="absolute inset-0 bg-white/60 dark:bg-black/80 backdrop-blur-sm transition-opacity"
@@ -9,12 +9,12 @@
 
 	<!-- Modal Content -->
 	<div id="statsModalContent"
-		class="relative w-full max-w-5xl bg-white dark:bg-[#121214] rounded-3xl shadow-2xl overflow-hidden transform scale-95 transition-all duration-300 border border-zinc-200 dark:border-zinc-800 flex flex-col h-[90vh]">
+		class="relative w-full max-w-5xl bg-white dark:bg-[#121214] rounded-none sm:rounded-3xl shadow-2xl overflow-hidden transform scale-95 transition-all duration-300 border-0 sm:border border-zinc-200 dark:border-zinc-800 flex flex-col h-[100dvh] sm:h-[90dvh]">
 
 		<div
-			class="px-8 pt-6 pb-0 flex items-center justify-between shrink-0 bg-white dark:bg-[#121214] z-10 sticky top-0">
+			class="px-4 pt-4 sm:px-8 sm:pt-6 pb-0 flex items-center justify-between shrink-0 bg-white dark:bg-[#121214] z-10 sticky top-0">
 			<div>
-				<h2 class="text-3xl font-black font-heading tracking-tight text-zinc-800 dark:text-white">
+				<h2 id="statsModalTitle" class="text-3xl font-black font-heading tracking-tight text-zinc-800 dark:text-white">
 					Library Statistics
 				</h2>
 				<p class="text-sm text-zinc-500 dark:text-zinc-400 mt-1 font-medium">
@@ -128,8 +128,8 @@
 									<i data-lucide="clock" class="w-5 h-5 text-indigo-500"></i> Consumption Time by Type
 								</h4>
 								<div class="flex items-center gap-2">
-									<!-- Detailed Calculation Info (Duplicated for accessibility) -->
-									<div class="group/calc_spread relative mr-1">
+									<!-- Detailed Calculation Info -->
+									<div class="group/calc_spread relative mr-1" onclick="event.stopPropagation()">
 										<div class="w-7 h-7 rounded-lg flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-indigo-500 cursor-help transition-all">
 											<i data-lucide="info" class="w-4 h-4"></i>
 										</div>
@@ -355,7 +355,7 @@
 								</div>
 								<div class="flex items-center gap-3">
 									<!-- Detailed Calculation Info -->
-									<div class="group/calc relative mr-1">
+									<div class="group/calc relative mr-1" onclick="event.stopPropagation()">
 										<div class="w-7 h-7 rounded-lg flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-indigo-500 cursor-help transition-all">
 											<i data-lucide="info" class="w-4 h-4"></i>
 										</div>
@@ -446,8 +446,6 @@
 							</div>
 							<div id="consumptionGrowthContainer" class="w-full h-[40vh] relative transition-all duration-300">
 								<canvas id="consumptionGrowthChart"></canvas>
-							</div>
-						</div>
 							</div>
 						</div>
 

@@ -187,6 +187,7 @@ details[open] .chevron {
 .prose {
 	color: #d4d4d8;
 	line-height: 1.6;
+	white-space: pre-wrap;
 }
 
 .links a {

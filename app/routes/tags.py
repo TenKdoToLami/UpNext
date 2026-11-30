@@ -1,110 +1,128 @@
-"""
-Tag Management Blueprints for UpNext.
-
-Handles CRUD operations, renaming, and application wide removal of tags.
-"""
+"""Tag management API routes (CRUD and application-wide renaming)."""
 
 import logging
+import re
+
 from flask import Blueprint, jsonify, request
 
-from app.models import TagMeta, MediaItem
 from app.database import db
+from app.models import MediaItem, TagMeta
 
 bp = Blueprint("tags", __name__, url_prefix="/api")
 logger = logging.getLogger(__name__)
 
+_HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
 
 @bp.route("/tags", methods=["GET"])
 def get_tags():
-    """Get all tags with their metadata."""
-    tags = TagMeta.query.all()
+    """Return all tags with their persisted color and description metadata."""
+    tags = db.session.execute(db.select(TagMeta)).scalars().all()
     return jsonify({tag.name: tag.to_dict() for tag in tags}), 200
 
 
 @bp.route("/tags", methods=["POST"])
 def save_tag():
-    """Create or update a tag's metadata."""
-    data = request.json
-    name = data.get("name")
-    color = data.get("color")
-    description = data.get("description", "")
+    """Create or update a tag's hex color and description."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON payload"}), 400
 
-    if not name or not color:
-        return jsonify({"error": "Name and color are required"}), 400
+    name = str(data.get("name") or "").strip()
+    color = str(data.get("color") or "").strip()
+    raw_description = data.get("description")
+    description = str(raw_description) if raw_description is not None else ""
 
-    tag = TagMeta.query.get(name)
-    if not tag:
-        tag = TagMeta(name=name, color=color, description=description)
-        db.session.add(tag)
-    else:
-        tag.color = color
-        if description is not None:
-            tag.description = description
+    if not name or len(name) > 100:
+        return jsonify({"error": "Tag name must be 1..100 characters"}), 400
+    if not _HEX_COLOR_RE.fullmatch(color):
+        return jsonify({"error": "Color must be a #RRGGBB hex string"}), 400
 
-    db.session.commit()
-    return jsonify(tag.to_dict()), 200
+    try:
+        tag = db.session.get(TagMeta, name)
+        if not tag:
+            tag = TagMeta(name=name, color=color, description=description[:255])
+            db.session.add(tag)
+        else:
+            tag.color = color
+            if raw_description is not None:
+                tag.description = description[:255]
+
+        db.session.commit()
+        return jsonify(tag.to_dict()), 200
+    except Exception:
+        logger.exception("Failed to save tag %s", name)
+        db.session.rollback()
+        return jsonify({"error": "Failed to save tag"}), 500
 
 
 @bp.route("/tags/<path:name>", methods=["DELETE"])
-def delete_tag(name):
-    """Delete a tag and remove it from all items."""
-    # 1. Delete metadata
-    tag = TagMeta.query.get(name)
-    if tag:
-        db.session.delete(tag)
+def delete_tag(name: str):
+    """Delete a tag and remove it from all tagged MediaItems."""
+    try:
+        tag = db.session.get(TagMeta, name)
+        if tag:
+            db.session.delete(tag)
 
-    # 2. Update all items
-    items = MediaItem.query.all()
-    for item in items:
-        if item.tags and name in item.tags:
-            # Filter out deleted tag
-            item.tags = [t for t in item.tags if t != name]
+        items = db.session.execute(db.select(MediaItem)).scalars().all()
+        for item in items:
+            if item.tags and name in item.tags:
+                item.tags = [t for t in item.tags if t != name]
 
-    db.session.commit()
-    return jsonify({"success": True}), 200
+        db.session.commit()
+        return jsonify({"status": "success", "success": True}), 200
+    except Exception:
+        logger.exception("Failed to delete tag %s", name)
+        db.session.rollback()
+        return jsonify({"error": "Failed to delete tag"}), 500
 
 
 @bp.route("/tags/rename", methods=["POST"])
 def rename_tag():
-    """Rename a tag and update all items."""
-    data = request.json
-    old_name = data.get("oldName")
-    new_name = data.get("newName")
+    """Rename a tag across TagMeta and all MediaItem tag lists."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON payload"}), 400
 
-    if not old_name or not new_name:
-        return jsonify({"error": "oldName and newName required"}), 400
+    old_name = str(data.get("oldName") or "").strip()
+    new_name = str(data.get("newName") or "").strip()
+
+    if not old_name or not new_name or len(new_name) > 100:
+        return jsonify({"error": "Valid oldName and newName are required"}), 400
 
     if old_name == new_name:
-        return jsonify({"success": True}), 200
+        existing = db.session.get(TagMeta, new_name)
+        return jsonify(existing.to_dict() if existing else {"status": "success"}), 200
 
-    # 1. Handle Metadata
-    old_tag = TagMeta.query.get(old_name)
-    new_tag = TagMeta.query.get(new_name)
+    try:
+        old_tag = db.session.get(TagMeta, old_name)
+        new_tag = db.session.get(TagMeta, new_name)
 
-    color = old_tag.color if old_tag else "#e4e4e7"
-    desc = old_tag.description if old_tag else ""
+        color = old_tag.color if old_tag else "#e4e4e7"
+        desc = old_tag.description if old_tag else ""
 
-    if not new_tag:
-        # Create new tag carrying over old metadata
-        new_tag = TagMeta(name=new_name, color=color, description=desc)
-        db.session.add(new_tag)
+        if not new_tag:
+            new_tag = TagMeta(name=new_name, color=color, description=desc)
+            db.session.add(new_tag)
 
-    if old_tag:
-        db.session.delete(old_tag)
+        if old_tag:
+            db.session.delete(old_tag)
 
-    # 2. Update Items
-    items = MediaItem.query.all()
-    for item in items:
-        if item.tags and old_name in item.tags:
-            # Rename, preventing duplicates if new_name already existed
-            final_tags = []
-            seen = set()
-            for t in item.tags:
-                val = new_name if t == old_name else t
-                if val not in seen:
-                    final_tags.append(val)
-                    seen.add(val)
-            item.tags = final_tags
+        items = db.session.execute(db.select(MediaItem)).scalars().all()
+        for item in items:
+            if item.tags and old_name in item.tags:
+                deduped = []
+                seen = set()
+                for tag_val in item.tags:
+                    mapped = new_name if tag_val == old_name else tag_val
+                    if mapped not in seen:
+                        deduped.append(mapped)
+                        seen.add(mapped)
+                item.tags = deduped
 
-    db.session.commit()
-    return jsonify(new_tag.to_dict()), 200
+        db.session.commit()
+        return jsonify(new_tag.to_dict()), 200
+    except Exception:
+        logger.exception("Failed to rename tag %s -> %s", old_name, new_name)
+        db.session.rollback()
+        return jsonify({"error": "Failed to rename tag"}), 500

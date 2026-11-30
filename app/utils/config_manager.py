@@ -1,167 +1,174 @@
-import json
-import os
-import logging
-from typing import Dict, Optional, Any, Tuple
+"""Thread-safe configuration persistence and window geometry helpers."""
 
-from app.config import DATA_DIR
+import json
+import logging
+import os
+import tempfile
+import threading
+from typing import Any, Dict, Optional, Tuple
+
+from app.config import get_data_dir
 
 logger = logging.getLogger("config_manager")
 
-CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
+_CONFIG_LOCK = threading.RLock()
+_NESTED_DICT_KEYS = frozenset(
+    {
+        "appSettings",
+        "imageSettings",
+        "itemsPerPage",
+        "backupSettings",
+        "searchPriorities",
+        "apiKeys",
+        "window",
+    }
+)
 
 
-def load_config() -> Dict[str, Any]:
+def _get_config_file(data_dir: Optional[str] = None) -> str:
+    """Resolve the active config.json path."""
+    target_dir = data_dir or get_data_dir()
+    return os.path.join(target_dir, "config.json")
+
+
+def _deep_merge_dicts(base: Dict[str, Any], updates: Dict[str, Any]) -> Dict[str, Any]:
+    """Recursively merge nested configuration dicts without dropping sibling keys."""
+    merged = dict(base)
+    for key, value in updates.items():
+        if (
+            key in _NESTED_DICT_KEYS
+            and isinstance(value, dict)
+            and isinstance(merged.get(key), dict)
+        ):
+            merged[key] = _deep_merge_dicts(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def load_config(data_dir: Optional[str] = None) -> Dict[str, Any]:
     """
-    Loads the persistent configuration from data/config.json.
+    Load persistent configuration from ``config.json``.
 
-    Returns:
-        Dict[str, Any]: Configuration dictionary. Empty if file missing.
+    Returns an empty dictionary if the file does not exist or cannot be parsed.
     """
-    if not os.path.exists(CONFIG_FILE):
-        return {}
-    try:
-        with open(CONFIG_FILE, "r") as f:
-            return json.load(f)
-    except Exception as e:
-        logger.error(f"Failed to load config: {e}")
-        return {}
+    config_file = _get_config_file(data_dir)
+    with _CONFIG_LOCK:
+        if not os.path.exists(config_file):
+            return {}
+        try:
+            with open(config_file, "r", encoding="utf-8") as handle:
+                loaded = json.load(handle)
+            return loaded if isinstance(loaded, dict) else {}
+        except Exception as exc:
+            logger.error("Failed to load config: %s", exc)
+            return {}
 
 
-def save_config(new_data: Dict[str, Any]) -> None:
+def save_config(new_data: Dict[str, Any], data_dir: Optional[str] = None) -> bool:
     """
-    Updates the configuration file with new data.
-    Merges with existing data to prevent data loss.
-    Uses atomic writing to prevent corruption/race conditions.
+    Merge ``new_data`` into ``config.json`` atomically using UTF-8 encoding.
 
-    Args:
-        new_data (Dict[str, Any]): Dictionary of keys/values to update.
+    Returns ``True`` when the configuration is written successfully.
     """
-    try:
-        current_config = load_config()
-        current_config.update(new_data)
+    if not isinstance(new_data, dict):
+        raise ValueError("Configuration payload must be a JSON object")
 
-        # Atomic write: write to temp file then rename
-        tmp_file = CONFIG_FILE + ".tmp"
-        with open(tmp_file, "w") as f:
-            json.dump(current_config, f, indent=4)
-            f.flush()
-            os.fsync(f.fileno())
+    target_dir = data_dir or get_data_dir()
+    config_file = os.path.join(target_dir, "config.json")
 
-        os.replace(tmp_file, CONFIG_FILE)
-        logger.info("Configuration saved.")
-    except Exception as e:
-        logger.error(f"Failed to save config: {e}")
-        if os.path.exists(CONFIG_FILE + ".tmp"):
-            try:
-                os.remove(CONFIG_FILE + ".tmp")
-            except:
-                pass
+    with _CONFIG_LOCK:
+        tmp_path: Optional[str] = None
+        try:
+            os.makedirs(target_dir, exist_ok=True)
+            current_config = load_config(target_dir)
+            merged_config = _deep_merge_dicts(current_config, new_data)
+
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=target_dir,
+                prefix="config_",
+                suffix=".tmp",
+                delete=False,
+            ) as tmp_file:
+                tmp_path = tmp_file.name
+                json.dump(merged_config, tmp_file, indent=4)
+                tmp_file.flush()
+                os.fsync(tmp_file.fileno())
+
+            os.replace(tmp_path, config_file)
+            logger.info("Configuration saved.")
+            return True
+        except Exception as exc:
+            logger.error("Failed to save config: %s", exc)
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+            return False
 
 
 def save_window_geometry(window: Any) -> None:
-    """Helper to save just the window geometry.
-
-    Validates values before saving to prevent persisting minimized/hidden
-    window coordinates. On Windows, minimized windows report x,y as -32000
-    and may report tiny dimensions.
+    """
+    Save validated window geometry while rejecting minimized sentinel coordinates.
     """
     try:
         x, y = window.x, window.y
         w, h = window.width, window.height
-    except Exception as e:
-        logger.warning(f"Could not read window geometry: {e}")
+    except Exception as exc:
+        logger.warning("Could not read window geometry: %s", exc)
         return
 
-    logger.info(f"save_window_geometry called: x={x}, y={y}, w={w}, h={h}")
-
-    # Reject None values
     if x is None or y is None or w is None or h is None:
-        logger.info(f"Skipping geometry save: None values detected")
         return
-
-    # Reject Windows minimized sentinel coordinates (-32000)
-    # and any clearly off-screen positions
     if x <= -16000 or y <= -16000:
-        logger.info(f"Skipping geometry save: minimized coordinates ({x}, {y})")
         return
-
-    # Reject suspiciously small dimensions (likely minimized/corrupted state)
-    # The app's min_size is (800, 600)
     if w < 800 or h < 600:
-        logger.info(f"Skipping geometry save: dimensions below minimum ({w}x{h})")
         return
 
-    save_config({"window": {"width": w, "height": h, "x": x, "y": y}})
-    logger.info(f"Window geometry saved successfully: ({x}, {y}) {w}x{h}")
+    save_config(
+        {"window": {"width": int(w), "height": int(h), "x": int(x), "y": int(y)}}
+    )
 
 
 def ensure_window_on_screen(
     x: Optional[int], y: Optional[int], width: int, height: int
 ) -> Tuple[Optional[int], Optional[int]]:
     """
-    Ensures the window position is within visible monitor bounds.
-    If position is off-screen or None, returns None to let the OS position it.
+    Ensure saved window coordinates fall within a currently connected monitor.
 
-    Args:
-        x: Saved window X position (can be None)
-        y: Saved window Y position (can be None)
-        width: Window width
-        height: Window height
-
-    Returns:
-        Tuple of (x, y) - validated position, or (None, None) if should use OS default
+    Returns ``(None, None)`` when coordinates are missing, minimized, or off-screen.
     """
-    if x is None or y is None:
-        return None, None
-
-    # Fast rejection of Windows minimized sentinel values (-32000)
-    # and any clearly absurd positions
-    if x <= -16000 or y <= -16000:
-        logger.warning(
-            f"Rejecting minimized sentinel coordinates ({x}, {y}), using OS default"
-        )
+    if x is None or y is None or x <= -16000 or y <= -16000:
         return None, None
 
     try:
         from screeninfo import get_monitors
 
         monitors = get_monitors()
-
         if not monitors:
-            logger.warning("No monitors detected, using OS default position")
             return None, None
 
-        # Check if window center point is visible on any monitor
         window_center_x = x + width // 2
         window_center_y = y + height // 2
 
         for monitor in monitors:
-            # Check if window center is within this monitor's bounds
             if (
                 monitor.x <= window_center_x < monitor.x + monitor.width
                 and monitor.y <= window_center_y < monitor.y + monitor.height
             ):
-                # Window is visible on this monitor
-                # Clamp to ensure at least 100px of window is visible
                 clamped_x = max(
                     monitor.x - width + 100, min(x, monitor.x + monitor.width - 100)
                 )
                 clamped_y = max(monitor.y, min(y, monitor.y + monitor.height - 100))
+                return int(clamped_x), int(clamped_y)
 
-                if clamped_x != x or clamped_y != y:
-                    logger.info(
-                        f"Clamped window position from ({x}, {y}) to ({clamped_x}, {clamped_y})"
-                    )
-
-                return clamped_x, clamped_y
-
-        # Window center not on any monitor - position is off-screen
-        logger.warning(f"Window position ({x}, {y}) is off-screen, using OS default")
         return None, None
-
     except ImportError:
-        logger.warning("screeninfo not available, defaulting to OS position for safety")
+        logger.warning("screeninfo not available, defaulting to OS window position")
         return None, None
-    except Exception as e:
-        logger.error(f"Error checking monitor bounds: {e}, defaulting to OS position")
+    except Exception as exc:
+        logger.error("Error checking monitor bounds: %s", exc)
         return None, None

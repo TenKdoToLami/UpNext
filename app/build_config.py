@@ -1,8 +1,12 @@
 """
 Build-time configuration flags.
-These values can be modified by the build system (CI/CD) to create different variants of the application.
+
+These values can be overridden at build time (e.g. ``manage.py build --no-tray``)
+or at runtime via ``UPNEXT_DISABLE_TRAY=1``.
 """
 
+import os
+
 # START_CONFIG
-ENABLE_TRAY = True
+ENABLE_TRAY = os.environ.get("UPNEXT_DISABLE_TRAY") != "1"
 # END_CONFIG

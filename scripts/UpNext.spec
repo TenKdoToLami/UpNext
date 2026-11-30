@@ -1,51 +1,85 @@
 # -*- mode: python ; coding: utf-8 -*-
-import os
+"""PyInstaller specification for UpNext (desktop GUI and server-only builds)."""
 
-block_cipher = None
+import os
+import sys
+
+ROOT_DIR = os.path.abspath(os.path.join(SPECPATH, ".."))
+IS_SERVER = os.environ.get("UPNEXT_BUILD_SERVER") == "1"
+
+APP_NAME = "UpNext-server" if IS_SERVER else "UpNext"
+ENTRY_SCRIPT = os.path.join(ROOT_DIR, "scripts", "run.py")
+
+DATAS = [
+    (os.path.join(ROOT_DIR, "app", "templates"), os.path.join("app", "templates")),
+    (os.path.join(ROOT_DIR, "app", "static"), os.path.join("app", "static")),
+]
+
+BASE_EXCLUDES = [
+    "tkinter",
+    "PyQt6",
+    "PyQt6.QtWebEngine",
+    "PyQt6.QtWebEngineWidgets",
+    "qtpy",
+]
+
+EXCLUDES = BASE_EXCLUDES + (
+    [
+        "webview",
+        "pystray",
+        "screeninfo",
+        "pythonnet",
+        "clr_loader",
+    ]
+    if IS_SERVER
+    else []
+)
+
+ICON_PATH = (
+    None
+    if IS_SERVER
+    else os.path.join(
+        ROOT_DIR,
+        "app",
+        "static",
+        "img",
+        "icon.ico" if sys.platform == "win32" else "icon.png",
+    )
+)
 
 a = Analysis(
-    ['run.py'],
-    pathex=['..'],
+    [ENTRY_SCRIPT],
+    pathex=[ROOT_DIR],
     binaries=[],
-    datas=[
-        ('../app/templates', 'app/templates'),
-        ('../app/static', 'app/static'),
-    ],
+    datas=DATAS,
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-
-    excludes=['tkinter'] + (['PyQt6', 'PyQt6.QtWebEngine', 'PyQt6.QtWebEngineWidgets', 'webview', 'pystray'] if os.environ.get('UPNEXT_BUILD_SERVER') == '1' else []),
-    win_no_prefer_redirects=False,
-    win_private_assemblies=False,
-    cipher=block_cipher,
+    excludes=EXCLUDES,
     noarchive=False,
+    optimize=0,
 )
-pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
-
-# Toggle console based on server mode
-is_server = os.environ.get('UPNEXT_BUILD_SERVER') == '1'
+pyz = PYZ(a.pure)
 
 exe = EXE(
     pyz,
     a.scripts,
     a.binaries,
-    a.zipfiles,
     a.datas,
     [],
-    name='UpNext' + ('-server' if is_server else ''),
+    name=APP_NAME,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=False, # Disable UPX compression for faster builds
+    upx=True,
     upx_exclude=[],
     runtime_tmpdir=None,
-    console=is_server, # Show console for server builds
+    console=IS_SERVER,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='../app/static/img/icon.ico'
+    icon=ICON_PATH,
 )

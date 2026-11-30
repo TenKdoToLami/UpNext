@@ -1,42 +1,107 @@
-from datetime import datetime, date, time
+"""SQLAlchemy ORM models for UpNext's 6-table relational SQLite schema."""
+
 import uuid
+from datetime import date, datetime, time, timezone
 from typing import List, Optional
 
 from sqlalchemy import (
-    String,
-    Integer,
-    Text,
-    Boolean,
-    DateTime,
     JSON,
-    LargeBinary,
-    ForeignKey,
+    Boolean,
     Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
     Time,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship, deferred
+from sqlalchemy.ext.mutable import MutableList
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.database import db
 
 
-class MediaItem(db.Model):
-    """
-    Represents the core identity of a media item (Anime, Manga, Book, etc.).
+def utc_now_naive() -> datetime:
+    """Return current UTC timestamp as naive datetime for SQLite DateTime columns."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
-    This table is kept lightweight to ensure fast listing and searching in the UI.
-    Detailed binary data (covers) and user-specific tracking are stored in
-    separate tables to optimize database page usage.
+
+class MediaCover(db.Model):
     """
+    Stores heavy binary image data separately from the core MediaItem.
+
+    Separating LargeBinary BLOBs from media_items keeps listing queries fast, while
+    ``has_image`` lets ``MediaItem.cover_url`` detect binary covers without triggering
+    an N+1 deferred BLOB load.
+    """
+
+    __tablename__ = "media_covers"
+
+    item_id: Mapped[str] = mapped_column(ForeignKey("media_items.id"), primary_key=True)
+
+    cover_image: Mapped[Optional[bytes]] = mapped_column(
+        LargeBinary, nullable=True, deferred=True
+    )
+    has_image: Mapped[bool] = column_property(cover_image.is_not(None))
+    cover_mime: Mapped[str] = mapped_column(String(50), default="")
+    cover_url: Mapped[str] = mapped_column(String(255), default="")
+
+    item: Mapped["MediaItem"] = relationship("MediaItem", back_populates="cover")
+
+
+class MediaUserData(db.Model):
+    """Stores user-specific interaction and tracking data for a media item."""
+
+    __tablename__ = "media_user_data"
+
+    item_id: Mapped[str] = mapped_column(ForeignKey("media_items.id"), primary_key=True)
+
+    status: Mapped[str] = mapped_column(String(50), default="Planning")
+    rating: Mapped[int] = mapped_column(Integer, default=0)
+    progress: Mapped[str] = mapped_column(String(100), default="")
+
+    completed_at: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    reread_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    review: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+    is_hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    item: Mapped["MediaItem"] = relationship("MediaItem", back_populates="user_data")
+
+
+class MediaMetadata(db.Model):
+    """Stores extended technical statistics and volume/episode metadata."""
+
+    __tablename__ = "media_metadata"
+
+    item_id: Mapped[str] = mapped_column(ForeignKey("media_items.id"), primary_key=True)
+
+    episode_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    volume_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    chapter_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    word_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    page_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    avg_duration_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    item: Mapped["MediaItem"] = relationship(
+        "MediaItem", back_populates="metadata_info"
+    )
+
+
+class MediaItem(db.Model):
+    """Core identity and metadata entity for a tracked media item."""
 
     __tablename__ = "media_items"
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
     )
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    type: Mapped[str] = mapped_column(String(50), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
 
-    # Categorization and Metadata
     universe: Mapped[str] = mapped_column(String(100), default="")
     series: Mapped[str] = mapped_column(String(100), default="")
     series_number: Mapped[str] = mapped_column(String(50), default="")
@@ -44,36 +109,43 @@ class MediaItem(db.Model):
 
     description: Mapped[str] = mapped_column(Text, default="")
 
-    # Semi-structured metadata stored as JSON lists/objects
-    authors: Mapped[List[str]] = mapped_column(JSON, default=list)
-    tags: Mapped[List[str]] = mapped_column(JSON, default=list)
-    abbreviations: Mapped[List[str]] = mapped_column(JSON, default=list)
-    alternate_titles: Mapped[List[str]] = mapped_column(JSON, default=list)
-    external_links: Mapped[List[dict]] = mapped_column(JSON, default=list)
-    children: Mapped[List[dict]] = mapped_column(JSON, default=list)
-
-    # Audit timestamps
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    authors: Mapped[List[str]] = mapped_column(
+        MutableList.as_mutable(JSON), default=list
+    )
+    tags: Mapped[List[str]] = mapped_column(MutableList.as_mutable(JSON), default=list)
+    abbreviations: Mapped[List[str]] = mapped_column(
+        MutableList.as_mutable(JSON), default=list
+    )
+    alternate_titles: Mapped[List[str]] = mapped_column(
+        MutableList.as_mutable(JSON), default=list
+    )
+    external_links: Mapped[List[dict]] = mapped_column(
+        MutableList.as_mutable(JSON), default=list
+    )
+    children: Mapped[List[dict]] = mapped_column(
+        MutableList.as_mutable(JSON), default=list
     )
 
-    # Relationships to optimized secondary tables
-    cover: Mapped["MediaCover"] = relationship(
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now_naive)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now_naive, onupdate=utc_now_naive
+    )
+
+    cover: Mapped[Optional["MediaCover"]] = relationship(
         "MediaCover",
         back_populates="item",
         uselist=False,
         cascade="all, delete-orphan",
         lazy="joined",
     )
-    user_data: Mapped["MediaUserData"] = relationship(
+    user_data: Mapped[Optional["MediaUserData"]] = relationship(
         "MediaUserData",
         back_populates="item",
         uselist=False,
         cascade="all, delete-orphan",
         lazy="joined",
     )
-    metadata_info: Mapped["MediaMetadata"] = relationship(
+    metadata_info: Mapped[Optional["MediaMetadata"]] = relationship(
         "MediaMetadata",
         back_populates="item",
         uselist=False,
@@ -84,92 +156,52 @@ class MediaItem(db.Model):
         "MediaRelease", back_populates="item", cascade="all, delete-orphan"
     )
 
-    # --- Properties for backward compatibility with monolithic access patterns ---
-
     @property
     def status(self) -> str:
-        """Proxies to MediaUserData.status."""
+        """Proxy to ``MediaUserData.status``."""
         return self.user_data.status if self.user_data else "Planning"
-
-    @status.setter
-    def status(self, value: str):
-        if not self.user_data:
-            self.user_data = MediaUserData(item_id=self.id)
-        self.user_data.status = value
 
     @property
     def rating(self) -> int:
-        """Proxies to MediaUserData.rating."""
+        """Proxy to ``MediaUserData.rating``."""
         return self.user_data.rating if self.user_data else 0
-
-    @rating.setter
-    def rating(self, value: int):
-        if not self.user_data:
-            self.user_data = MediaUserData(item_id=self.id)
-        self.user_data.rating = value
 
     @property
     def progress(self) -> str:
-        """Proxies to MediaUserData.progress."""
+        """Proxy to ``MediaUserData.progress``."""
         return self.user_data.progress if self.user_data else ""
-
-    @progress.setter
-    def progress(self, value: str):
-        if not self.user_data:
-            self.user_data = MediaUserData(item_id=self.id)
-        self.user_data.progress = value
 
     @property
     def review(self) -> str:
-        """Proxies to MediaUserData.review."""
+        """Proxy to ``MediaUserData.review``."""
         return self.user_data.review if self.user_data else ""
-
-    @review.setter
-    def review(self, value: str):
-        if not self.user_data:
-            self.user_data = MediaUserData(item_id=self.id)
-        self.user_data.review = value
 
     @property
     def notes(self) -> str:
-        """Proxies to MediaUserData.notes."""
+        """Proxy to ``MediaUserData.notes``."""
         return self.user_data.notes if self.user_data else ""
-
-    @notes.setter
-    def notes(self, value: str):
-        if not self.user_data:
-            self.user_data = MediaUserData(item_id=self.id)
-        self.user_data.notes = value
 
     @property
     def is_hidden(self) -> bool:
-        """Proxies to MediaUserData.is_hidden."""
+        """Proxy to ``MediaUserData.is_hidden``."""
         return self.user_data.is_hidden if self.user_data else False
-
-    @is_hidden.setter
-    def is_hidden(self, value: bool):
-        if not self.user_data:
-            self.user_data = MediaUserData(item_id=self.id)
-        self.user_data.is_hidden = value
 
     @property
     def cover_url(self) -> str:
-        """Calculates the dynamic cover URL, favoring external URLs then internal binary data."""
-        c_url = ""
-        if self.cover:
-            c_url = self.cover.cover_url
-            if self.cover.cover_image:
-                ts = int(self.updated_at.timestamp()) if self.updated_at else 0
-                c_url = f"{self.id}?v={ts}"
-        return c_url
+        """Return internal binary cover path when present, otherwise stored external URL."""
+        if not self.cover:
+            return ""
+        if self.cover.has_image:
+            ts = (
+                int(self.updated_at.replace(tzinfo=timezone.utc).timestamp())
+                if self.updated_at
+                else 0
+            )
+            return f"{self.id}?v={ts}"
+        return self.cover.cover_url or ""
 
     def to_dict(self) -> dict:
-        """
-        Serializes the model to a dictionary suitable for JSON responses.
-
-        Reconstructs a flat view of the data by aggregating core fields,
-        user-specific data, and technical metadata.
-        """
+        """Serialize the media item and related tables into a flat JSON-friendly dict."""
         data = {
             "id": self.id,
             "title": self.title,
@@ -179,18 +211,17 @@ class MediaItem(db.Model):
             "series": self.series,
             "seriesNumber": self.series_number,
             "releaseDate": self.release_date.isoformat() if self.release_date else None,
-            "authors": self.authors,
-            "tags": self.tags,
-            "abbreviations": self.abbreviations,
-            "alternateTitles": self.alternate_titles,
-            "externalLinks": self.external_links,
-            "children": self.children,
+            "authors": list(self.authors or []),
+            "tags": list(self.tags or []),
+            "abbreviations": list(self.abbreviations or []),
+            "alternateTitles": list(self.alternate_titles or []),
+            "externalLinks": list(self.external_links or []),
+            "children": list(self.children or []),
             "createdAt": self.created_at.isoformat() if self.created_at else None,
             "updatedAt": self.updated_at.isoformat() if self.updated_at else None,
-            "coverUrl": self.cover_url,  # Use the dynamic property
+            "coverUrl": self.cover_url,
         }
 
-        # Aggregate user-specific tracking data
         if self.user_data:
             data.update(
                 {
@@ -222,7 +253,6 @@ class MediaItem(db.Model):
                 }
             )
 
-        # Aggregate extended technical metadata
         if self.metadata_info:
             data.update(
                 {
@@ -234,100 +264,36 @@ class MediaItem(db.Model):
                     "avgDurationMinutes": self.metadata_info.avg_duration_minutes,
                 }
             )
+        else:
+            data.update(
+                {
+                    "episodeCount": None,
+                    "volumeCount": None,
+                    "chapterCount": None,
+                    "wordCount": None,
+                    "pageCount": None,
+                    "avgDurationMinutes": None,
+                }
+            )
 
         return data
 
 
-class MediaCover(db.Model):
-    """
-    Stores heavy binary image data separately from the core MediaItem.
-
-    This separation prevents database performance degradation when listing items,
-    as BLOB columns (LargeBinary) significantly increase database page size.
-    """
-
-    __tablename__ = "media_covers"
-
-    item_id: Mapped[str] = mapped_column(ForeignKey("media_items.id"), primary_key=True)
-
-    cover_image: Mapped[Optional[bytes]] = deferred(
-        mapped_column(LargeBinary, nullable=True)
-    )
-    cover_mime: Mapped[str] = mapped_column(String(50), default="")
-    cover_url: Mapped[str] = mapped_column(String(255), default="")
-
-    item: Mapped["MediaItem"] = relationship("MediaItem", back_populates="cover")
-
-
-class MediaUserData(db.Model):
-    """
-    Stores user-specific interaction and tracking data for a media item.
-
-    Includes transient state like progress, ratings, and personal reviews.
-    """
-
-    __tablename__ = "media_user_data"
-
-    item_id: Mapped[str] = mapped_column(ForeignKey("media_items.id"), primary_key=True)
-
-    status: Mapped[str] = mapped_column(String(50), default="Planning")
-    rating: Mapped[int] = mapped_column(Integer, default=0)
-    progress: Mapped[str] = mapped_column(String(100), default="")
-
-    completed_at: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    reread_count: Mapped[int] = mapped_column(Integer, default=0)
-
-    review: Mapped[str] = mapped_column(Text, default="")
-    notes: Mapped[str] = mapped_column(Text, default="")
-
-    is_hidden: Mapped[bool] = mapped_column(Boolean, default=False)
-
-    item: Mapped["MediaItem"] = relationship("MediaItem", back_populates="user_data")
-
-
-class MediaMetadata(db.Model):
-    """
-    Stores extended technical statistics and volume/episode metadata.
-    """
-
-    __tablename__ = "media_metadata"
-
-    item_id: Mapped[str] = mapped_column(ForeignKey("media_items.id"), primary_key=True)
-
-    episode_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    volume_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    chapter_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    word_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    page_count: Mapped[Optional[int]] = mapped_column(
-        Integer, nullable=True
-    )  # Legacy, kept for compatibility
-    avg_duration_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-
-    item: Mapped["MediaItem"] = relationship(
-        "MediaItem", back_populates="metadata_info"
-    )
-
-
 class MediaRelease(db.Model):
-    """
-    Represents a specific release event (e.g., volume launch, season premiere).
-
-    Can be associated with a specific library item or exist as a standalone
-    calendar entry for upcoming content.
-    """
+    """Represents a scheduled release event (standalone or linked to a MediaItem)."""
 
     __tablename__ = "media_releases"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     item_id: Mapped[Optional[str]] = mapped_column(
-        ForeignKey("media_items.id"), nullable=True
+        ForeignKey("media_items.id"), nullable=True, index=True
     )
 
-    date: Mapped[date] = mapped_column(Date, nullable=False)
+    date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     release_time: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
     content: Mapped[str] = mapped_column(String(255), nullable=False)
 
-    is_tracked: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_tracked: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     notification_sent: Mapped[bool] = mapped_column(Boolean, default=False)
 
     item: Mapped[Optional["MediaItem"]] = relationship(
@@ -336,19 +302,18 @@ class MediaRelease(db.Model):
 
 
 class TagMeta(db.Model):
-    """
-    Stores metadata for tags including persistent colors and descriptions.
-    """
+    """Stores metadata for custom tags including persistent hex color and description."""
 
     __tablename__ = "tag_meta"
 
     name: Mapped[str] = mapped_column(String(100), primary_key=True)
-    color: Mapped[str] = mapped_column(
-        String(7), nullable=False
-    )  # Hex color like #FF5733
-    description: Mapped[str] = mapped_column(
-        String(255), default=""
-    )  # Optional description
+    color: Mapped[str] = mapped_column(String(7), nullable=False)
+    description: Mapped[str] = mapped_column(String(255), default="")
 
     def to_dict(self) -> dict:
-        return {"name": self.name, "color": self.color, "description": self.description}
+        """Serialize tag metadata into a JSON-friendly dictionary."""
+        return {
+            "name": self.name,
+            "color": self.color,
+            "description": self.description,
+        }

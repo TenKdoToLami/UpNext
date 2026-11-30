@@ -215,19 +215,13 @@ h1 {
 .type-tag {
 	border-color: #4f46e5;
 	color: #818cf8;
-	background: #312e81;
+	background: #27272a;
 }
 
 .hidden-tag {
 	border-color: #ea580c;
 	color: #fb923c;
 	background: #431407;
-}
-
-.rating-tag {
-	border-color: #2563eb;
-	color: #60a5fa;
-	background: #172554;
 }
 
 .progress-text {
@@ -308,6 +302,30 @@ p {
 	margin: 0;
 }
 
+.details-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 15px;
+	margin-bottom: 15px;
+}
+
+@media (max-width: 640px) {
+	.entry-card {
+		flex-direction: column;
+	}
+
+	.details-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
+.synopsis-text {
+	font-size: 13px;
+	color: #a1a1aa;
+	line-height: 1.5;
+	white-space: pre-wrap;
+}
+
 /* Rating Colors */
 .rating-bad {
 	color: #ef4444;
@@ -329,24 +347,29 @@ p {
 .type-Anime {
 	color: #8b5cf6;
 	border-color: #8b5cf6;
+	background: rgba(139, 92, 246, 0.14);
 }
 
 .type-Manga {
 	color: #ec4899;
 	border-color: #ec4899;
+	background: rgba(236, 72, 153, 0.14);
 }
 
 .type-Book {
 	color: #3b82f6;
 	border-color: #3b82f6;
+	background: rgba(59, 130, 246, 0.14);
 }
 
 .type-Movie {
 	color: #ef4444;
 	border-color: #ef4444;
+	background: rgba(239, 68, 68, 0.14);
 }
 
 .type-Series {
 	color: #f59e0b;
 	border-color: #f59e0b;
+	background: rgba(245, 158, 11, 0.14);
 }

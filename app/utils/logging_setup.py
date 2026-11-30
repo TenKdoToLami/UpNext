@@ -1,34 +1,41 @@
+"""Rotating logging configuration for UpNext."""
+
 import logging
-import sys
 import os
-from app.config import DATA_DIR
+import sys
+from logging.handlers import RotatingFileHandler
+
+from app.config import get_data_dir
 
 
-def setup_logging(app_name: str = "app") -> None:
+def setup_logging(app_name: str = "app") -> logging.Logger:
     """
-    Configures basic logging for the application.
+    Configure rotating file and optional console logging for the application.
 
-    Sets the log level to WARNING for frozen (production) builds and DEBUG
-    for source (development) runs.
-
-    Args:
-        app_name (str): The name of the logger.
+    Returns the named logger for ``app_name``.
     """
-    # Determine running mode
-    if getattr(sys, "frozen", False):
-        log_level = logging.WARNING
-    else:
-        log_level = logging.DEBUG
+    log_level = logging.WARNING if getattr(sys, "frozen", False) else logging.DEBUG
 
-    # Ensure data directory exists
-    os.makedirs(DATA_DIR, exist_ok=True)
+    data_dir = get_data_dir()
+    os.makedirs(data_dir, exist_ok=True)
+    log_path = os.path.join(data_dir, "app.log")
+
+    handlers: list[logging.Handler] = [
+        RotatingFileHandler(
+            log_path,
+            maxBytes=5 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+        )
+    ]
+    if sys.stdout is not None:
+        handlers.append(logging.StreamHandler(sys.stdout))
 
     logging.basicConfig(
         level=log_level,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
-        handlers=[
-            logging.StreamHandler(sys.stdout),
-            logging.FileHandler(os.path.join(DATA_DIR, "app.log")),
-        ],
+        handlers=handlers,
+        force=True,
     )
+    return logging.getLogger(app_name)

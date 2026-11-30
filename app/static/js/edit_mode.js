@@ -5,7 +5,7 @@
  */
 
 import { state } from './state.js';
-import { safeCreateIcons, safeVal, safeText, safeCheck } from './dom_utils.js';
+import { safeCreateIcons, safeVal, safeText, safeCheck, resolveCoverUrl } from './dom_utils.js';
 import {
 	renderTypeSelection, renderStatusSelection, updateDynamicLinks,
 	updateFormUI, selectTypeVisuals, selectStatusVisuals
@@ -30,10 +30,26 @@ let autoScrollTimeout = null;
 let scrollSpyObserver = null;
 
 /**
+ * Disconnects edit-mode observers and timers when leaving edit mode.
+ */
+export function cleanupEditMode() {
+	if (scrollSpyObserver) {
+		scrollSpyObserver.disconnect();
+		scrollSpyObserver = null;
+	}
+	if (autoScrollTimeout) {
+		clearTimeout(autoScrollTimeout);
+		autoScrollTimeout = null;
+	}
+	isAutoScrolling = false;
+}
+
+/**
  * Initializes edit mode for an existing item.
  * @param {string} id - Item ID to edit
  */
 export function initEditMode(id) {
+	cleanupEditMode();
 	state.isEditMode = true;
 	state.currentStep = 1;
 
@@ -50,8 +66,8 @@ export function initEditMode(id) {
 	}
 
 	if (sidebar) {
-		sidebar.classList.remove('hidden');
-		sidebar.classList.add('flex');
+		sidebar.classList.remove('flex');
+		sidebar.classList.add('hidden', 'md:flex');
 		sidebar.scrollTop = 0;
 	}
 
@@ -282,6 +298,7 @@ export function populateFormFromItem(id) {
 	safeVal('episodeCount', item.episodeCount || '');
 	safeVal('volumeCount', item.volumeCount || '');
 	safeVal('chapterCount', item.chapterCount || '');
+	safeVal('pageCount', item.pageCount || '');
 	safeVal('wordCount', item.wordCount || '');
 	safeVal('avgDurationMinutes', item.avgDurationMinutes || '');
 
@@ -291,25 +308,35 @@ export function populateFormFromItem(id) {
 	if (window.updateRatingVisuals) window.updateRatingVisuals(rVal);
 
 	// Media Preview
-	if (item.coverUrl) {
+	const img = document.getElementById('previewImg');
+	const ph = document.getElementById('previewPlaceholder');
+	if (img) delete img.dataset.externalUrl;
+
+	const resolvedCover = resolveCoverUrl(item.coverUrl);
+	if (resolvedCover) {
 		safeText('currentCoverName', item.coverUrl);
-		const img = document.getElementById('previewImg');
-		const ph = document.getElementById('previewPlaceholder');
 		if (img) {
-			img.src = `/images/${item.coverUrl}`;
+			img.src = resolvedCover;
 			img.classList.remove('hidden');
 		}
 		if (ph) ph.classList.add('hidden');
+	} else {
+		safeText('currentCoverName', '');
+		if (img) {
+			img.removeAttribute('src');
+			img.classList.add('hidden');
+		}
+		if (ph) ph.classList.remove('hidden');
 	}
 
-	// Dynamic Collections
+	// Dynamic Collections (cloned to avoid mutating in-memory item state prior to save)
 	safeCheck('isHidden', item.isHidden || false);
-	state.currentAuthors = item.authors || (item.author ? [item.author] : []);
-	state.currentTags = item.tags || [];
-	state.currentAlternateTitles = item.alternateTitles || [];
-	state.currentChildren = item.children || [];
-	state.currentLinks = item.externalLinks || [];
-	state.currentAbbreviations = item.abbreviations || [];
+	state.currentAuthors = [...(item.authors || (item.author ? [item.author] : []))];
+	state.currentTags = [...(item.tags || [])];
+	state.currentAlternateTitles = [...(item.alternateTitles || [])];
+	state.currentChildren = (item.children || []).map(c => ({ ...c }));
+	state.currentLinks = (item.externalLinks || []).map(l => ({ ...l }));
+	state.currentAbbreviations = [...(item.abbreviations || [])];
 
 	if (window.renderGenericTags) window.renderGenericTags();
 	if (window.renderAbbrTags) window.renderAbbrTags();

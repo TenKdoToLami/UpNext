@@ -57,21 +57,17 @@
 								<div class="relative z-10">
 									<h4 class="text-indigo-400 font-bold mb-1 flex items-center gap-2">
 										TenKdoToLami <span
-											class="text-[10px] bg-indigo-500 text-white px-1.5 py-0.5 rounded uppercase tracking-tighter shadow-sm shadow-indigo-500/50">Lead
-											Chaotic Dev</span>
+											class="text-[10px] bg-indigo-500 text-white px-1.5 py-0.5 rounded uppercase tracking-tighter shadow-sm shadow-indigo-500/50">Creator</span>
 									</h4>
-									<p class="text-[11px] text-zinc-400 leading-relaxed mb-4 italic">
-										"I coded this hot pile of mess in a fever dream of glassmorphism and Python.
-										It was <strong>majorly vibe coded</strong> and held together by pure spite and
-										beautiful CSS.
-										If it works, it's a miracle; if it doesn't, it's a feature."
+									<p class="text-[11px] text-zinc-400 leading-relaxed mb-4">
+										UpNext is a fast, local-first personal media tracker built with Python, Flask, SQLite, and a custom glassmorphic interface.
 									</p>
 									<div class="flex gap-2">
-										<a href="https://github.com/TenKdoToLami" target="_blank"
+										<a href="https://github.com/TenKdoToLami" target="_blank" rel="noopener noreferrer"
 											class="flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-500 text-white text-[10px] font-bold hover:bg-indigo-600 transition-all shadow-lg shadow-indigo-500/20">
 											<i data-lucide="user" class="w-3 h-3"></i> GitHub Profile
 										</a>
-										<a href="https://github.com/TenKdoToLami/UpNext" target="_blank"
+										<a href="https://github.com/TenKdoToLami/UpNext" target="_blank" rel="noopener noreferrer"
 											class="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-800 dark:bg-zinc-700 text-white text-[10px] font-bold hover:bg-zinc-700 dark:hover:bg-zinc-600 transition-all">
 											<i data-lucide="github" class="w-3 h-3"></i> Repository
 										</a>
@@ -105,11 +101,9 @@
 											class="bg-emerald-500/20 p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400">
 											<i data-lucide="library" class="w-3.5 h-3.5"></i>
 										</div>
-										<div class="text-[11px] leading-tight"><strong>Switching Libraries:</strong> Use
-											the
-											Database icon in the header to switch between existing <code>.db</code>
-											files
-											without restarting.</div>
+										<div class="text-[11px] leading-tight"><strong>Switching Libraries:</strong> Open
+											Settings &rarr; General &rarr; Switch Database (or use the System Tray menu) to switch between existing <code>.db</code>
+											files.</div>
 									</li>
 									<li class="flex items-start gap-3">
 										<div
@@ -174,9 +168,9 @@
 								</div>
 								<div class="mt-3 p-2.5 bg-fuchsia-500 text-white rounded-xl flex items-center gap-3">
 									<i data-lucide="info" class="w-4 h-4 shrink-0"></i>
-									<p class="text-[10px] font-bold leading-tight">Pro Tip: Use the 'Catch-up' button in
+									<p class="text-[10px] font-bold leading-tight">Pro Tip: Use the 'Catch Up' button in
 										the
-										Overdue modal to mark all missed events as seen at once.</p>
+										Calendar modal header (Upcoming view) to mark all missed events as seen at once.</p>
 								</div>
 							</div>
 						</div>
@@ -260,7 +254,7 @@
 										</h4>
 										<p class="text-[10px] opacity-70">Disable entire subsystems if you don't use
 											them
-											(e.g., Stats, Exports, or the Calendar) to declutter the header.</p>
+											(e.g., Stats, Calendar, or Abbreviations) to declutter the interface.</p>
 									</div>
 									<div
 										class="bg-amber-500/20 p-2.5 rounded-xl border border-amber-500/30 text-[10px] font-medium text-amber-700 dark:text-amber-400 flex items-center gap-2">
@@ -286,14 +280,15 @@
 
 						<div id="searchGuide" class="hidden space-y-3 text-sm animate-enter pt-2">
 							<p class="leading-relaxed opacity-90">
-								By default, the search bar finds items by <strong>Title</strong> or <strong>Alternative
-									Titles</strong>.
+								By default, the search bar finds items by <strong>Title</strong>, <strong>Alternative Titles</strong>, <strong>Abbreviations</strong>, <strong>Authors</strong>, <strong>Series</strong>, <strong>Universe</strong>, or <strong>Tags</strong>.
 							</p>
 							<div
 								class="bg-zinc-100 dark:bg-zinc-900/50 p-3 rounded-lg border border-zinc-200 dark:border-zinc-800">
 								<p class="text-xs mb-2 opacity-80">To filter by specific fields, use prefixes:</p>
 								<ul class="space-y-1.5 font-mono text-xs">
-									<li><span class="text-indigo-600 dark:text-indigo-400">series=</span>"Name"</li>
+									<li><span class="text-indigo-600 dark:text-indigo-400">type=</span>Anime</li>
+									<li><span class="text-purple-600 dark:text-purple-400">status=</span>Completed</li>
+									<li><span class="text-indigo-600 dark:text-indigo-400">series=</span>"Name" <span class="text-zinc-400">(or collection=)</span></li>
 									<li><span class="text-emerald-600 dark:text-emerald-400">universe=</span>"Name"</li>
 									<li><span class="text-amber-600 dark:text-amber-400">author=</span>"Name"</li>
 									<li><span class="text-blue-600 dark:text-blue-400">tag=</span>"Category"</li>
@@ -599,14 +594,13 @@
 
 						<div id="statsGuide" class="hidden space-y-3 text-sm animate-enter pt-2">
 							<p class="leading-relaxed opacity-90">
-								The <strong>Library Stats</strong> portal provides advanced data visualizations:
+								The <strong>Library Stats</strong> portal provides interactive visualizations with Strict Tracking mode:
 							</p>
 							<ul class="list-disc list-inside space-y-1 text-xs opacity-80">
-								<li><strong>Type Distribution:</strong> Visual breakdown of your media library.</li>
-								<li><strong>Status Breakdown:</strong> Track your progress from Planning to Completion.
-								</li>
-								<li><strong>Rating Distribution:</strong> Analyze your overall tastes and verdicts.</li>
-								<li><strong>Library Growth:</strong> Follow your collection's expansion over time.</li>
+								<li><strong>Type &amp; Status Breakdowns:</strong> Visual distribution of media types and completion progress.</li>
+								<li><strong>Rating &amp; Verdict Distribution:</strong> Analyze your ratings across all entries.</li>
+								<li><strong>Consumption Time &amp; Momentum:</strong> Track hours invested with optional Strict metadata tracking.</li>
+								<li><strong>Release Vintage &amp; Library Growth:</strong> Explore release years and collection growth over time.</li>
 							</ul>
 						</div>
 					</div>
@@ -622,20 +616,20 @@
 								class="w-4 h-4 text-zinc-400 group-hover:text-amber-500 transition-colors"></i>
 						</button>
 
-						<div id="dataGuide" class="hidden flex gap-4 items-start animate-enter text-sm mt-3">
-							<div
-								class="shrink-0 bg-amber-100 dark:bg-amber-500/10 p-2 rounded-lg text-amber-600 dark:text-amber-500">
-								<i data-lucide="download" class="w-5 h-5"></i>
-							</div>
-							<div>
-								<p class="leading-relaxed opacity-90 mb-2">Backups are crucial. Use the download button
-									in
-									the header to access export options:</p>
-								<ul class="list-disc list-inside space-y-1 text-xs opacity-80">
-									<li><strong>Full Export:</strong> Complete backup (Code + DB + Images).</li>
-									<li><strong>Visual Export:</strong> Beautiful HTML grids/lists.</li>
-									<li><strong>Raw Data:</strong> JSON/CSV/XML for data analysis.</li>
-								</ul>
+						<div id="dataGuide" class="hidden animate-enter text-sm mt-3">
+							<div class="flex gap-4 items-start">
+								<div
+									class="shrink-0 bg-amber-100 dark:bg-amber-500/10 p-2 rounded-lg text-amber-600 dark:text-amber-500">
+									<i data-lucide="download" class="w-5 h-5"></i>
+								</div>
+								<div>
+									<p class="leading-relaxed opacity-90 mb-2">Backups are crucial. Open the Controls menu (<strong>O</strong>) &rarr; <strong>Export Library</strong>:</p>
+									<ul class="list-disc list-inside space-y-1 text-xs opacity-80">
+										<li><strong>Full Export:</strong> Complete backup (Code + DB + Images).</li>
+										<li><strong>Visual Export:</strong> Self-contained HTML grids and lists.</li>
+										<li><strong>Raw Data:</strong> SQLite, JSON, CSV, or XML for migration.</li>
+									</ul>
+								</div>
 							</div>
 						</div>
 					</div>
@@ -669,7 +663,7 @@
 									</div>
 									<div class="text-[11px] leading-tight">
 										<strong>Priority Sorting:</strong> Your data is automatically sorted based on your block order. If 'Series' is first, the list sorts by series; if 'Rating' is moved to the front, it sorts by score.
-									</li>
+									</div>
 								</li>
 								<li class="flex items-start gap-3">
 									<div class="bg-indigo-500/20 p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400">
@@ -703,7 +697,7 @@
 
 						<div id="docsGuide" class="hidden space-y-3 animate-enter pt-3">
 							<div class="grid grid-cols-1 gap-3">
-								<a href="https://github.com/TenKdoToLami/UpNext/blob/main/README.md" target="_blank"
+								<a href="https://github.com/TenKdoToLami/UpNext/blob/main/README.md" target="_blank" rel="noopener noreferrer"
 									class="flex items-center gap-4 p-4 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 transition-all group">
 									<div
 										class="shrink-0 w-10 h-10 rounded-full bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-500">
@@ -719,7 +713,7 @@
 								</a>
 
 								<a href="https://github.com/TenKdoToLami/UpNext/blob/main/ARCHITECTURE.md"
-									target="_blank"
+									target="_blank" rel="noopener noreferrer"
 									class="flex items-center gap-4 p-4 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500 transition-all group">
 									<div
 										class="shrink-0 w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center text-emerald-500">
@@ -922,40 +916,3 @@
 		</div>
 	</div>
 </div>
-
-<script>
-	/**
-	 * Switches between different tabs in the Info & Guides modal.
-	 * @param {string} tab - The ID of the tab to switch to ('general' or 'shortcuts')
-	 */
-	function switchInfoTab(tab) {
-		const generalTab = document.getElementById('infoTab-general');
-		const shortcutsTab = document.getElementById('infoTab-shortcuts');
-		const btnGeneral = document.getElementById('tabBtn-general');
-		const btnShortcuts = document.getElementById('tabBtn-shortcuts');
-
-		if (!generalTab || !shortcutsTab || !btnGeneral || !btnShortcuts) return;
-
-		const isActiveGeneral = (tab === 'general');
-
-		// Toggle Content
-		generalTab.classList.toggle('hidden', !isActiveGeneral);
-		shortcutsTab.classList.toggle('hidden', isActiveGeneral);
-
-		// Style Buttons
-		const activeClasses = ['border-indigo-500', 'text-indigo-500'];
-		const inactiveClasses = ['border-transparent', 'text-zinc-500', 'dark:text-zinc-400'];
-
-		if (isActiveGeneral) {
-			btnGeneral.classList.remove(...inactiveClasses);
-			btnGeneral.classList.add(...activeClasses);
-			btnShortcuts.classList.add(...inactiveClasses);
-			btnShortcuts.classList.remove(...activeClasses);
-		} else {
-			btnShortcuts.classList.remove(...inactiveClasses);
-			btnShortcuts.classList.add(...activeClasses);
-			btnGeneral.classList.add(...inactiveClasses);
-			btnGeneral.classList.remove(...activeClasses);
-		}
-	}
-</script>

@@ -1,39 +1,49 @@
-"""
-Flask Backend Thread Management for UpNext.
-"""
+"""Flask backend thread management for UpNext."""
 
-import time
+import logging
 import socket
 import threading
-import logging
+import time
 from typing import Callable
+
+from werkzeug.serving import make_server
+
+from app.config import DEFAULT_HOST, WILDCARD_HOSTS
 
 logger = logging.getLogger("app_lifecycle.server")
 
 
 def wait_for_server(host: str, port: int, timeout: float = 5.0) -> bool:
-    """Polls the server port until it becomes available."""
-    start_time = time.time()
-    while time.time() - start_time < timeout:
+    """Poll the local server socket until it accepts connections or timeout expires."""
+    probe_host = DEFAULT_HOST if host in WILDCARD_HOSTS else host
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
         try:
-            with socket.create_connection((host, port), timeout=0.1):
+            with socket.create_connection((probe_host, port), timeout=0.2):
                 return True
-        except (socket.timeout, ConnectionRefusedError):
-            time.sleep(0.1)
+        except OSError:
+            time.sleep(0.05)
     return False
 
 
 def start_flask_server_thread(
     create_app_func: Callable, host: str, port: int
-) -> threading.Thread:
-    """Starts the Flask application in a daemon thread."""
+) -> tuple[threading.Thread, list]:
+    """Start the Flask WSGI server in a daemon thread and return ``(thread, server_ref)``."""
+    server_ref: list = [None]
+    startup_error: list = [None]
 
-    def server_thread():
-        app = create_app_func()
-        logger.info(f"Server starting at http://{host}:{port}")
-        app.run(host=host, port=port, debug=False, use_reloader=False)
+    def server_thread() -> None:
+        try:
+            app = create_app_func()
+            logger.info("Server starting at http://%s:%s", host, port)
+            httpd = make_server(host, port, app, threaded=True)
+            server_ref[0] = httpd
+            httpd.serve_forever()
+        except Exception as exc:
+            startup_error[0] = exc
+            logger.exception("Flask server failed: %s", exc)
 
-    t = threading.Thread(target=server_thread)
-    t.daemon = True
-    t.start()
-    return t
+    thread = threading.Thread(target=server_thread, daemon=True)
+    thread.start()
+    return thread, server_ref
