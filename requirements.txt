@@ -11,8 +11,5 @@ pywebview>=6.0.0,<7.0
 pystray>=0.19.5
 screeninfo>=0.8.1
 pythonnet>=3.0.0; sys_platform == 'win32'
-PyGObject>=3.46.0; sys_platform == 'linux'
+PyGObject>=3.46.0,<3.51.0; sys_platform == 'linux'
 python-xlib>=0.33; sys_platform == 'linux'
-PyQt6>=6.10.0; sys_platform == 'linux'
-PyQt6-WebEngine>=6.10.0; sys_platform == 'linux'
-qtpy>=2.4.0; sys_platform == 'linux'
