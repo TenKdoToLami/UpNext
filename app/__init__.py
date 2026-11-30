@@ -1,10 +1,11 @@
 """Flask application factory for UpNext."""
 
+import gzip
 import logging
 import os
 from typing import Any, Mapping, Optional
 
-from flask import Flask
+from flask import Flask, request
 
 from app.build_config import ENABLE_TRAY
 from app.config import (
@@ -48,7 +49,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
     app.config.from_object("app.config")
     app.config["APP_VERSION"] = "1.3.0"
     app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024
-    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 86400
     app.config["ASSET_VERSION"] = _compute_asset_version(STATIC_DIR)
 
     if test_config:

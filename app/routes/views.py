@@ -20,13 +20,9 @@ bp = Blueprint("views", __name__)
 
 
 def _render_page_with_asset_sync(template_name: str):
-    """Render an HTML shell and invalidate stale disk-cached JS/CSS on version change."""
+    """Render an HTML shell with no-cache so versioned asset URLs always stay fresh."""
     response = make_response(render_template(template_name))
-    asset_v = str(current_app.config.get("ASSET_VERSION", "1"))
     response.headers["Cache-Control"] = "no-cache"
-    if request.cookies.get("upnext_asset_v") != asset_v:
-        response.headers["Clear-Site-Data"] = '"cache"'
-        response.set_cookie("upnext_asset_v", asset_v, max_age=31536000, samesite="Lax")
     return response
 
 
