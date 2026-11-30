@@ -1,39 +1,47 @@
-"""
-Export API Routes for UpNext.
+"""Export API routes for HTML, JSON, CSV, XML, SQLite DB, and full source backups."""
 
-Handles all export functionality including:
-- Visual exports (HTML formats)
-- Raw data exports (JSON, CSV, XML)
-- Full application backup
-
-Routes:
-    GET /api/export - Export library data in various formats
-    GET /api/export/full - Export complete application backup
-
-Usage:
-    This Blueprint can be registered in any Flask application to provide export capabilities.
-    It requires a `DataManager` service to fetch items and assumes items are dictionaries.
-"""
-
-import os
-import io
+import base64
 import csv
+import io
 import json
-import zipfile
 import logging
+import mimetypes
+import os
+import re
+import sqlite3
+import tempfile
+import zipfile
 from datetime import datetime
+from pathlib import Path
+from typing import Dict, Iterable, List, Tuple
+from xml.etree import ElementTree as ET
 from xml.etree.ElementTree import Element, SubElement, tostring
-from xml.dom import minidom
 
-from flask import Blueprint, request, send_file, render_template, jsonify, current_app
+from flask import Blueprint, jsonify, render_template, request, send_file
+
+from app.config import BASE_DIR, STATIC_DIR, get_active_db_path
+from app.database import db
+from app.models import MediaCover
 from app.services.data_manager import DataManager
-from app.utils.constants import RATING_MAP, MEDIA_COLOR_MAP, STATUS_TEXT_MAP
+from app.utils.constants import MEDIA_COLOR_MAP, RATING_MAP, STATUS_TEXT_MAP
 
 bp = Blueprint("export", __name__, url_prefix="/api")
 data_manager = DataManager()
 logger = logging.getLogger(__name__)
 
-# Default fields for CSV export (Updated to be comprehensive)
+VALID_EXPORT_FORMATS = frozenset(
+    {
+        "html_list",
+        "html_card",
+        "html_accordion",
+        "json_raw",
+        "json_pure",
+        "csv",
+        "xml",
+        "db",
+    }
+)
+
 DEFAULT_CSV_FIELDS = [
     "id",
     "title",
@@ -66,33 +74,65 @@ DEFAULT_CSV_FIELDS = [
     "children",
 ]
 
-# Patterns to exclude from full backup
-EXCLUDE_PATTERNS = [
-    "__pycache__",
-    ".pyc",
-    ".git",
-    ".env",
-    "venv",
-    "env",
-    ".vscode",
-    ".idea",
-    "node_modules",
-    ".DS_Store",
-    "Thumbs.db",
-    "dist",
-    "build",
-    ".pytest_cache",
-    ".mypy_cache",
-]
+EXCLUDE_DIR_NAMES = frozenset(
+    {
+        "__pycache__",
+        ".git",
+        ".venv",
+        "venv",
+        "env",
+        ".vscode",
+        ".idea",
+        "node_modules",
+        "dist",
+        "build",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "backups",
+    }
+)
+
+EXCLUDE_FILE_NAMES = frozenset(
+    {
+        ".env",
+        ".DS_Store",
+        "Thumbs.db",
+        "UpNext",
+        "UpNext.exe",
+        "UpNext-server",
+        "UpNext-server.exe",
+        "UpNext.desktop",
+    }
+)
+
+_XML_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]")
+_XML_TAG_INVALID_RE = re.compile(r"[^A-Za-z0-9_.-]")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
-# =============================================================================
-# HELPER FUNCTIONS
-# =============================================================================
+def _sanitize_xml_text(value: object) -> str:
+    """Strip characters disallowed in XML 1.0 text nodes."""
+    return _XML_CTRL_CHARS_RE.sub("", str(value))
 
 
-def parse_export_params():
-    """Parse and return export request parameters."""
+def _sanitize_xml_tag(name: str) -> str:
+    """Coerce an arbitrary dict key into a valid XML element tag name."""
+    cleaned = _XML_TAG_INVALID_RE.sub("_", str(name).strip())
+    if not cleaned or not (cleaned[0].isalpha() or cleaned[0] == "_"):
+        cleaned = f"field_{cleaned}"
+    return cleaned
+
+
+def _sanitize_csv_cell(value: str) -> str:
+    """Neutralize spreadsheet formula injection when exporting CSV cells."""
+    if value and value[0] in _CSV_FORMULA_PREFIXES:
+        return "'" + value
+    return value
+
+
+def parse_export_params() -> Dict[str, object]:
+    """Parse and normalize export query parameters."""
     return {
         "format": request.args.get("format", "html_list"),
         "fields": [f for f in request.args.get("fields", "").split(",") if f],
@@ -112,94 +152,112 @@ def parse_export_params():
     }
 
 
-def filter_items(items, params):
-    """Filter items based on export parameters."""
+def filter_items(items: List[dict], params: Dict[str, object]) -> List[dict]:
+    """Filter exported items by privacy, type, status, and rating."""
     filtered = []
+    is_raw_format = params["format"] in (
+        "json_raw",
+        "json_pure",
+        "csv",
+        "xml",
+        "db",
+    )
+    exclude_hidden = False if is_raw_format else bool(params["exclude_hidden"])
 
-    # Check if we are doing a raw export (JSON/CSV/XML)
-    # For raw exports, we usually want to ignore the "Hidden" filter to ensure full backup
-    # unless explicitly handled otherwise.
-    # However, user requested "unless you are in raw data, where it should show them anyway"
-    # So for raw formats, we FORCE exclude_hidden to False.
-    is_raw_format = params["format"] in ["json_raw", "csv", "xml", "db"]
-    exclude_hidden = params["exclude_hidden"]
-
-    if is_raw_format:
-        exclude_hidden = False
+    filter_types = params["filter_types"]
+    filter_statuses = params["filter_statuses"]
+    filter_ratings = params["filter_ratings"]
 
     for item in items:
-        # Hidden filter
         if exclude_hidden and item.get("isHidden"):
             continue
-        # Type filter
-        if params["filter_types"] and item.get("type") not in params["filter_types"]:
+        if filter_types and item.get("type") not in filter_types:
             continue
-        # Status filter
-        if (
-            params["filter_statuses"]
-            and item.get("status") not in params["filter_statuses"]
-        ):
+        if filter_statuses and item.get("status") not in filter_statuses:
             continue
-        # Rating filter
-        if params["filter_ratings"]:
+        if filter_ratings:
             try:
                 rating = int(item.get("rating") or 0)
             except (ValueError, TypeError):
                 rating = 0
-            if rating not in params["filter_ratings"]:
+            if rating not in filter_ratings:
                 continue
         filtered.append(item)
     return filtered
 
 
-def filter_item_fields(item, fields):
-    """Filter item to only include specified fields."""
+def filter_item_fields(item: dict, fields: List[str]) -> dict:
+    """Project ``item`` to only the requested keys when ``fields`` is non-empty."""
     if not fields:
         return item
     return {k: v for k, v in item.items() if k in fields}
 
 
-def collect_cover_images(items, include_covers):
+def _load_cover_blobs(
+    item_ids: Iterable[str], include_covers: bool
+) -> Dict[str, Tuple[bytes, str, str]]:
     """
-    Collect item IDs for items that have cover images.
+    Fetch binary cover BLOBs once for the given item IDs.
 
-    Args:
-        items (list): List of item dictionaries.
-        include_covers (bool): Whether to include covers in the export.
-
-    Returns:
-        set: A set of item IDs that have associated cover content.
+    Returns a mapping ``item_id -> (blob, mime, file_extension)``.
     """
-    if not include_covers:
-        return set()
-    return {item.get("id") for item in items if item.get("coverUrl")}
+    ids = [item_id for item_id in item_ids if item_id]
+    if not include_covers or not ids:
+        return {}
+
+    covers: Dict[str, Tuple[bytes, str, str]] = {}
+    stmt = db.select(MediaCover).where(
+        MediaCover.item_id.in_(ids), MediaCover.cover_image.is_not(None)
+    )
+    for cover in db.session.execute(stmt).scalars().all():
+        if not cover.cover_image:
+            continue
+        mime = cover.cover_mime or "image/jpeg"
+        ext = mimetypes.guess_extension(mime) or ".jpg"
+        covers[cover.item_id] = (cover.cover_image, mime, ext)
+    return covers
 
 
-def add_images_to_zip(zf, item_ids):
-    """
-    Retrieves cover binary data from the database and adds it to the ZIP archive.
-
-    Args:
-        zf (zipfile.ZipFile): The target ZIP archive.
-        item_ids (set): Set of item IDs to fetch covers for.
-    """
-    from app.models import MediaItem
-    from app.database import db
-    import mimetypes
-
-    for item_id in item_ids:
-        item = db.session.get(MediaItem, item_id)
-        if item and item.cover and item.cover.cover_image:
-            ext = ".jpg"
-            if item.cover.cover_mime:
-                ext = mimetypes.guess_extension(item.cover.cover_mime) or ".jpg"
-
-            filename = f"{item_id}{ext}"
-            zf.writestr(f"images/{filename}", item.cover.cover_image)
+def _add_images_to_zip(
+    zf: zipfile.ZipFile, cover_map: Dict[str, Tuple[bytes, str, str]]
+) -> None:
+    """Write collected binary cover images under ``images/`` inside a ZIP archive."""
+    for item_id, (blob, _mime, ext) in cover_map.items():
+        zf.writestr(f"images/{item_id}{ext}", blob)
 
 
-def create_zip_response(filename, memory_file):
-    """Create a ZIP file download response."""
+def _process_items_for_export(
+    items: List[dict],
+    cover_map: Dict[str, Tuple[bytes, str, str]],
+    include_covers: bool,
+    base64_encode: bool = False,
+    rewrite_zip_paths: bool = True,
+) -> List[dict]:
+    """Prepare item dicts for export without redundant database round-trips."""
+    processed = []
+    for item in items:
+        new_item = item.copy()
+        item_id = new_item.get("id")
+        cover_entry = cover_map.get(item_id) if item_id else None
+
+        if cover_entry:
+            blob, mime, ext = cover_entry
+            if base64_encode:
+                b64_str = base64.b64encode(blob).decode("ascii")
+                new_item["coverUrl"] = f"data:{mime};base64,{b64_str}"
+            elif rewrite_zip_paths:
+                new_item["coverUrl"] = f"images/{item_id}{ext}"
+        elif not include_covers:
+            raw_url = str(new_item.get("coverUrl") or "")
+            if raw_url and not raw_url.startswith(("http://", "https://")):
+                new_item["coverUrl"] = ""
+
+        processed.append(new_item)
+    return processed
+
+
+def create_zip_response(filename: str, memory_file: io.BytesIO):
+    """Stream an in-memory ZIP archive as an attachment download."""
     memory_file.seek(0)
     return send_file(
         memory_file,
@@ -209,25 +267,22 @@ def create_zip_response(filename, memory_file):
     )
 
 
-def generate_zip_filename(prefix):
-    """Generate a timestamped ZIP filename."""
+def generate_filename(prefix: str, extension: str) -> str:
+    """Generate a timestamped export filename."""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    return f"{prefix}_{timestamp}.zip"
+    return f"{prefix}_{timestamp}.{extension}"
 
 
-# =============================================================================
-# EXPORT FORMATS
-# =============================================================================
-
-# =============================================================================
-# EXPORT FORMATS
-# =============================================================================
-
-
-def export_json(items, fields, images):
-    """Export items as JSON."""
-    processed_items = _process_items_for_export(items, images, base64_encode=False)
-    # ... (same as before but using updated process func) ...
+def export_json(
+    items: List[dict],
+    fields: List[str],
+    cover_map: Dict[str, Tuple[bytes, str, str]],
+    include_covers: bool,
+):
+    """Export items as JSON (plus optional ``images/``) in a compressed ZIP archive."""
+    processed_items = _process_items_for_export(
+        items, cover_map, include_covers=include_covers, base64_encode=False
+    )
     export_items = (
         [filter_item_fields(item, fields) for item in processed_items]
         if fields
@@ -236,68 +291,26 @@ def export_json(items, fields, images):
     json_data = json.dumps(export_items, indent=2, ensure_ascii=False)
 
     memory_file = io.BytesIO()
-    with zipfile.ZipFile(memory_file, "w") as zf:
+    with zipfile.ZipFile(memory_file, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("upnext_library.json", json_data)
-        add_images_to_zip(zf, images)
+        _add_images_to_zip(zf, cover_map)
 
-    return create_zip_response(generate_zip_filename("upnext_raw_export"), memory_file)
-
-
-def _process_items_for_export(items, images, base64_encode=False):
-    """
-    Adjusts item metadata for export.
-
-    Args:
-        items (list): List of item dictionaries.
-        images (set): Set of item IDs being exported with binary covers.
-        base64_encode (bool): If True, embeds images as base64 strings.
-
-    Returns:
-        list: Processed item dictionaries.
-    """
-    # Local imports to prevent circular dependencies
-    from app.models import MediaItem
-    from app.database import db
-    import mimetypes
-    import base64
-
-    processed = []
-    for item in items:
-        new_item = item.copy()
-
-        # Handle cover images handling (Binary Link vs Base64)
-        if new_item.get("id") in images:
-            media_item = db.session.get(MediaItem, new_item["id"])
-            if media_item and media_item.cover and media_item.cover.cover_image:
-                mime = media_item.cover.cover_mime or "image/jpeg"
-                ext = mimetypes.guess_extension(mime) or ".jpg"
-
-                if base64_encode:
-                    b64_str = base64.b64encode(media_item.cover.cover_image).decode(
-                        "utf-8"
-                    )
-                    new_item["coverUrl"] = f"data:{mime};base64,{b64_str}"
-                else:
-                    new_item["coverUrl"] = f"images/{new_item['id']}{ext}"
-
-        # Ensure child items have necessary display fields
-        if "children" in new_item and new_item["children"]:
-            updated_children = []
-            for child in new_item["children"]:
-                child_data = child.copy() if isinstance(child, dict) else child
-                updated_children.append(child_data)
-            new_item["children"] = updated_children
-
-        processed.append(new_item)
-    return processed
+    return create_zip_response(
+        generate_filename("upnext_raw_export", "zip"), memory_file
+    )
 
 
-def export_csv(items, fields, images):
-    """Export items as CSV."""
-    processed_items = _process_items_for_export(items, images, base64_encode=False)
-
-    # Use provided fields or fallback to extended default list
-    csv_fields = [f for f in fields] if fields else DEFAULT_CSV_FIELDS
+def export_csv(
+    items: List[dict],
+    fields: List[str],
+    cover_map: Dict[str, Tuple[bytes, str, str]],
+    include_covers: bool,
+):
+    """Export items as UTF-8 BOM CSV with formula-injection protection inside a ZIP."""
+    processed_items = _process_items_for_export(
+        items, cover_map, include_covers=include_covers, base64_encode=False
+    )
+    csv_fields = list(fields) if fields else DEFAULT_CSV_FIELDS
 
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=csv_fields, extrasaction="ignore")
@@ -308,290 +321,284 @@ def export_csv(items, fields, images):
         for field in csv_fields:
             value = item.get(field, "")
             if isinstance(value, list):
-                # Handle lists of dicts (like children, externalLinks) vs strings (tags)
-                if value and isinstance(value[0], dict):
-                    value = json.dumps(value, ensure_ascii=False)
+                if any(isinstance(entry, dict) for entry in value):
+                    text_val = json.dumps(value, ensure_ascii=False)
                 else:
-                    value = ", ".join(str(v) for v in value)
+                    text_val = ", ".join(str(v) for v in value)
             elif isinstance(value, bool):
-                value = "Yes" if value else "No"
+                text_val = "Yes" if value else "No"
             elif value is None:
-                value = ""
+                text_val = ""
+            else:
+                text_val = str(value)
 
-            row[field] = value
+            row[field] = _sanitize_csv_cell(text_val)
         writer.writerow(row)
 
+    csv_bytes = output.getvalue().encode("utf-8-sig")
     memory_file = io.BytesIO()
-    with zipfile.ZipFile(memory_file, "w") as zf:
-        zf.writestr("upnext_library.csv", output.getvalue())
-        add_images_to_zip(zf, images)
+    with zipfile.ZipFile(memory_file, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("upnext_library.csv", csv_bytes)
+        _add_images_to_zip(zf, cover_map)
 
-    return create_zip_response(generate_zip_filename("upnext_csv_export"), memory_file)
+    return create_zip_response(
+        generate_filename("upnext_csv_export", "zip"), memory_file
+    )
 
 
-def export_xml(items, fields, images):
-    """Export items as XML."""
-    processed_items = _process_items_for_export(items, images, base64_encode=False)
+def _serialize_list_to_xml(parent_el: Element, key: str, value_list: list) -> None:
+    """Serialize a list to sanitized XML child elements."""
+    child_tag = _sanitize_xml_tag(key[:-1] if key.endswith("s") else f"{key}_item")
+    for entry in value_list:
+        child_el = SubElement(parent_el, child_tag)
+        if isinstance(entry, dict):
+            for k, v in entry.items():
+                sub_el = SubElement(child_el, _sanitize_xml_tag(str(k)))
+                sub_el.text = _sanitize_xml_text(v) if v is not None else ""
+        else:
+            child_el.text = _sanitize_xml_text(entry) if entry is not None else ""
+
+
+def export_xml(
+    items: List[dict],
+    fields: List[str],
+    cover_map: Dict[str, Tuple[bytes, str, str]],
+    include_covers: bool,
+):
+    """Export items as well-formed, pretty-printed XML inside a ZIP archive."""
+    processed_items = _process_items_for_export(
+        items, cover_map, include_covers=include_covers, base64_encode=False
+    )
 
     root = Element("library")
     root.set("exported", datetime.now().isoformat())
-    root.set("count", str(len(items)))
+    root.set("count", str(len(processed_items)))
 
     for item in processed_items:
         item_data = filter_item_fields(item, fields) if fields else item
         item_el = SubElement(root, "item")
-        item_el.set("id", item.get("id", ""))
+        item_el.set("id", _sanitize_xml_text(item.get("id", "")))
 
         for key, value in item_data.items():
             if key == "id":
                 continue
-
-            field_el = SubElement(item_el, key)
-
+            field_el = SubElement(item_el, _sanitize_xml_tag(key))
             if isinstance(value, list):
                 _serialize_list_to_xml(field_el, key, value)
             elif isinstance(value, bool):
                 field_el.text = "true" if value else "false"
             elif value is not None:
-                field_el.text = str(value)
+                field_el.text = _sanitize_xml_text(value)
 
-    rough_string = tostring(root, encoding="unicode")
-    reparsed = minidom.parseString(rough_string)
-    xml_data = reparsed.toprettyxml(indent="  ")
+    ET.indent(root, space="  ")
+    xml_data = '<?xml version="1.0" encoding="utf-8"?>\n' + tostring(
+        root, encoding="unicode"
+    )
 
     memory_file = io.BytesIO()
-    with zipfile.ZipFile(memory_file, "w") as zf:
-        zf.writestr("upnext_library.xml", xml_data)
-        add_images_to_zip(zf, images)
+    with zipfile.ZipFile(memory_file, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("upnext_library.xml", xml_data.encode("utf-8"))
+        _add_images_to_zip(zf, cover_map)
 
-    return create_zip_response(generate_zip_filename("upnext_xml_export"), memory_file)
-
-
-def _serialize_list_to_xml(parent_el, key, value_list):
-    """Serialize a list to XML elements."""
-    # Singularize key for child elements (e.g. authors -> author)
-    child_tag = key[:-1] if key.endswith("s") else key + "_item"
-
-    for item in value_list:
-        child_el = SubElement(parent_el, child_tag)
-        if isinstance(item, dict):
-            for k, v in item.items():
-                sub_el = SubElement(child_el, k)
-                sub_el.text = str(v) if v is not None else ""
-        else:
-            child_el.text = str(item)
-
-
-def export_db():
-    """Export the SQLite database file."""
-    # Assuming DB is at data/library.db based on config
-    from app.config import SQLITE_DB_PATH
-
-    if not os.path.exists(SQLITE_DB_PATH):
-        raise FileNotFoundError("Database file not found")
-
-    return send_file(
-        SQLITE_DB_PATH,
-        mimetype="application/x-sqlite3",
-        as_attachment=True,
-        download_name=f'library_backup_{datetime.now().strftime("%Y%m%d_%H%M%S")}.db',
+    return create_zip_response(
+        generate_filename("upnext_xml_export", "zip"), memory_file
     )
 
 
-def export_html(items, fields, format_param, images):
-    """
-    Export items as a SINGLE HTML file.
+def export_db():
+    """Export a consistent SQLite snapshot of the currently active database."""
+    active_path = get_active_db_path()
+    if not os.path.isfile(active_path):
+        raise FileNotFoundError("Active database file not found")
 
-    Embeds CSS and Images (Base64) directly into the HTML.
-    """
-    processed_items = _process_items_for_export(items, images, base64_encode=True)
+    tmp_fd, tmp_path = tempfile.mkstemp(suffix=".db", prefix="upnext_export_")
+    os.close(tmp_fd)
+    try:
+        src_conn = sqlite3.connect(active_path, timeout=10.0)
+        dst_conn = sqlite3.connect(tmp_path, timeout=10.0)
+        try:
+            src_conn.backup(dst_conn)
+        finally:
+            dst_conn.close()
+            src_conn.close()
+
+        with open(tmp_path, "rb") as handle:
+            db_bytes = io.BytesIO(handle.read())
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+    return send_file(
+        db_bytes,
+        mimetype="application/x-sqlite3",
+        as_attachment=True,
+        download_name=generate_filename("library_backup", "db"),
+    )
+
+
+def export_html(
+    items: List[dict],
+    fields: List[str],
+    format_param: str,
+    cover_map: Dict[str, Tuple[bytes, str, str]],
+    include_covers: bool,
+):
+    """Export items as a single self-contained HTML file with inline CSS and images."""
+    processed_items = _process_items_for_export(
+        items, cover_map, include_covers=include_covers, base64_encode=True
+    )
 
     template_map = {
-        "html_card": "export_card.html",
-        "html_accordion": "export_accordion.html",
+        "html_card": ("export_card.html", "export_card.css"),
+        "html_accordion": ("export_accordion.html", "export_accordion.css"),
+        "html_list": ("export_list.html", "export_list.css"),
     }
-    template_name = template_map.get(format_param, "export_list.html")
-
-    # Read CSS Content
-    css_file_map = {
-        "html_card": "export_card.css",
-        "html_accordion": "export_accordion.css",
-    }
-    css_file_name = css_file_map.get(format_param, "export_list.css")
+    template_name, css_file_name = template_map.get(
+        format_param, ("export_list.html", "export_list.css")
+    )
 
     css_content = ""
-    try:
-        from app.config import STATIC_DIR
+    css_path = os.path.join(STATIC_DIR, "css", css_file_name)
+    if os.path.isfile(css_path):
+        with open(css_path, "r", encoding="utf-8") as handle:
+            css_content = handle.read()
 
-        css_path = os.path.join(STATIC_DIR, "css", css_file_name)
-        if os.path.exists(css_path):
-            with open(css_path, "r", encoding="utf-8") as f:
-                css_content = f.read()
-    except Exception as e:
-        logger.warning(f"Failed to include exported CSS: {e}")
-
-    # Render Template
     html_content = render_template(
         template_name,
         items=processed_items,
         fields=fields,
         now=datetime.now(),
-        # css_content passed via string replacement to avoid formatter issues
         RATING_MAP=RATING_MAP,
         MEDIA_COLOR_MAP=MEDIA_COLOR_MAP,
         STATUS_TEXT_MAP=STATUS_TEXT_MAP,
     )
 
-    # Inject CSS via string replacement to be robust against HTML formatters
-    # that break Jinja2 {{ variable }} syntax
     if css_content:
-        html_content = html_content.replace("/* UP_NEXT_CSS_INJECT */", css_content)
+        html_content = html_content.replace("/* UP_NEXT_CSS_INJECT */", css_content, 1)
 
-    # Create Response
-    memory_file = io.BytesIO()
-    memory_file.write(html_content.encode("utf-8"))
-    memory_file.seek(0)
-
+    memory_file = io.BytesIO(html_content.encode("utf-8"))
     return send_file(
         memory_file,
         mimetype="text/html",
         as_attachment=True,
-        download_name=generate_zip_filename(f"upnext_{format_param}").replace(
-            ".zip", ".html"
-        ),
+        download_name=generate_filename(f"upnext_{format_param}", "html"),
     )
-
-
-# =============================================================================
-# ROUTES
-# =============================================================================
 
 
 @bp.route("/export", methods=["GET"])
 def export_data():
-    """
-    Export library data in various formats.
+    """Export filtered library items in HTML, JSON, CSV, XML, or SQLite DB format."""
+    params = parse_export_params()
+    format_param = str(params["format"])
+    if format_param not in VALID_EXPORT_FORMATS:
+        return jsonify({"status": "error", "message": "Unsupported export format"}), 400
 
-    Query Parameters:
-        format: Export format (html_list, html_card, html_accordion, json_raw, csv, xml)
-        fields: Comma-separated list of fields to include
-        filterTypes: Comma-separated media types to include
-        filterStatuses: Comma-separated statuses to include
-        filterRatings: Comma-separated ratings to include
-        excludeHidden: Whether to exclude hidden items (true/false)
-        includeCovers: Whether to include cover images (true/false)
-
-    Returns:
-        ZIP file containing the exported data and optionally images
-    """
     try:
+        if format_param == "db":
+            return export_db()
+
         items = data_manager.get_items()
-        items.sort(key=lambda x: x.get("updatedAt", ""), reverse=True)
+        items.sort(key=lambda item: item.get("updatedAt") or "", reverse=True)
 
-        params = parse_export_params()
-        items = filter_items(items, params)
-        images = collect_cover_images(items, params["include_covers"])
+        filtered = filter_items(items, params)
+        include_covers = bool(params["include_covers"])
+        fields: List[str] = list(params["fields"])  # type: ignore[arg-type]
 
-        format_param = params["format"]
-        fields = params["fields"]
-
-        if format_param == "json_raw":
-            return export_json(items, fields, images)
-        elif format_param == "json_pure":
-            processed_items = _process_items_for_export(
-                items, images, base64_encode=False
+        if format_param == "json_pure":
+            processed = _process_items_for_export(
+                filtered,
+                {},
+                include_covers=include_covers,
+                base64_encode=False,
+                rewrite_zip_paths=False,
             )
             export_items = (
-                [filter_item_fields(item, fields) for item in processed_items]
+                [filter_item_fields(item, fields) for item in processed]
                 if fields
-                else processed_items
+                else processed
             )
             return jsonify(export_items)
-        elif format_param == "csv":
-            return export_csv(items, fields, images)
-        elif format_param == "xml":
-            return export_xml(items, fields, images)
-        elif format_param == "db":
-            return export_db()
-        else:
-            return export_html(items, fields, format_param, images)
 
-    except Exception as e:
-        logger.error(f"Export error: {e}")
-        return jsonify({"status": "error", "message": str(e)}), 500
+        cover_map = _load_cover_blobs(
+            (item.get("id") for item in filtered), include_covers=include_covers
+        )
+
+        if format_param == "json_raw":
+            return export_json(filtered, fields, cover_map, include_covers)
+        if format_param == "csv":
+            return export_csv(filtered, fields, cover_map, include_covers)
+        if format_param == "xml":
+            return export_xml(filtered, fields, cover_map, include_covers)
+        return export_html(filtered, fields, format_param, cover_map, include_covers)
+    except Exception:
+        logger.exception("Export error")
+        return jsonify({"status": "error", "message": "Export failed"}), 500
 
 
 @bp.route("/export/full", methods=["GET"])
 def export_full():
     """
-    Export complete application backup.
+    Export a full portable backup ZIP of the application and database files.
 
-    Creates a ZIP containing the complete application directory contents,
-    respecting exclusion patterns. This includes source code, data, config,
-    static assets, and templates.
-
-    Returns:
-        ZIP file containing the complete application directory structure.
+    Excludes virtualenvs, caches, logs, pre-restore artifacts, nested backup
+    archives, and ``data/config.json`` (which may contain third-party API keys).
     """
     try:
-        # Use BASE_DIR from config which handles both source and frozen envs
-        from app.config import BASE_DIR
-
         target_root = BASE_DIR
 
-        def should_exclude(path):
-            return any(pattern in path for pattern in EXCLUDE_PATTERNS)
+        def is_excluded_rel_path(rel_path: str) -> bool:
+            parts = Path(rel_path).parts
+            if any(part in EXCLUDE_DIR_NAMES for part in parts[:-1]):
+                return True
+            filename = parts[-1] if parts else ""
+            if filename in EXCLUDE_FILE_NAMES:
+                return True
+            if filename.endswith((".pyc", ".pyo", ".log", ".pre_restore")):
+                return True
+            if rel_path.replace("\\", "/") == "data/config.json":
+                return True
+            return False
 
         memory_file = io.BytesIO()
         with zipfile.ZipFile(memory_file, "w", zipfile.ZIP_DEFLATED) as zf:
             for root, dirs, files in os.walk(target_root):
-                # Filter directories in-place
-                dirs[:] = [d for d in dirs if not should_exclude(os.path.join(root, d))]
-
-                for file in files:
-                    file_path = os.path.join(root, file)
-                    if should_exclude(file_path):
-                        continue
-
-                    # Store relative to BASE_DIR
+                dirs[:] = [d for d in dirs if d not in EXCLUDE_DIR_NAMES]
+                for filename in files:
+                    file_path = os.path.join(root, filename)
                     rel_path = os.path.relpath(file_path, target_root)
+                    if is_excluded_rel_path(rel_path):
+                        continue
                     try:
                         zf.write(file_path, arcname=rel_path)
-                    except Exception as e:
+                    except OSError as exc:
                         logger.warning(
-                            f"Could not add file to backup: {rel_path} - {e}"
+                            "Could not add file to backup: %s - %s", rel_path, exc
                         )
 
             zf.writestr("BACKUP_README.md", _generate_backup_readme())
 
         return create_zip_response(
-            generate_zip_filename("upnext_full_backup"), memory_file
+            generate_filename("upnext_full_backup", "zip"), memory_file
         )
+    except Exception:
+        logger.exception("Full export error")
+        return jsonify({"status": "error", "message": "Full backup failed"}), 500
 
-    except Exception as e:
-        logger.error(f"Full export error: {e}")
-        return jsonify({"status": "error", "message": str(e)}), 500
 
-
-def _generate_backup_readme():
-    """Generate README content for backup ZIP."""
-    return f"""# UpNext Full Backup
-
-Created: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
-
-## Restore Instructions
-
-1.  **Extract**: Unzip this archive to your desired location.
-2.  **Environment**: 
-    - If running from source, ensure you have Python 3.8+ and run `pip install -r requirements.txt`.
-    - If this was a portable build, you likely have the executable + data.
-3.  **Run**:
-    - Source: `python manage.py run`
-    - Executable: Run the `.exe` or binary file.
-
-## Contents Overview
-
-*   `data/`: Contains your `library.db` (media items) and `config.json` (settings).
-*   `app/`: Source code directory.
-*   `manage.py`: Management script.
-""".strip()
+def _generate_backup_readme() -> str:
+    """Generate restore instructions bundled inside full backup archives."""
+    return (
+        f"# UpNext Full Backup\n\n"
+        f"Created: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n"
+        "## Restore Instructions\n\n"
+        "1. Extract this archive to your desired location.\n"
+        "2. If running from source, ensure you have Python 3.11+ and run "
+        "`pip install -r requirements.txt`.\n"
+        "3. Run `python manage.py run` (or launch your UpNext executable).\n\n"
+        "## Notes\n\n"
+        "* `data/` contains your `.db` libraries.\n"
+        "* `data/config.json` is excluded to avoid exporting API keys.\n"
+    )

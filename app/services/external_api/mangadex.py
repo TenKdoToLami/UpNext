@@ -1,6 +1,9 @@
+"""MangaDex REST API client for Manga."""
+
 import logging
 from typing import Any, Dict, List, Optional
-import requests
+
+from app.utils.security import sanitize_external_id
 
 from .base import BaseAPIClient
 
@@ -8,31 +11,49 @@ logger = logging.getLogger(__name__)
 
 
 class MangaDexClient(BaseAPIClient):
-    """
-    MangaDex API client for Manga.
-    No API key required for public read access.
-    """
+    """MangaDex API client for Manga (public read access)."""
 
     BASE_URL = "https://api.mangadex.org"
     COVERS_URL = "https://uploads.mangadex.org/covers"
 
-    def _request(self, endpoint: str, params: Optional[Dict] = None) -> Optional[Dict]:
-        try:
-            response = requests.get(
-                f"{self.BASE_URL}{endpoint}",
-                params=params,
-                headers={"User-Agent": "UpNext/1.0"},
-                timeout=10,
-            )
-            response.raise_for_status()
-            return response.json()
-        except Exception as e:
-            logger.error(f"MangaDex API request failed: {e}")
-            return None
+    @staticmethod
+    def _pick_localized(val: Any, default: str = "") -> str:
+        """Pick an English/romaji string from a localized dict, handling [] or None."""
+        if not isinstance(val, dict) or not val:
+            return default
+        return (
+            val.get("en")
+            or val.get("ja-ro")
+            or next((v for v in val.values() if isinstance(v, str) and v), default)
+        )
+
+    @staticmethod
+    def _extract_cover_file(item: Dict[str, Any]) -> Optional[str]:
+        for rel in item.get("relationships") or []:
+            if not isinstance(rel, dict):
+                continue
+            attrs = rel.get("attributes")
+            if rel.get("type") == "cover_art" and isinstance(attrs, dict):
+                return attrs.get("fileName")
+        return None
+
+    @staticmethod
+    def _extract_authors(item: Dict[str, Any]) -> List[str]:
+        authors: List[str] = []
+        for rel in item.get("relationships") or []:
+            if not isinstance(rel, dict):
+                continue
+            attrs = rel.get("attributes")
+            if rel.get("type") in ("author", "artist") and isinstance(attrs, dict):
+                name = attrs.get("name")
+                if name and name not in authors:
+                    authors.append(name)
+        return authors
 
     def search(
         self, query: str, media_type: Optional[str] = None
     ) -> List[Dict[str, Any]]:
+        """Search MangaDex for manga titles."""
         params = {
             "title": query,
             "limit": 10,
@@ -40,133 +61,100 @@ class MangaDexClient(BaseAPIClient):
             "order[relevance]": "desc",
             "contentRating[]": ["safe", "suggestive", "erotica"],
         }
-
-        try:
-            data = self._request("/manga", params)
-        except Exception as e:
-            logger.error(f"MangaDex search error: {e}")
-            return []
-        if not data or "data" not in data:
+        data = self.request_json("GET", f"{self.BASE_URL}/manga", params=params)
+        if not isinstance(data, dict) or not isinstance(data.get("data"), list):
             return []
 
         results = []
         for item in data["data"]:
-            attrs = item.get("attributes", {})
-
-            # Title (prefer English, fallback to romaji/others)
-            titles = attrs.get("title", {})
-            title = (
-                titles.get("en")
-                or titles.get("ja-ro")
-                or next(iter(titles.values()), "Unknown")
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            attrs = item.get("attributes") or {}
+            title = self._pick_localized(attrs.get("title"), default="Unknown")
+            desc = self._pick_localized(attrs.get("description"), default="")
+            cover_file = self._extract_cover_file(item)
+            cover_url = (
+                f"{self.COVERS_URL}/{item['id']}/{cover_file}.256.jpg"
+                if cover_file
+                else None
             )
-
-            # Description
-            desc_map = attrs.get("description", {})
-            desc = desc_map.get("en") or next(iter(desc_map.values()), "")
-            desc_preview = (desc[:200] + "...") if len(desc) > 200 else desc
-
-            # Cover URL
-            cover_file = None
-            for rel in item.get("relationships", []):
-                if rel["type"] == "cover_art" and "attributes" in rel:
-                    cover_file = rel["attributes"].get("fileName")
-                    break
-
-            cover_url = None
-            if cover_file:
-                cover_url = f"{self.COVERS_URL}/{item['id']}/{cover_file}.256.jpg"  # Use 256px thumbnail for list view
-
-            # Authors
-            authors = []
-            for rel in item.get("relationships", []):
-                if rel["type"] in ["author", "artist"] and "attributes" in rel:
-                    name = rel["attributes"].get("name")
-                    if name and name not in authors:
-                        authors.append(name)
 
             results.append(
                 {
-                    "id": item["id"],
+                    "id": str(item["id"]),
                     "source": "mangadex",
                     "title": title,
                     "cover_url": cover_url,
-                    "description_preview": desc_preview,
-                    "year": attrs.get("year"),
+                    "description_preview": self.truncate_preview(desc),
+                    "year": self.extract_year(attrs.get("year")),
                     "status": attrs.get("status"),
-                    "authors": authors,
+                    "authors": self._extract_authors(item),
                 }
             )
-
         return results
 
     def get_details(self, external_id: str) -> Optional[Dict[str, Any]]:
-        data = self._request(
-            f"/manga/{external_id}", {"includes[]": ["cover_art", "author", "artist"]}
+        """Fetch full details for a MangaDex manga."""
+        safe_id = sanitize_external_id(str(external_id))
+        data = self.request_json(
+            "GET",
+            f"{self.BASE_URL}/manga/{safe_id}",
+            params={"includes[]": ["cover_art", "author", "artist"]},
         )
-        if not data or "data" not in data:
+        item = (data or {}).get("data") if isinstance(data, dict) else None
+        if not isinstance(item, dict) or not item.get("id"):
             return None
 
-        item = data["data"]
-        attrs = item.get("attributes", {})
+        attrs = item.get("attributes") or {}
+        title = self._pick_localized(attrs.get("title"), default="Unknown")
 
-        # Title
-        titles = attrs.get("title", {})
-        title = (
-            titles.get("en")
-            or titles.get("ja-ro")
-            or next(iter(titles.values()), "Unknown")
-        )
-
-        # Alt titles
-        alt_titles = []
-        for t_map in attrs.get("altTitles", []):
-            val = next(iter(t_map.values()), "")
-            if val:
+        alt_titles: List[str] = []
+        for t_map in attrs.get("altTitles") or []:
+            val = self._pick_localized(t_map, default="")
+            if val and val not in alt_titles:
                 alt_titles.append(val)
 
-        # Description
-        desc_map = attrs.get("description", {})
-        desc = desc_map.get("en") or next(iter(desc_map.values()), "")
-
-        # Cover
-        cover_file = None
-        for rel in item.get("relationships", []):
-            if rel["type"] == "cover_art" and "attributes" in rel:
-                cover_file = rel["attributes"].get("fileName")
-                break
+        desc = self.clean_html(
+            self._pick_localized(attrs.get("description"), default="")
+        )
+        cover_file = self._extract_cover_file(item)
         cover_url = (
-            f"{self.COVERS_URL}/{item['id']}/{cover_file}" if cover_file else None
+            f"{self.COVERS_URL}/{item['id']}/{cover_file}.512.jpg"
+            if cover_file
+            else None
         )
 
-        # Authors
-        authors = []
-        for rel in item.get("relationships", []):
-            if rel["type"] in ["author", "artist"] and "attributes" in rel:
-                name = rel["attributes"].get("name")
-                if name and name not in authors:
-                    authors.append(name)
+        tags: List[str] = []
+        for tag in attrs.get("tags") or []:
+            if not isinstance(tag, dict):
+                continue
+            tag_attrs = tag.get("attributes") or {}
+            tag_name = self._pick_localized(tag_attrs.get("name"), default="")
+            if tag_name and tag_name not in tags:
+                tags.append(tag_name)
 
-        # Tags
-        tags = []
-        for t in attrs.get("tags", []):
-            tags.append(t["attributes"]["name"]["en"])
+        year = self.extract_year(attrs.get("year"))
+        release_date = f"{year:04d}-01-01" if year else None
 
-        # Status/year
-        status = attrs.get("status")
-        year = attrs.get("year")
-        release_date = f"{year}-01-01" if year else None
+        chapters = None
+        if attrs.get("lastChapter") and str(attrs["lastChapter"]).isdigit():
+            chapters = int(attrs["lastChapter"])
+        volumes = None
+        if attrs.get("lastVolume") and str(attrs["lastVolume"]).isdigit():
+            volumes = int(attrs["lastVolume"])
 
         return {
-            "id": item["id"],
+            "id": str(item["id"]),
             "source": "mangadex",
             "title": title,
             "alternate_titles": alt_titles[:5],
             "cover_url": cover_url,
             "description": desc,
             "release_date": release_date,
-            "authors": authors,
+            "authors": self._extract_authors(item),
             "tags": tags[:10],
-            "status": status,
+            "chapters": chapters,
+            "volumes": volumes,
+            "status": attrs.get("status"),
             "external_link": f"https://mangadex.org/title/{item['id']}",
         }

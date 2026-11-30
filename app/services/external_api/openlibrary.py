@@ -1,7 +1,11 @@
+"""OpenLibrary REST API client for Books."""
+
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional
-import requests
+
+from app.utils.security import sanitize_external_id
 
 from .base import BaseAPIClient
 
@@ -9,150 +13,137 @@ logger = logging.getLogger(__name__)
 
 
 class OpenLibraryClient(BaseAPIClient):
-    """
-    OpenLibrary REST API client for Books.
-
-    API Docs: https://openlibrary.org/developers/api
-    Rate Limit: None (but use User-Agent header for high volume)
-    """
+    """OpenLibrary REST API client for Books."""
 
     SEARCH_URL = "https://openlibrary.org/search.json"
     WORKS_URL = "https://openlibrary.org"
     COVERS_URL = "https://covers.openlibrary.org/b"
 
-    def _request(self, url: str, params: Optional[Dict] = None) -> Optional[Dict]:
-        """Execute a REST request."""
-        try:
-            response = requests.get(
-                url,
-                params=params,
-                headers={"User-Agent": "UpNext/1.0 (Media Tracker App)"},
-                timeout=10,
-            )
-            response.raise_for_status()
-            return response.json()
-        except requests.RequestException as e:
-            logger.error(f"OpenLibrary API request failed: {e}")
-            return None
-
     def search(
         self, query: str, media_type: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Search OpenLibrary for books."""
-        data = self._request(
+        data = self.request_json(
+            "GET",
             self.SEARCH_URL,
-            {
+            params={
                 "q": query,
                 "limit": 10,
-                "fields": "key,title,author_name,first_publish_year,cover_i,number_of_pages_median,subject,publisher,isbn,edition_count,language",
+                "fields": (
+                    "key,title,author_name,first_publish_year,cover_i,"
+                    "number_of_pages_median,subject,publisher,isbn,edition_count,language"
+                ),
             },
         )
-        if not data:
+        if not isinstance(data, dict):
             return []
 
         results = []
-        for item in data.get("docs", []):
+        for item in data.get("docs") or []:
+            if not isinstance(item, dict):
+                continue
             cover_id = item.get("cover_i")
-            cover_url = f"{self.COVERS_URL}/id/{cover_id}-L.jpg" if cover_id else None
-
-            authors = item.get("author_name", [])[:3]
-            subjects = item.get("subject", [])[:5]
-            publishers = item.get("publisher", [])[:2]
-            isbns = item.get("isbn", [])[:3]
-            edition_count = item.get("edition_count")
+            cover_url = (
+                f"{self.COVERS_URL}/id/{cover_id}-L.jpg"
+                if isinstance(cover_id, int) and cover_id > 0
+                else None
+            )
 
             results.append(
                 {
-                    "id": item.get("key", "").replace("/works/", ""),
+                    "id": str(item.get("key") or "").replace("/works/", ""),
                     "source": "openlibrary",
-                    "title": item.get("title", "Unknown"),
+                    "title": item.get("title") or "Unknown",
                     "cover_url": cover_url,
-                    "year": item.get("first_publish_year"),
-                    "description_preview": "",  # Search doesn't include description
-                    "authors": authors,
+                    "year": self.extract_year(item.get("first_publish_year")),
+                    "description_preview": "",
+                    "authors": list(item.get("author_name") or [])[:3],
                     "page_count": item.get("number_of_pages_median"),
-                    "tags": subjects,
-                    "publishers": publishers,
-                    "isbns": isbns,
-                    "edition_count": edition_count,
+                    "tags": list(item.get("subject") or [])[:5],
+                    "publishers": list(item.get("publisher") or [])[:2],
+                    "isbns": list(item.get("isbn") or [])[:3],
+                    "edition_count": item.get("edition_count"),
                 }
             )
-
         return results
 
+    def _fetch_author_name(self, author_key: str) -> Optional[str]:
+        """Fetch an author display name from a validated ``/authors/...`` key."""
+        if not isinstance(author_key, str) or not author_key.startswith("/authors/"):
+            return None
+        author_id = author_key.removeprefix("/authors/").strip("/")
+        try:
+            safe_author_id = sanitize_external_id(author_id)
+        except ValueError:
+            return None
+        author_data = self.request_json(
+            "GET", f"{self.WORKS_URL}/authors/{safe_author_id}.json"
+        )
+        if isinstance(author_data, dict):
+            return author_data.get("name")
+        return None
+
     def get_details(self, external_id: str) -> Optional[Dict[str, Any]]:
-        """Get full details for an OpenLibrary work."""
-        # Fetch work data
-        work_url = f"{self.WORKS_URL}/works/{external_id}.json"
-        data = self._request(work_url, {})
-        if not data:
+        """Fetch full details for an OpenLibrary work."""
+        safe_id = sanitize_external_id(str(external_id))
+        data = self.request_json("GET", f"{self.WORKS_URL}/works/{safe_id}.json")
+        if not isinstance(data, dict):
             return None
 
-        title = data.get("title", "Unknown")
-
-        # Description can be string or dict
-        description = data.get("description", "")
+        title = data.get("title") or "Unknown"
+        description = data.get("description") or ""
         if isinstance(description, dict):
-            description = description.get("value", "")
+            description = description.get("value") or ""
 
-        # Cover
-        covers = data.get("covers", [])
-        cover_url = f"{self.COVERS_URL}/id/{covers[0]}-L.jpg" if covers else None
+        valid_covers = [
+            c for c in (data.get("covers") or []) if isinstance(c, int) and c > 0
+        ]
+        cover_url = (
+            f"{self.COVERS_URL}/id/{valid_covers[0]}-L.jpg" if valid_covers else None
+        )
 
-        # Subjects as tags
-        subjects = data.get("subjects", [])[:10]
-        if isinstance(subjects[0], dict) if subjects else False:
-            subjects = [s.get("name", s) for s in subjects]
+        author_keys = []
+        for author_ref in (data.get("authors") or [])[:5]:
+            if not isinstance(author_ref, dict):
+                continue
+            author_obj = author_ref.get("author") or {}
+            if isinstance(author_obj, dict) and author_obj.get("key"):
+                author_keys.append(author_obj["key"])
 
-        # Get author details
-        authors = []
-        for author_ref in data.get("authors", [])[:5]:
-            author_key = author_ref.get("author", {}).get("key", "")
-            if author_key:
-                author_data = self._request(f"{self.WORKS_URL}{author_key}.json", {})
-                if author_data:
-                    authors.append(author_data.get("name", "Unknown"))
+        authors: List[str] = []
+        if author_keys:
+            with ThreadPoolExecutor(max_workers=min(5, len(author_keys))) as pool:
+                for name in pool.map(self._fetch_author_name, author_keys):
+                    if name:
+                        authors.append(name)
 
-        # First publish date
-        first_publish = data.get("first_publish_date", "")
-        release_date = None
+        release_date = self.normalize_date(data.get("first_publish_date"))
 
-        if first_publish:
-            # Try to extract year
-            year_match = re.search(r"\d{4}", first_publish)
-            if year_match:
-                release_date = f"{year_match.group()}-01-01"
-            else:
-                release_date = str(first_publish)
+        raw_subjects = list(data.get("subjects") or [])[:10]
+        subjects = [
+            s.get("name", str(s)) if isinstance(s, dict) else str(s)
+            for s in raw_subjects
+        ]
 
-        if not release_date:
-            # Fallback to created date
-            created = data.get("created", {}).get("value", "")
-            if created:
-                year_match = re.search(r"\d{4}", created)
-                if year_match:
-                    release_date = f"{year_match.group()}-01-01"
-
-        subjects = data.get("subjects", [])[:10]
-        if subjects and isinstance(subjects[0], dict):
-            subjects = [s.get("name", str(s)) for s in subjects]
-        else:
-            subjects = [str(s) for s in subjects]
-
-        page_count = data.get("number_of_pages") or data.get("pagination")
-        if not page_count and "number_of_pages_median" in data:
-            page_count = data["number_of_pages_median"]
+        raw_pages = data.get("number_of_pages") or data.get("number_of_pages_median")
+        page_count: Optional[int] = None
+        if isinstance(raw_pages, int):
+            page_count = raw_pages
+        elif isinstance(data.get("pagination"), str):
+            match = re.search(r"\b(\d{1,5})\b", data["pagination"])
+            if match:
+                page_count = int(match.group(1))
 
         return {
-            "id": external_id,
+            "id": safe_id,
             "source": "openlibrary",
             "title": title,
             "alternate_titles": [],
             "cover_url": cover_url,
-            "description": description,
+            "description": self.clean_html(str(description)),
             "release_date": release_date,
             "authors": authors,
             "tags": subjects[:5],
             "page_count": page_count,
-            "external_link": f"https://openlibrary.org/works/{external_id}",
+            "external_link": f"https://openlibrary.org/works/{safe_id}",
         }

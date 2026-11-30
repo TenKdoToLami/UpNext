@@ -1,23 +1,25 @@
-"""
-GUI Window Configuration and JS Bridge for UpNext.
-"""
+"""GUI Window configuration and JS-to-Python bridge for UpNext."""
 
-import sys
-import os
+import gc
 import logging
-import urllib.request
+import os
 import shutil
-import webview
+import subprocess
+import sys
+import threading
+import urllib.request
 from typing import Any, Optional
+from urllib.parse import urljoin, urlparse
+
+import webview
+
+from app.utils.config_manager import load_config, save_window_geometry
 
 logger = logging.getLogger("app_lifecycle.gui")
 
 
 class JsApi:
-    """
-    Javascript API Bridge.
-    Exposed to the native webview to allow frontend -> backend communication.
-    """
+    """JavaScript API bridge exposed to the native webview."""
 
     def __init__(self, window_ref: list, target_url: str, quick_add_ref: list):
         self.window_ref = window_ref
@@ -25,29 +27,29 @@ class JsApi:
         self.quick_add_ref = quick_add_ref
 
     def save_app_config(self, key: str, value: Any) -> str:
-        """Bridge: Save configuration key/value pair."""
+        """Persist a top-level configuration key/value pair."""
         from app.utils.config_manager import save_config
 
         save_config({key: value})
         return "OK"
 
     def get_app_config(self) -> dict:
-        """Bridge: Retrieve full configuration."""
-        from app.utils.config_manager import load_config
-
+        """Return the full persisted configuration."""
         return load_config()
 
     def download_file(self, relative_url: str, filename: str) -> str:
-        """
-        Bridge: Trigger a native file save dialog and download content from local server.
-        """
+        """Open a native Save dialog and stream a local server export to disk."""
         try:
             if not self.window_ref[0]:
                 return "ERROR: Window not ready"
 
-            # 1. Open Native Save Dialog
+            save_dialog_type = getattr(
+                getattr(webview, "FileDialog", None),
+                "SAVE",
+                getattr(webview, "SAVE_DIALOG", 40),
+            )
             save_path = self.window_ref[0].create_file_dialog(
-                webview.SAVE_DIALOG, directory="", save_filename=filename
+                save_dialog_type, directory="", save_filename=filename
             )
 
             if not save_path:
@@ -58,58 +60,86 @@ class JsApi:
                     return "CANCELLED"
                 save_path = save_path[0]
 
-            # 2. Stream download from local server
-            full_url = f"{self.target_url.rstrip('/')}/{relative_url.lstrip('/')}"
+            base_parsed = urlparse(self.target_url)
+            full_url = urljoin(
+                self.target_url.rstrip("/") + "/", str(relative_url).lstrip("/")
+            )
+            target_parsed = urlparse(full_url)
+            if (
+                target_parsed.scheme != base_parsed.scheme
+                or target_parsed.netloc != base_parsed.netloc
+            ):
+                return "ERROR: Invalid download URL"
 
-            with urllib.request.urlopen(full_url) as response, open(
-                save_path, "wb"
-            ) as out_file:
+            with (
+                urllib.request.urlopen(full_url, timeout=30) as response,  # nosec B310
+                open(save_path, "wb") as out_file,
+            ):
                 shutil.copyfileobj(response, out_file)
 
             return "OK"
-        except Exception as e:
-            logger.error(f"Native download failed: {e}")
-            return f"ERROR: {str(e)}"
+        except Exception as exc:
+            logger.error("Native download failed: %s", exc)
+            return f"ERROR: {exc}"
 
     def read_clipboard(self) -> Optional[str]:
-        """
-        Bridge: Read text from system clipboard securely.
-        """
+        """Read text from the system clipboard when available."""
         try:
             if sys.platform == "linux":
-                try:
-                    from PyQt6.QtWidgets import QApplication
-
-                    app = QApplication.instance()
-                    if app:
-                        return app.clipboard().text()
-                except ImportError:
-                    pass
+                if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-paste"):
+                    res = subprocess.run(
+                        ["wl-paste", "--no-newline"],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        timeout=3,
+                        check=False,
+                    )
+                    if res.returncode == 0:
+                        return res.stdout
+                if shutil.which("xclip"):
+                    res = subprocess.run(
+                        ["xclip", "-selection", "clipboard", "-o"],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        timeout=3,
+                        check=False,
+                    )
+                    if res.returncode == 0:
+                        return res.stdout
             return None
-        except Exception as e:
-            logger.error(f"Clipboard bridge failed: {e}")
+        except Exception as exc:
+            logger.error("Clipboard bridge read failed: %s", exc)
             return None
 
     def copy_to_clipboard(self, text: str) -> bool:
-        """Bridge: Write text to system clipboard securely."""
+        """Write Unicode text to the system clipboard safely across OSes."""
         try:
-            import subprocess
-
             if sys.platform == "win32":
+                creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
                 process = subprocess.Popen(
-                    ["clip.exe"], stdin=subprocess.PIPE, text=True, encoding="utf-8"
+                    ["clip.exe"],
+                    stdin=subprocess.PIPE,
+                    creationflags=creationflags,
                 )
-                process.communicate(input=text)
-                return True
-            elif sys.platform == "darwin":
+                process.communicate(input=text.encode("utf-16le"), timeout=5)
+                return process.returncode == 0
+
+            if sys.platform == "darwin":
                 process = subprocess.Popen(
                     ["pbcopy"], stdin=subprocess.PIPE, text=True, encoding="utf-8"
                 )
-                process.communicate(input=text)
-                return True
-            elif sys.platform == "linux":
-                import shutil
+                process.communicate(input=text, timeout=5)
+                return process.returncode == 0
 
+            if sys.platform == "linux":
+                if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
+                    process = subprocess.Popen(
+                        ["wl-copy"], stdin=subprocess.PIPE, text=True, encoding="utf-8"
+                    )
+                    process.communicate(input=text, timeout=5)
+                    return process.returncode == 0
                 if shutil.which("xclip"):
                     process = subprocess.Popen(
                         ["xclip", "-selection", "clipboard"],
@@ -117,37 +147,36 @@ class JsApi:
                         text=True,
                         encoding="utf-8",
                     )
-                    process.communicate(input=text)
-                    return True
-                elif shutil.which("wl-copy"):
-                    process = subprocess.Popen(
-                        ["wl-copy"], stdin=subprocess.PIPE, text=True, encoding="utf-8"
-                    )
-                    process.communicate(input=text)
-                    return True
-        except Exception as e:
-            logger.error(f"Failed to copy to clipboard via bridge: {e}")
+                    process.communicate(input=text, timeout=5)
+                    return process.returncode == 0
+        except Exception as exc:
+            logger.error("Failed to copy to clipboard via bridge: %s", exc)
         return False
 
     def notify_update(self) -> str:
-        """Bridge: Reload main window data."""
+        """Reload main window data after a quick-add mutation."""
         if self.window_ref[0]:
             try:
                 self.window_ref[0].evaluate_js(
                     "if(window.loadItems) window.loadItems();"
                 )
-            except Exception as e:
-                logger.error(f"Failed to refresh main window: {e}")
+            except Exception as exc:
+                logger.error("Failed to refresh main window: %s", exc)
         return "OK"
 
     def close_quick_add(self) -> str:
-        """Bridge: Close the quick add window."""
-        try:
-            if self.quick_add_ref[0]:
-                self.quick_add_ref[0].destroy()
-                self.quick_add_ref[0] = None
-        except Exception as e:
-            logger.error(f"Failed to close quick add window: {e}")
+        """Schedule quick-add window destruction cleanly after RPC returns."""
+        win = self.quick_add_ref[0]
+        self.quick_add_ref[0] = None
+        if win:
+
+            def _destroy() -> None:
+                try:
+                    win.destroy()
+                except Exception as exc:
+                    logger.debug("Quick add destroy warning: %s", exc)
+
+            threading.Timer(0.05, _destroy).start()
         return "OK"
 
 
@@ -156,57 +185,37 @@ def setup_window_closing_handler(
     is_dormant: list,
     tray_available: list,
     tray_icon: list,
-    target_url: str,
 ):
-    """Binds closing interceptor to window."""
+    """Return a pywebview ``closing`` event handler supporting tray minimization."""
 
-    def on_closing():
-        logger.info(
-            f"on_closing fired: is_dormant={is_dormant[0]}, window_ref={window_ref[0] is not None}"
-        )
-
-        # Save geometry if window is not minimized/dormant
+    def on_closing() -> bool:
         if window_ref[0] and not is_dormant[0]:
             try:
-                from app.utils.config_manager import save_window_geometry
-
                 save_window_geometry(window_ref[0])
-            except Exception as e:
-                logger.debug(f"Failed to save window geometry: {e}")
+            except Exception as exc:
+                logger.debug("Failed to save window geometry: %s", exc)
 
         if not tray_available[0] or not tray_icon[0]:
-            return True  # Exit if tray is disabled
-
-        from app.utils.config_manager import load_config
+            return True
 
         config = load_config()
         close_behavior = config.get("appSettings", {}).get("closeBehavior", "minimize")
-
         if close_behavior == "exit":
             logger.info("Exiting (user preference)...")
             return True
-        else:
-            logger.info("Minimizing to tray...")
-            if window_ref[0]:
-                window_ref[0].hide()
 
-                # Enter dormant mode to save RAM
-                dormant_enabled = config.get("appSettings", {}).get("dormantMode", True)
-                if dormant_enabled:
-                    logger.info("Entering dormant mode: Unloading page resources...")
+        logger.info("Minimizing to tray...")
+        if window_ref[0]:
+            window_ref[0].hide()
+            dormant_enabled = config.get("appSettings", {}).get("dormantMode", True)
+            if dormant_enabled:
+                logger.info("Entering dormant mode: unloading page resources...")
+                try:
                     window_ref[0].load_url("about:blank")
-                    is_dormant[0] = True
-
-                    import gc
-
-                    gc.collect()
-
-                    try:
-                        from app.database import db
-
-                        db.session.remove()
-                    except Exception:
-                        pass
-            return False
+                except Exception as exc:
+                    logger.debug("Dormant unload warning: %s", exc)
+                is_dormant[0] = True
+                gc.collect()
+        return False
 
     return on_closing

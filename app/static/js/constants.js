@@ -284,27 +284,20 @@ export const EXPORT_CONFIG = {
 	}
 };
 
-/** Fields allowed in card view mode */
-export const CARD_VIEW_ALLOWED_FIELDS = [
-	'coverUrl',
-	'type',
-	'status',
-	'progress',
-	'series',
-	'universe',
-	'rating'
-];
-
 // ============================================================================
 // SETTINGS CONFIGURATION
 // ============================================================================
 
+export const DEFAULT_HIDDEN_FIELDS = [
+	'tags',
+	'reread_count',
+	'completed_at',
+	'release_date'
+];
+
 /**
  * Feature groups configuration for settings modal.
  * Defines structure, icons, fields, and locked status.
- * Fields marked `locked: true` cannot be disabled.
- * Fields marked `defaultHidden: true` are hidden by default on first use.
- * The `affects` array shows which UI components are impacted by each field.
  */
 export const FEATURE_GROUPS = [
 	{
@@ -393,7 +386,7 @@ export const FEATURE_GROUPS = [
 	{
 		id: 'calendar',
 		label: 'Release Calendar',
-		desc: 'Coming soon! Track when new episodes/volumes release.',
+		desc: 'Track upcoming releases, recurring schedules, and overdue alerts.',
 		icon: 'calendar',
 		color: 'violet',
 		fields: [

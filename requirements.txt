@@ -1,44 +1,18 @@
-altgraph==0.17.5
-black==25.12.0
-blinker==1.9.0
-cairocffi==1.7.1
-CairoSVG==2.8.2
-cffi==2.0.0
-click==8.3.1
-cssselect2==0.8.0
-defusedxml==0.7.1
-Flask==3.1.2
-iniconfig==2.3.0
-Flask-SQLAlchemy==3.1.1
-isort==7.0.0
-itsdangerous==2.2.0
-Jinja2==3.1.6
-markdown2==2.5.4
-MarkupSafe==3.0.3
-mypy_extensions==1.1.0
-packaging==25.0
-pathspec==0.12.1
-pdoc==16.0.0
-pillow==12.0.0
-platformdirs==4.5.1
-pluggy==1.6.0
-pycparser==2.23
-PyGObject==3.46.0; sys_platform == 'linux'
-Pygments==2.19.2
-pyinstaller==6.17.0
-pyinstaller-hooks-contrib==2025.10
-pytest==9.0.2
-pythonnet>=3.0.0; sys_platform == 'win32'
-pywebview>=5.0.0
+Flask>=3.1.2,<4.0
+Flask-SQLAlchemy>=3.1.1,<4.0
+SQLAlchemy>=2.0.36,<3.0
+Werkzeug>=3.1.4,<4.0
+Jinja2>=3.1.6,<4.0
+requests>=2.32.5,<3.0
+pillow>=12.0.0,<13.0
+packaging>=25.0
+python-dotenv>=1.0.1,<2.0
+pywebview>=6.0.0,<7.0
 pystray>=0.19.5
-python-xlib>=0.33; sys_platform == 'linux'
-setuptools==80.9.0
-tinycss2==1.5.1
-webencodings==0.5.1
-Werkzeug==3.1.4
-PyQt6>=6.10.0
-PyQt6-WebEngine>=6.10.0
-qtpy>=2.4.0
-requests>=2.32.5
 screeninfo>=0.8.1
-python-dotenv==1.0.1
+pythonnet>=3.0.0; sys_platform == 'win32'
+PyGObject>=3.46.0; sys_platform == 'linux'
+python-xlib>=0.33; sys_platform == 'linux'
+PyQt6>=6.10.0; sys_platform == 'linux'
+PyQt6-WebEngine>=6.10.0; sys_platform == 'linux'
+qtpy>=2.4.0; sys_platform == 'linux'

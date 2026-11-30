@@ -1,8 +1,129 @@
 /**
- * @fileoverview DOM utility functions for UpNext.
- * Provides safe DOM manipulation helpers and icon management.
+ * @fileoverview DOM, escaping, sanitization, icon, and autocomplete utilities.
  * @module dom_utils
  */
+
+// ============================================================================
+// ESCAPING & SANITIZATION
+// ============================================================================
+
+const HTML_ESCAPE_MAP = {
+	'&': '&amp;',
+	'<': '&lt;',
+	'>': '&gt;',
+	'"': '&quot;',
+	"'": '&#39;'
+};
+
+/**
+ * Escapes HTML special characters for safe interpolation into HTML or attributes.
+ * @param {*} value
+ * @returns {string}
+ */
+export function escapeHtml(value) {
+	return String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
+}
+
+/**
+ * Alias for HTML attribute escaping.
+ * @param {*} value
+ * @returns {string}
+ */
+export function escapeAttr(value) {
+	return escapeHtml(value);
+}
+
+/**
+ * Validates external URLs and strips unsafe schemes (e.g. ``javascript:``).
+ * Allows only ``http:``, ``https:``, or local ``/`` paths.
+ * @param {*} rawUrl
+ * @param {string} fallback
+ * @returns {string}
+ */
+export function sanitizeUrl(rawUrl, fallback = '#') {
+	const raw = String(rawUrl ?? '').trim();
+	if (!raw) return fallback;
+	if (raw.startsWith('/')) return raw;
+	try {
+		const parsed = new URL(raw, window.location.origin);
+		if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+			return parsed.href;
+		}
+	} catch {
+		// Invalid URL
+	}
+	return fallback;
+}
+
+/**
+ * Resolves a stored ``coverUrl`` value (``<id>?v=<ts>``, ``/images/<id>?v=<ts>``,
+ * or external ``http(s)://`` URL) into a valid image ``src`` URL without
+ * percent-encoding the ``?v=`` cache-buster query string.
+ * @param {*} coverUrl
+ * @returns {string}
+ */
+export function resolveCoverUrl(coverUrl) {
+	if (!coverUrl || typeof coverUrl !== 'string') return '';
+	const trimmed = coverUrl.trim();
+	if (!trimmed) return '';
+	if (/^https?:\/\//i.test(trimmed)) {
+		return sanitizeUrl(trimmed, '');
+	}
+	const stripped = trimmed.startsWith('/images/') ? trimmed.slice(8) : trimmed;
+	const qIndex = stripped.indexOf('?');
+	if (qIndex === -1) {
+		return `/images/${encodeURIComponent(stripped)}`;
+	}
+	const idPart = stripped.slice(0, qIndex);
+	const queryPart = stripped.slice(qIndex + 1);
+	const params = new URLSearchParams(queryPart);
+	const qs = params.toString();
+	return qs ? `/images/${encodeURIComponent(idPart)}?${qs}` : `/images/${encodeURIComponent(idPart)}`;
+}
+
+const DISALLOWED_HTML_TAGS = new Set([
+	'SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'STYLE', 'LINK', 'META', 'BASE', 'FORM', 'SVG'
+]);
+
+/**
+ * Sanitizes parsed rich HTML (e.g. from ``marked.parse``) using DOMParser.
+ * @param {string} dirtyHtml
+ * @returns {string}
+ */
+export function sanitizeRichHtml(dirtyHtml) {
+	if (!dirtyHtml) return '';
+	const doc = new DOMParser().parseFromString(String(dirtyHtml), 'text/html');
+	const walk = (root) => {
+		const children = Array.from(root.children);
+		for (const el of children) {
+			if (DISALLOWED_HTML_TAGS.has(el.tagName)) {
+				el.remove();
+				continue;
+			}
+			for (const attr of Array.from(el.attributes)) {
+				const name = attr.name.toLowerCase();
+				if (name.startsWith('on') || name === 'srcdoc') {
+					el.removeAttribute(attr.name);
+					continue;
+				}
+				if (name === 'href' || name === 'src' || name === 'xlink:href') {
+					const safe = sanitizeUrl(attr.value, '');
+					if (!safe) {
+						el.removeAttribute(attr.name);
+					} else {
+						el.setAttribute(attr.name, safe);
+					}
+				}
+			}
+			if (el.tagName === 'A' && el.getAttribute('target') === '_blank') {
+				el.setAttribute('rel', 'noopener noreferrer');
+			}
+			walk(el);
+		}
+	};
+	walk(doc.body);
+	return doc.body.innerHTML;
+}
 
 // ============================================================================
 // ICON MANAGEMENT
@@ -10,14 +131,11 @@
 
 /**
  * Safely initializes Lucide icons in the DOM.
- * Catches and logs any errors to prevent breaking the UI.
+ * @param {Element} [root]
  */
 export function safeCreateIcons(root) {
 	if (typeof window.lucide === 'undefined') return;
-
 	try {
-		// Use standard Lucide createIcons which handles kebab-case to PascalCase conversion
-		// and safeguards against missing icons automatically.
 		if (root) {
 			window.lucide.createIcons({ root });
 		} else {
@@ -32,41 +150,21 @@ export function safeCreateIcons(root) {
 // SAFE DOM ACCESSORS
 // ============================================================================
 
-/**
- * Safely sets the value of an input element.
- * @param {string} id - Element ID
- * @param {string} val - Value to set
- */
 export function safeVal(id, val) {
 	const el = document.getElementById(id);
 	if (el) el.value = val;
 }
 
-/**
- * Safely sets the innerText of an element.
- * @param {string} id - Element ID
- * @param {string} val - Text to set
- */
 export function safeText(id, val) {
 	const el = document.getElementById(id);
 	if (el) el.innerText = val;
 }
 
-/**
- * Safely sets the innerHTML of an element.
- * @param {string} id - Element ID
- * @param {string} val - HTML to set
- */
 export function safeHtml(id, val) {
 	const el = document.getElementById(id);
 	if (el) el.innerHTML = val;
 }
 
-/**
- * Safely sets the checked state of a checkbox/radio.
- * @param {string} id - Element ID
- * @param {boolean} val - Checked state
- */
 export function safeCheck(id, val) {
 	const el = document.getElementById(id);
 	if (el) el.checked = val;
@@ -78,8 +176,8 @@ export function safeCheck(id, val) {
 
 /**
  * Toggles text expansion for "Read More" / "Show Less" functionality.
- * @param {string} id - Item ID
- * @param {string} type - Content type (e.g., 'desc', 'review', 'modal-review')
+ * @param {string} id
+ * @param {string} type
  */
 export function toggleExpand(id, type) {
 	const textEl = document.getElementById(`${type}-${id}`);
@@ -91,14 +189,12 @@ export function toggleExpand(id, type) {
 	const isCollapsed = textEl.classList.contains(clampClass);
 
 	if (isCollapsed) {
-		// Expand
 		textEl.classList.remove(clampClass);
 		if (isModal) {
 			textEl.classList.add('max-h-96', 'overflow-y-auto', 'custom-scrollbar', 'pr-2');
 		}
 		btnEl.innerText = 'Show Less';
 	} else {
-		// Collapse
 		textEl.classList.add(clampClass);
 		if (isModal) {
 			textEl.classList.remove('max-h-96', 'overflow-y-auto', 'custom-scrollbar', 'pr-2');
@@ -109,39 +205,24 @@ export function toggleExpand(id, type) {
 }
 
 // ============================================================================
-// PERFORMANCE & LAYOUT
+// PERFORMANCE, COLORS & AUTOCOMPLETE
 // ============================================================================
 
-/**
- * Debounces a function execution.
- * @param {Function} func - Function to debounce
- * @param {number} wait - Wait time in ms
- * @returns {Function} Debounced function
- */
 export function debounce(func, wait) {
 	let timeout;
 	return function executedFunction(...args) {
-		const later = () => {
-			clearTimeout(timeout);
-			func(...args);
-		};
 		clearTimeout(timeout);
-		timeout = setTimeout(later, wait);
+		timeout = setTimeout(() => {
+			func(...args);
+		}, wait);
 	};
 }
 
-/**
- * Checks if an element has overflowed its container and toggles a visibility class on a target element.
- * @param {string} contentId - ID of the content element to check for overflow
- * @param {string} targetId - ID of the target element (e.g., button) to toggle
- * @param {string} toggleClass - Class to toggle (default: 'hidden')
- */
 export function checkOverflow(contentId, targetId, toggleClass = 'hidden') {
 	const content = document.getElementById(contentId);
 	const target = document.getElementById(targetId);
 	if (!content || !target) return;
 
-	// Use a small buffer (e.g., 4px) to account for sub-pixel rendering differences
 	if (content.scrollHeight > content.clientHeight + 4) {
 		target.classList.remove(toggleClass);
 	} else {
@@ -149,55 +230,59 @@ export function checkOverflow(contentId, targetId, toggleClass = 'hidden') {
 	}
 }
 
-/**
- * Converts HSL color values to a Hex string.
- * @param {number} h - Hue (0-360)
- * @param {number} s - Saturation (0-100)
- * @param {number} l - Lightness (0-100)
- * @returns {string} Hex color string
- */
 export function hslToHex(h, s, l) {
 	l /= 100;
 	const a = (s * Math.min(l, 1 - l)) / 100;
 	const f = (n) => {
 		const k = (n + h / 30) % 12;
 		const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-		return Math.round(255 * color)
-			.toString(16)
-			.padStart(2, '0');
+		return Math.round(255 * color).toString(16).padStart(2, '0');
 	};
 	return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-/**
- * Generates a random pastel hex color.
- * @returns {string} Hex color string
- */
 export function getRandomPastelHex() {
 	const hue = Math.floor(Math.random() * 360);
 	return hslToHex(hue, 70, 85);
 }
 
+const activeAutocompletes = new Set();
+let autocompleteClickListenerBound = false;
+
+function ensureAutocompleteDismissListener() {
+	if (autocompleteClickListenerBound) return;
+	autocompleteClickListenerBound = true;
+	document.addEventListener('click', (e) => {
+		for (const entry of activeAutocompletes) {
+			if (!entry.inputEl.isConnected || !entry.container.isConnected) {
+				activeAutocompletes.delete(entry);
+				continue;
+			}
+			if (!entry.container.contains(e.target)) {
+				entry.dropdown.classList.add('hidden');
+			}
+		}
+	});
+}
+
 /**
- * Initializes a custom autocomplete dropdown for an input element.
- * @param {HTMLElement} inputEl - The input element to bind to
- * @param {string} dropdownId - The ID for the dropdown element
- * @param {Function} getItemsListFn - Function that returns an array of string items to filter
- * @param {Function} onSelectCallback - Callback executed with selected item string
+ * Initializes a custom autocomplete dropdown with delegated global click dismissal
+ * so detached inputs never leak permanent ``document`` event listeners.
+ * @param {HTMLElement} inputEl
+ * @param {string} dropdownId
+ * @param {Function} getItemsListFn
+ * @param {Function} onSelectCallback
  */
 export function initCustomAutocomplete(inputEl, dropdownId, getItemsListFn, onSelectCallback) {
-	if (!inputEl) return;
-	if (inputEl.dataset.autocompleteBound) return; // Prevent duplicate binding ticks
-	inputEl.dataset.autocompleteBound = "true";
+	if (!inputEl || inputEl.dataset.autocompleteBound) return;
+	inputEl.dataset.autocompleteBound = 'true';
 
 	const container = inputEl.parentElement;
 	if (!container) return;
-
-	// Enforce relative position for absolute dropdown anchoring
 	container.style.position = 'relative';
 
 	let dropdown = document.getElementById(dropdownId);
-	if (!dropdown) {
+	if (!dropdown || dropdown.parentElement !== container) {
 		dropdown = document.createElement('div');
 		dropdown.id = dropdownId;
 		dropdown.className = 'absolute z-50 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl max-h-48 overflow-y-auto hidden w-full left-0 top-full mt-1 custom-scrollbar';
@@ -209,10 +294,9 @@ export function initCustomAutocomplete(inputEl, dropdownId, getItemsListFn, onSe
 
 	function updateDropdownPosition() {
 		const rect = container.getBoundingClientRect();
-		const viewportHeight = window.innerHeight;
-		const spaceBelow = viewportHeight - rect.bottom;
+		const spaceBelow = window.innerHeight - rect.bottom;
 		const spaceAbove = rect.top;
-		const dropdownHeight = 200; // max-h-48 is approx 192px
+		const dropdownHeight = 200;
 
 		if (spaceBelow < dropdownHeight && spaceAbove > dropdownHeight) {
 			dropdown.classList.remove('top-full', 'mt-1');
@@ -225,17 +309,25 @@ export function initCustomAutocomplete(inputEl, dropdownId, getItemsListFn, onSe
 
 	function handleInput(e) {
 		const val = e.target.value.trim().toLowerCase();
-		if (!val) { dropdown.classList.add('hidden'); selectedIndex = -1; return; }
+		if (!val) {
+			dropdown.classList.add('hidden');
+			selectedIndex = -1;
+			return;
+		}
 
-		const items = getItemsListFn();
-		currentMatches = items.filter(item => item.toLowerCase().includes(val));
+		const items = getItemsListFn() || [];
+		currentMatches = items.filter((item) => String(item).toLowerCase().includes(val));
 
-		if (currentMatches.length === 0) { dropdown.classList.add('hidden'); selectedIndex = -1; return; }
+		if (currentMatches.length === 0) {
+			dropdown.classList.add('hidden');
+			selectedIndex = -1;
+			return;
+		}
 
 		dropdown.innerHTML = '';
-		selectedIndex = -1; // Reset selection
+		selectedIndex = -1;
 
-		currentMatches.forEach((match, index) => {
+		currentMatches.forEach((match) => {
 			const item = document.createElement('div');
 			item.className = 'px-3 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer text-sm text-zinc-700 dark:text-zinc-200 transition-colors font-medium autocomplete-item';
 			item.innerText = match;
@@ -291,7 +383,7 @@ export function initCustomAutocomplete(inputEl, dropdownId, getItemsListFn, onSe
 		const items = dropdown.querySelectorAll('.autocomplete-item');
 		if (items.length === 0) return;
 
-		if (e.key === 'ArrowDown' || e.key === 'Tab') {
+		if (e.key === 'ArrowDown') {
 			e.preventDefault();
 			selectedIndex = (selectedIndex + 1) % items.length;
 			updateSelection();
@@ -299,16 +391,15 @@ export function initCustomAutocomplete(inputEl, dropdownId, getItemsListFn, onSe
 			e.preventDefault();
 			selectedIndex = (selectedIndex - 1 + items.length) % items.length;
 			updateSelection();
-		} else if (e.key === 'Enter') {
-			if (selectedIndex >= 0) {
-				e.preventDefault();
-				e.stopImmediatePropagation();
-				items[selectedIndex].click();
-			}
+		} else if (e.key === 'Enter' && selectedIndex >= 0) {
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			items[selectedIndex].click();
+		} else if (e.key === 'Tab') {
+			dropdown.classList.add('hidden');
 		}
 	}, { capture: true });
 
-	document.addEventListener('click', (e) => {
-		if (!container.contains(e.target)) dropdown.classList.add('hidden');
-	});
+	activeAutocompletes.add({ inputEl, container, dropdown });
+	ensureAutocompleteDismissListener();
 }

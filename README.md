@@ -7,11 +7,14 @@
 ## ✨ Features
 
 -   **Multi-Type Tracking**: Deep support for **Anime**, **Manga**, **Books**, **Movies**, and **Series** with metadata tailored to each medium.
--   **Universal Discovery**: 
-    -   **AniList Integration**: Instant fetching for Anime and Manga with full metadata and high-quality covers.
-    -   **TMDB Support**: Comprehensive database for Movies and TV Series.
-    -   **OpenLibrary**: Access to a vast catalog of Books and Novels.
-    -   **MangaDex & TVMaze**: Native fallback and specialized detail fetching for Manga and Series.
+-   **Universal Discovery**:
+    -   **AniList**: Instant metadata, franchise relations, and cover art for Anime and Manga.
+    -   **TMDB**: Movies and TV Series (seasons, episodes, runtimes) via user API key.
+    -   **TVMaze**: Built-in Series lookup without requiring an API key.
+    -   **MangaDex**: Detailed Manga search and chapter metadata.
+    -   **OpenLibrary & Google Books**: Catalog lookups for Books and Novels.
+    -   **Comic Vine**: Graphic novels, comics, and volume metadata via user API key.
+-   **100% Offline Frontend**: Bundled, locally vendored UI dependencies (`Chart.js`, `SortableJS`, `Marked`, `Lucide`) and precompiled `tailwind.min.css` — zero external CDN runtime requests.
 -   **Modern Wizard Entry**: A dynamic 12-step wizard that adapts its questions based on the media type and status you select.
 -   **Integrated Image Editor**: A native tool for cropping, resizing, and optimizing cover images. Includes a **Resolution Warning** system to ensure your library always looks premium.
 -   **Advanced Search & Filtering**: 
@@ -155,71 +158,99 @@ Accessibility and configuration are key components of the UpNext experience.
     python3.11 -m venv .venv
     source .venv/bin/activate
     pip install -r requirements.txt
+
+    # Development / Testing (pytest, ruff, black, isort, bandit, pyinstaller)
+    pip install -r requirements-dev.txt
     ```
 
 3.  **Environment Configuration**:
-    The application supports optional `.env` file configuration via `python-dotenv`. You can create a `.env` file in the root directory to customize operational environments:
-    
+    The application supports optional `.env` file configuration via `python-dotenv`. You can create a `.env` file in the root directory to customize runtime and build behavior:
+
     | Environment Variable | Type | Default | Description |
     | :--- | :--- | :--- | :--- |
-    | `UPNEXT_HEADLESS` | `int` (0 or 1) | `0` | If set to `1`, the application will start in headless mode (server only, no GUI window). |
+    | `UPNEXT_HEADLESS` | `int` (`0` or `1`) | `0` | If set to `1`, starts in headless mode (server only, no GUI window). |
+    | `UPNEXT_HOST` | `str` | `127.0.0.1` (`0.0.0.0` in `UpNext-server`) | Network interface to bind (e.g. `0.0.0.0` or your Tailscale `100.x.y.z` IP). |
+    | `UPNEXT_PORT` | `int` (`1`–`65535`) | `5000` (auto-fallback) | Overrides the preferred HTTP port checked before falling back to open ports. |
+    | `UPNEXT_DISABLE_TRAY` | `int` (`0` or `1`) | `0` | If set to `1`, disables system tray icon integration at runtime. |
+    | `UPNEXT_BUILD_SERVER` | `int` (`0` or `1`) | `0` | Instructs `scripts/UpNext.spec` to compile the headless `UpNext-server` executable (`--server` sets this automatically). |
 
 4.  **Run Application**:
     ```bash
     python manage.py run
     ```
 
+5.  **Remote & Mobile Access (Tailscale)**:
+    - Run headless bound to all interfaces (or your Tailscale `100.x.y.z` IP):
+      ```bash
+      python manage.py run --headless --host 0.0.0.0
+      ```
+      *(Note: compiled `UpNext-server` / `UpNext-server.exe` binds `0.0.0.0` automatically.)*
+    - Open the logged `http://100.x.y.z:5000` URL (or `tailscale serve` HTTPS URL) on your phone and use **Add to Home Screen** to launch UpNext as a standalone full-screen web app with thumb navigation and swipe controls.
+
 ---
 
 ## 🛠️ Project Management
 
-The [manage.py](file:///j:/UpNext/manage.py) script is the central hub for development and distribution. It can be run either in interactive mode or via direct commands.
+The [manage.py](manage.py) script is the central CLI for running, testing, building, and cleaning the project.
 
 ### Interactive Mode
-When executed without arguments, `manage.py` starts a text-based interactive menu to guide you through selecting a command and setting options.
+When executed without arguments, `manage.py` starts an interactive text menu:
 *   **Usage**:
     ```bash
     python manage.py
     ```
 *   **Options Available Interactively**:
-    - **run**: Prompt for headless mode and starting minimized.
-    - **build**: Prompt for server-only build.
-    - **clean**: Directly runs the workspace cleanup.
-    - **exit**: Exits the management menu safely.
+    - **run**: Prompt for headless mode, optional `0.0.0.0` LAN/Tailscale binding, or starting minimized.
+    - **build**: Prompt for server-only or no-tray desktop executable compilation.
+    - **clean**: Remove temporary build artifacts and Python caches.
+    - **test**: Execute the automated `pytest` test suite.
+    - **exit**: Cancel and exit safely.
 
 ### Commands
 
 #### 1. Start the Application (`run`)
-Launches the Flask backend and native GUI window.
+Launches the Flask backend and native `pywebview` GUI window (unless `--headless` is passed).
 
 *   **Usage**:
     ```bash
-    python manage.py run [options]
+    python manage.py run [--headless] [--minimized] [--host HOST] [--port PORT]
     ```
 *   **Parameters**:
     | Parameter | Type | Default | Description |
     | :--- | :--- | :--- | :--- |
     | `--headless` | Flag | `False` | Run in headless mode (server only, no GUI window). |
     | `--minimized` | Flag | `False` | Start with the application window minimized to the system tray. |
+    | `--host` | `str` | `127.0.0.1` (or `UPNEXT_HOST`) | Host interface to bind (e.g. `0.0.0.0` or Tailscale `100.x.y.z` IP). |
+    | `--port` | `int` | `5000` (or `UPNEXT_PORT`) | Explicit TCP port to bind. |
 
 #### 2. Compile the Application (`build`)
-Compiles the application into a standalone executable.
+Compiles UpNext into a standalone executable via PyInstaller (`scripts/UpNext.spec`).
 
 *   **Usage**:
     ```bash
-    python manage.py build [options]
+    python manage.py build [--server] [--no-tray]
     ```
 *   **Parameters**:
     | Parameter | Type | Default | Description |
     | :--- | :--- | :--- | :--- |
-    | `--server` | Flag | `False` | Build a server-only version (no GUI, smaller bundle size). |
+    | `--server` | Flag | `False` | Build a server-only version (`UpNext-server`, no GUI, smaller bundle size). |
+    | `--no-tray` | Flag | `False` | Disable system tray integration in the desktop executable. |
 
 #### 3. Clean Build Artifacts (`clean`)
-Wipes temporary build directories, compiled caches (`__pycache__`), and packaging files to keep the workspace clean.
+Removes temporary PyInstaller build directories, compiled caches (`__pycache__`, `.pyc`), and temporary packaging artifacts.
 
 *   **Usage**:
     ```bash
     python manage.py clean
+    ```
+*   **Parameters**: None.
+
+#### 4. Run Automated Tests (`test`)
+Runs the isolated `pytest` test suite verifying data models, security guards, API endpoints, exports, and mocked external metadata providers.
+
+*   **Usage**:
+    ```bash
+    python manage.py test
     ```
 *   **Parameters**: None.
 

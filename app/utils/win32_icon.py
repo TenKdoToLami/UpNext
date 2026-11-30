@@ -1,21 +1,19 @@
-import sys
-import logging
-import time
-import threading
-from typing import Optional
+"""Win32 window icon helper with explicit 64-bit safe ctypes signatures."""
 
-# Only import Windows-specific modules on Windows
+import logging
+import sys
+import threading
+import time
+
 if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
 else:
-    # Placeholders for non-Windows platforms to avoid NameErrors if called
     ctypes = None
     wintypes = None
 
 logger = logging.getLogger("win32_icon")
 
-# Windows Constants
 WM_SETICON = 0x0080
 ICON_SMALL = 0
 ICON_BIG = 1
@@ -25,43 +23,54 @@ IMAGE_ICON = 1
 
 def set_window_icon(title: str, icon_path: str) -> None:
     """
-    Sets the window icon for a window with the given title using Win32 API.
-
-    This function spawns a background thread to poll for the window, as pywebview
-    may take a moment to initialize the native handle. It attempts to find the
-    window for up to 10 seconds.
-
-    Args:
-        title (str): The exact title of the target window.
-        icon_path (str): Absolute path to the .ico file.
+    Apply a ``.ico`` icon to a Win32 window matching ``title`` on a background thread.
     """
-    user32 = ctypes.windll.user32
-
-    # Load the icon
-    h_icon = user32.LoadImageW(None, icon_path, IMAGE_ICON, 0, 0, LR_LOADFROMFILE)
-
-    if not h_icon:
-        logger.error(f"Failed to load icon from {icon_path}")
+    if sys.platform != "win32" or ctypes is None or wintypes is None:
         return
 
-    def find_window_callback():
-        hwnd = 0
-        checks = 0
-        max_checks = 20  # 10 seconds
+    user32 = ctypes.windll.user32
 
-        while hwnd == 0 and checks < max_checks:
+    user32.LoadImageW.argtypes = [
+        wintypes.HINSTANCE,
+        wintypes.LPCWSTR,
+        wintypes.UINT,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    ]
+    user32.LoadImageW.restype = wintypes.HANDLE
+
+    user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.FindWindowW.restype = wintypes.HWND
+
+    user32.SendMessageW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    user32.SendMessageW.restype = wintypes.LPARAM
+
+    user32.DestroyIcon.argtypes = [wintypes.HICON]
+    user32.DestroyIcon.restype = wintypes.BOOL
+
+    h_icon = user32.LoadImageW(None, icon_path, IMAGE_ICON, 0, 0, LR_LOADFROMFILE)
+    if not h_icon:
+        logger.error("Failed to load icon from %s", icon_path)
+        return
+
+    def find_window_callback() -> None:
+        hwnd = None
+        for _ in range(20):
             hwnd = user32.FindWindowW(None, title)
             if hwnd:
-                # Set Big Icon (Taskbar/Alt-Tab)
                 user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, h_icon)
-                # Set Small Icon (Titlebar)
                 user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, h_icon)
-                logger.info(f"Icon applied to window '{title}'")
+                logger.info("Icon applied to window '%s'", title)
                 return
             time.sleep(0.5)
-            checks += 1
 
-        logger.warning(f"Could not find window '{title}' to set icon.")
+        user32.DestroyIcon(h_icon)
+        logger.warning("Could not find window '%s' to set icon.", title)
 
-    # Run in a separate thread to not block main execution
     threading.Thread(target=find_window_callback, daemon=True).start()

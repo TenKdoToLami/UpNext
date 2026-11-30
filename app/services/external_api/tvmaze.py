@@ -1,133 +1,114 @@
+"""TVMaze REST API client for TV Series."""
+
 import logging
-import re
 from typing import Any, Dict, List, Optional
-import requests
+
+from app.utils.security import sanitize_external_id
 
 from .base import BaseAPIClient
 
 logger = logging.getLogger(__name__)
 
 
-class TVMazeAPI(BaseAPIClient):
-    """API Client for TVMaze (Series). No API key required."""
+class TVMazeClient(BaseAPIClient):
+    """API client for TVMaze (no API key required)."""
 
     BASE_URL = "https://api.tvmaze.com"
 
-    def search(self, query: str, media_type: str = "Series") -> List[Dict[str, Any]]:
-        if media_type != "Series":
+    def search(
+        self, query: str, media_type: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Search TVMaze for TV series."""
+        if media_type and media_type not in ("Series", "Anime"):
             return []
 
-        try:
-            response = requests.get(
-                f"{self.BASE_URL}/search/shows", params={"q": query}, timeout=10
-            )
-            response.raise_for_status()
-            data = response.json()
-        except Exception as e:
-            logger.error(f"TVMaze search failed: {e}")
+        data = self.request_json(
+            "GET", f"{self.BASE_URL}/search/shows", params={"q": query}
+        )
+        if not isinstance(data, list):
             return []
 
         results = []
         for entry in data:
-            show = entry.get("show", {})
-            if not show:
+            if not isinstance(entry, dict):
+                continue
+            show = entry.get("show") or {}
+            if not isinstance(show, dict) or show.get("id") is None:
                 continue
 
-            premiered = show.get("premiered")
-            year = premiered[:4] if premiered and len(premiered) >= 4 else None
-
-            summary = show.get("summary") or ""
-            # Basic tag stripping
-            desc_preview = re.sub(r"<[^>]+>", "", summary)[:200]
-
+            image_data = show.get("image") or {}
             results.append(
                 {
-                    "id": str(show.get("id")),
+                    "id": str(show["id"]),
                     "source": "tvmaze",
-                    "title": show.get("name"),
-                    "cover_url": show.get("image", {}).get("medium"),
-                    "year": year,
-                    "description_preview": desc_preview,
-                    "genres": show.get("genres", []),
+                    "title": show.get("name") or "Unknown",
+                    "cover_url": image_data.get("medium"),
+                    "year": self.extract_year(show.get("premiered")),
+                    "description_preview": self.truncate_preview(show.get("summary")),
+                    "genres": show.get("genres") or [],
                 }
             )
         return results
 
     def get_details(self, external_id: str) -> Optional[Dict[str, Any]]:
-        try:
-            # Use embed=seasons to get all seasons in one request
-            response = requests.get(
-                f"{self.BASE_URL}/shows/{external_id}?embed=seasons", timeout=10
-            )
-            response.raise_for_status()
-            show = response.json()
-        except Exception as e:
-            logger.error(f"TVMaze details fetch failed: {e}")
+        """Fetch full show and season details from TVMaze."""
+        safe_id = sanitize_external_id(str(external_id))
+        show = self.request_json(
+            "GET", f"{self.BASE_URL}/shows/{safe_id}", params={"embed": "seasons"}
+        )
+        if not isinstance(show, dict) or show.get("id") is None:
             return None
 
-        # Clean HTML from summary
-        summary = show.get("summary") or ""
-        summary = re.sub(r"<[^>]+>", "", summary)
+        embedded = show.get("_embedded") or {}
+        seasons_raw = [
+            s for s in (embedded.get("seasons") or []) if isinstance(s, dict)
+        ]
+
+        episode_counts: Dict[int, int] = {}
+        if any(s.get("episodeOrder") is None for s in seasons_raw):
+            all_eps = self.request_json(
+                "GET", f"{self.BASE_URL}/shows/{safe_id}/episodes"
+            )
+            if isinstance(all_eps, list):
+                for ep in all_eps:
+                    if isinstance(ep, dict) and ep.get("season") is not None:
+                        s_num = int(ep["season"])
+                        episode_counts[s_num] = episode_counts.get(s_num, 0) + 1
 
         seasons_data = []
         total_episodes = 0
-        embedded = show.get("_embedded", {})
-
-        # Check if we need to fetch episodes manually (if any season lacks episodeOrder)
-        needs_manual_count = False
-        for s in embedded.get("seasons", []):
-            if s.get("episodeOrder") is None:
-                needs_manual_count = True
-                break
-
-        episode_counts = {}
-        if needs_manual_count:
-            try:
-                ep_resp = requests.get(
-                    f"{self.BASE_URL}/shows/{external_id}/episodes", timeout=10
-                )
-                ep_resp.raise_for_status()
-                all_eps = ep_resp.json()
-                for ep in all_eps:
-                    s_num = ep.get("season")
-                    if s_num:
-                        episode_counts[s_num] = episode_counts.get(s_num, 0) + 1
-            except Exception as e:
-                logger.warning(f"Failed to fetch manual episode counts for TVMaze: {e}")
-
-        for s in embedded.get("seasons", []):
-            s_num = s.get("number")
-            ep_count = s.get("episodeOrder")
-
-            # Use manual count if explicit order is missing
+        for season in seasons_raw:
+            s_num = season.get("number")
+            ep_count = season.get("episodeOrder")
             if ep_count is None and s_num in episode_counts:
                 ep_count = episode_counts[s_num]
-
-            if ep_count:
+            if isinstance(ep_count, int) and ep_count > 0:
                 total_episodes += ep_count
-
             seasons_data.append(
                 {
                     "number": s_num,
                     "episodes": ep_count,
                     "duration": show.get("averageRuntime"),
-                    "release_date": s.get("premiereDate"),
+                    "release_date": self.normalize_date(season.get("premiereDate")),
                 }
             )
 
+        image_data = show.get("image") or {}
         return {
             "id": str(show["id"]),
             "source": "tvmaze",
-            "title": show.get("name"),
+            "title": show.get("name") or "Unknown",
             "alternate_titles": [],
-            "cover_url": show.get("image", {}).get("original")
-            or show.get("image", {}).get("medium"),
-            "description": summary,
-            "release_date": show.get("premiered"),
+            "cover_url": image_data.get("original") or image_data.get("medium"),
+            "description": self.clean_html(show.get("summary")),
+            "release_date": self.normalize_date(show.get("premiered")),
             "avg_duration_minutes": show.get("averageRuntime"),
-            "genres": show.get("genres", []),
+            "genres": show.get("genres") or [],
             "external_link": show.get("url"),
             "seasons": seasons_data,
             "episodes": total_episodes if total_episodes > 0 else None,
             "volumes": len(seasons_data) if seasons_data else None,
         }
+
+
+TVMazeAPI = TVMazeClient

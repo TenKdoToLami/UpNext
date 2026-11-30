@@ -1,67 +1,52 @@
-// state.js
 /**
- * @fileoverview Global application state management for UpNext.
- * Contains the central state object and state mutation helpers.
- * 
- * This module is designed to be a lightweight Redux-like store.
- * You can import 'state' to read data and 'setState' to mutate it.
+ * @fileoverview Global application state store and persistence helpers.
  * @module state
  */
 
-import { FEATURE_GROUPS } from './constants.js';
+import { DEFAULT_HIDDEN_FIELDS, FEATURE_GROUPS } from './constants.js';
 
 /**
- * Global application state object.
-
+ * Global application state store.
  * @type {Object}
  */
 export const state = {
-	// Library data
 	items: [],
-	// Lazy Loading State
 	visibleLimit: 60,
 	BATCH_SIZE: 60,
-	currentFilteredItems: [], // Cache for filtered results before rendering
+	currentFilteredItems: [],
 
-	// Form state (for add/edit modal)
 	currentAuthors: [],
 	currentAbbreviations: [],
 	currentAlternateTitles: [],
 	currentChildren: [],
 	currentLinks: [],
 	currentTags: [],
-	allTags: {}, // Map of name -> {color, description}
+	allTags: {},
 
-	// Filter state
 	filterTypes: ['All'],
 	filterGroupTypes: ['All'],
 	filterStatuses: ['All'],
 	filterRatings: [],
 
-	// View preferences
 	viewMode: 'grid',
-	aggregationMode: 'items', // 'items' or 'groups'
+	aggregationMode: 'items',
 	sortBy: 'updatedAt',
 	sortOrder: 'desc',
 	showDetails: false,
 
-	// Display modes
 	isHidden: false,
 	isMultiSelect: false,
 	filterHiddenOnly: false,
 	advancedFiltersEnabled: false,
 
-	// Wizard navigation state
 	currentStep: 1,
 	maxReachedStep: 1,
 	isEditMode: false,
 	isDirty: false,
 	TOTAL_STEPS: 12,
 
-	// Theme state
 	theme: 'dark',
 
-	// Persistent Module States
 	statsChartTypes: {
 		typeChart: 'doughnut',
 		statusChart: 'doughnut',
@@ -74,28 +59,23 @@ export const state = {
 	activeTimeframe: 'all',
 	statsCustomStart: null,
 	statsCustomEnd: null,
-	statsCustomStart: null,
-	statsCustomEnd: null,
 	statsStrictTrackingMomentum: false,
 	statsStrictTrackingSpread: false,
 
-
 	calendarView: 'month',
 
-	// Global Application Settings (User Preference)
-	// Default hidden fields are optional extras - users can enable them in Settings
 	appSettings: {
-		hiddenFields: [
-			'tags',              // Tags for filtering
-			'reread_count',      // Most users don't reread/rewatch
-			'completed_at',      // Completion date is optional detail
-			'release_date',      // Release date is optional
-		],
-		disabledFeatures: [], // Features to disable (e.g. 'calendar', 'stats')
-		disabledTypes: [],    // Media Types to hide (e.g. 'Manga')
-		disabledStatuses: [], // Statuses to hide (e.g. 'Dropped')
-		trayClickAction: 'native', // 'native' or 'browser'
-		paginationMode: 'combined', // 'infinite' | 'combined'
+		hiddenFields: [...DEFAULT_HIDDEN_FIELDS],
+		disabledFeatures: [],
+		disabledTypes: [],
+		disabledStatuses: [],
+		autoLaunchDb: false,
+		openWindowOnStart: true,
+		trayClickAction: 'native',
+		closeBehavior: 'minimize',
+		dormantMode: true,
+		dismissedUpdate: null,
+		paginationMode: 'combined',
 		itemsPerPage: {
 			grid: 198,
 			grid_details: 198,
@@ -106,152 +86,130 @@ export const state = {
 			format: 'image/webp',
 			quality: 0.85,
 			width: 800
+		},
+		backupSettings: {
+			enabled: true,
+			frequencyDays: 7,
+			maxBackups: 3
 		}
 	}
 };
 
-/**
- * Keys that should be persisted to LocalStorage.
- */
 const PERSISTED_KEYS = [
 	'viewMode', 'aggregationMode', 'sortBy', 'sortOrder', 'showDetails',
 	'isHidden', 'isMultiSelect', 'filterHiddenOnly', 'theme',
 	'statsChartTypes', 'calendarView', 'appSettings', 'activeTimeframe',
-	'statsCustomStart', 'statsCustomEnd', 'statsStrictTrackingMomentum', 'statsStrictTrackingSpread',
-	'advancedFiltersEnabled'
+	'statsCustomStart', 'statsCustomEnd', 'statsStrictTrackingMomentum',
+	'statsStrictTrackingSpread', 'advancedFiltersEnabled'
 ];
 
-/**
- * Helper to wait for pywebview to be ready.
- */
-function waitForPywebview(timeout = 1000) {
-	return new Promise(resolve => {
-		if (window.pywebview) return resolve(true);
-
-		const timer = setTimeout(() => resolve(false), timeout);
-
-		window.addEventListener('pywebviewready', () => {
-			clearTimeout(timer);
-			resolve(true);
-		}, { once: true });
-	});
+function hasNativeBridge() {
+	return Boolean(window.pywebview && window.pywebview.api);
 }
 
 /**
- * Saves specific application state to persistent storage.
- * Uses pywebview native API if available, otherwise syncs via Backend API.
+ * Persists a single UI state property to native config, Flask API, and localStorage.
+ * @param {string} key
+ * @param {*} value
  */
-async function saveUIState(key, value) {
-	const isNative = await waitForPywebview(200);
-
-	if (isNative && window.pywebview.api) {
+export async function saveUIState(key, value) {
+	if (hasNativeBridge()) {
 		try {
 			await window.pywebview.api.save_app_config(key, value);
 		} catch (e) {
-			console.error("Native save failed:", e);
+			console.error('Native save failed:', e);
 		}
 	} else {
-		// Browser Mode: Sync to Backend
-		// We also save to localStorage for immediate offline/latency availability
 		try {
-			const data = {};
-			data[key] = value;
-			fetch('/api/config', {
+			await fetch('/api/config', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(data)
-			}).catch(e => console.warn("API state sync failed", e));
-		} catch (e) { console.warn(e); }
+				body: JSON.stringify({ [key]: value })
+			});
+		} catch (e) {
+			console.warn('API state sync failed:', e);
+		}
+	}
 
-		const stored = localStorage.getItem('upnext_ui_state') || '{}';
-		try {
-			const data = JSON.parse(stored);
-			data[key] = value;
-			localStorage.setItem('upnext_ui_state', JSON.stringify(data));
-		} catch (e) { }
+	try {
+		const stored = JSON.parse(localStorage.getItem('upnext_ui_state') || '{}');
+		stored[key] = value;
+		localStorage.setItem('upnext_ui_state', JSON.stringify(stored));
+	} catch {
+		// Ignore storage quota / private-mode errors
 	}
 }
 
-const NATIVE_CONNECT_TIMEOUT = 2000;
-
 /**
- * Loads persisted state from storage.
- * 
- * Implements a robust fallback strategy:
- * 1. Native Bridge (Primary for Desktop App)
- * 2. Backend API (Primary for Browser, Fallback for Desktop)
- * 3. LocalStorage (Last Resort / Offline)
+ * Loads persisted UI state from native bridge, backend API, or localStorage.
  */
 export async function loadUIState() {
 	let data = {};
-	let loadedSource = null;
+	let loaded = false;
 
-	// 1. Try Native Config
-	// We wait longer to allow the pywebview bridge to inject itself on slower systems.
-	const isNative = await waitForPywebview(NATIVE_CONNECT_TIMEOUT);
-
-	if (isNative && window.pywebview.api) {
+	if (hasNativeBridge()) {
 		try {
-			data = await window.pywebview.api.get_app_config();
-			if (data && Object.keys(data).length > 0) {
-				loadedSource = 'native';
+			const nativeData = await window.pywebview.api.get_app_config();
+			if (nativeData && Object.keys(nativeData).length > 0) {
+				data = nativeData;
+				loaded = true;
 			}
 		} catch (e) {
-			console.warn("Native config load failed, attempting API fallback...", e);
+			console.warn('Native config load failed, falling back to API:', e);
 		}
 	}
 
-	// 2. Fallback to API 
-	// If native failed (or we are in a normal browser), fetch from Flask backend.
-	if (!loadedSource) {
+	if (!loaded) {
 		try {
-			// Timestamp prevents browser caching of the config JSON
 			const res = await fetch(`/api/config?t=${Date.now()}`);
 			if (res.ok) {
 				data = await res.json();
-				loadedSource = 'api';
+				loaded = true;
 			}
 		} catch (e) {
-			console.warn("API config load failed, attempting LocalStorage fallback...", e);
+			console.warn('API config load failed, falling back to localStorage:', e);
 		}
 	}
 
-	// 3. Last Resort: LocalStorage
-	// Useful if offline or if API is temporarily unreachable.
-	if (!loadedSource) {
+	if (!loaded) {
 		try {
 			const stored = localStorage.getItem('upnext_ui_state');
 			if (stored) data = JSON.parse(stored);
-		} catch (e) {
-			// Silent fail, start with defaults
+		} catch {
+			// Use defaults
 		}
 	}
 
-	// 4. Apply to global state
-	// Only overwrite keys that exist in the loaded data
-	PERSISTED_KEYS.forEach(key => {
-		if (data[key] !== undefined) {
-			if (key === 'appSettings' && typeof data[key] === 'object' && data[key] !== null) {
-				// Deep merge appSettings to preserve defaults for new sub-keys like imageSettings
-				state.appSettings = {
-					...state.appSettings,
-					...data[key],
-					imageSettings: {
-						...state.appSettings.imageSettings,
-						...(data[key].imageSettings || {})
-					}
-				};
-			} else {
-				state[key] = data[key];
-			}
+	PERSISTED_KEYS.forEach((key) => {
+		if (data[key] === undefined) return;
+		if (key === 'appSettings' && typeof data[key] === 'object' && data[key] !== null) {
+			const incoming = data[key];
+			state.appSettings = {
+				...state.appSettings,
+				...incoming,
+				itemsPerPage: {
+					...state.appSettings.itemsPerPage,
+					...(incoming.itemsPerPage || {})
+				},
+				imageSettings: {
+					...state.appSettings.imageSettings,
+					...(incoming.imageSettings || {})
+				},
+				backupSettings: {
+					...state.appSettings.backupSettings,
+					...(incoming.backupSettings || {})
+				}
+			};
+		} else {
+			state[key] = data[key];
 		}
 	});
 }
 
 /**
- * Updates a single state property and persists if needed.
- * @param {string} key - The state property to update
- * @param {*} value - The new value
+ * Updates a state property and persists it if tracked.
+ * @param {string} key
+ * @param {*} value
  */
 export function setState(key, value) {
 	state[key] = value;
@@ -260,64 +218,47 @@ export function setState(key, value) {
 	}
 }
 
-/**
- * Resets filter state to defaults.
- */
-export function resetFilters() {
-	state.filterTypes = ['All'];
-	state.filterStatuses = ['All'];
-	state.filterRatings = [];
-}
-
-/**
- * Resets form state for add/edit modal.
- */
-export function resetFormState() {
-	state.currentAuthors = [];
-	state.currentAbbreviations = [];
-	state.currentAlternateTitles = [];
-	state.currentChildren = [];
-	state.currentLinks = [];
-}
-
-// Expose to window for non-module scripts (like legacy calendar logic)
 window.state = state;
 window.setState = setState;
 
-/**
- * Helper to update and persist app settings directly.
- * Debounces the backend save to prevent rapid I/O from crashing the webview/backend.
- * @param {Object} partialSettings - key/value pairs to merge into appSettings
- */
 let saveSettingsTimeout = null;
+
+/**
+ * Cancels any pending debounced appSettings write.
+ */
+export function cancelPendingSave() {
+	if (saveSettingsTimeout) {
+		clearTimeout(saveSettingsTimeout);
+		saveSettingsTimeout = null;
+	}
+}
+
+/**
+ * Merges partial settings into ``state.appSettings`` and schedules persistence.
+ * @param {Object} partialSettings
+ */
 export function saveAppSettings(partialSettings) {
 	state.appSettings = { ...state.appSettings, ...partialSettings };
-
-	if (saveSettingsTimeout) clearTimeout(saveSettingsTimeout);
+	cancelPendingSave();
 	saveSettingsTimeout = setTimeout(() => {
+		saveSettingsTimeout = null;
 		saveUIState('appSettings', state.appSettings);
-	}, 1000);
+	}, 800);
 }
 
 /**
- * Checks if a specific field should be visible.
- * Considers both the field's hidden status AND its parent feature group's disabled status.
- * @param {string} fieldId - The ID of the field to check
- * @returns {boolean} True if visible/enabled, false if effectively disabled
+ * Checks if a specific field should be visible based on hiddenFields and disabledFeatures.
+ * @param {string} fieldId
+ * @returns {boolean}
  */
 export function isFieldVisible(fieldId) {
-	// 1. Check if specific field is explicitly hidden
 	if (state.appSettings?.hiddenFields?.includes(fieldId)) return false;
 
-	// 2. Find parent feature group and check if it is disabled
-	const group = FEATURE_GROUPS.find(g => g.fields.some(f => f.id === fieldId) || g.id === fieldId);
-
-	// If no group found (standalone field?), assume enabled unless hidden above
+	const group = FEATURE_GROUPS.find(
+		(g) => g.fields.some((f) => f.id === fieldId) || g.id === fieldId
+	);
 	if (!group) return true;
 
-	// If group disabled, field is NOT visible
 	if (state.appSettings?.disabledFeatures?.includes(group.id)) return false;
-
 	return true;
 }
-

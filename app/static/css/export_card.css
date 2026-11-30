@@ -106,6 +106,10 @@ h1 {
 	backdrop-filter: blur(4px);
 }
 
+.status-badge {
+	background: rgba(0, 0, 0, 0.85);
+}
+
 .progress-badge {
 	background: transparent;
 	color: #fbbf24;

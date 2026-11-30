@@ -1,0 +1,129 @@
+"""Tests for Release Calendar and Tag CRUD/Rename API endpoints."""
+
+import json
+from datetime import date, timedelta
+
+
+def test_release_calendar_crud_recurring_and_catch_up(client, sample_item_payload):
+    """Release API should support single/recurring events, overdue checks, catch-up, update, and delete."""
+    item_resp = client.post(
+        "/api/items", data={"data": json.dumps(sample_item_payload)}
+    )
+    item_id = item_resp.get_json()["item"]["id"]
+
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    next_week = (date.today() + timedelta(days=7)).isoformat()
+
+    # Overdue tracked release
+    past_resp = client.post(
+        "/api/releases",
+        json={
+            "date": yesterday,
+            "time": "18:30",
+            "content": "Episode 12",
+            "itemId": item_id,
+            "isTracked": True,
+        },
+    )
+    assert past_resp.status_code == 201
+    past_id = past_resp.get_json()["id"]
+
+    # Recurring weekly releases (3 episodes)
+    rec_resp = client.post(
+        "/api/releases",
+        json={
+            "date": next_week,
+            "content": "Air",
+            "itemId": item_id,
+            "recurrence": {
+                "frequency": "weekly",
+                "count": 3,
+                "startCount": 13,
+                "useCounter": True,
+            },
+        },
+    )
+    assert rec_resp.status_code == 201
+    rec_data = rec_resp.get_json()
+    assert rec_data["count"] == 3
+    assert len(rec_data["ids"]) == 3
+
+    # Verify range query includes created events with "Episode 13 Air" etc.
+    all_rel = client.get(
+        f"/api/releases?from={yesterday}&to={(date.today() + timedelta(days=30)).isoformat()}"
+    )
+    assert all_rel.status_code == 200
+    contents = [r["content"] for r in all_rel.get_json()]
+    assert "Episode 12" in contents
+    assert "Episode 13 Air" in contents
+    assert "Episode 15 Air" in contents
+
+    # Verify overdue reports 1 tracked overdue release
+    overdue = client.get("/api/releases/overdue")
+    assert overdue.status_code == 200
+    assert overdue.get_json()["count"] == 1
+
+    # Upcoming should include overdue + future releases with userData.rating
+    upcoming = client.get("/api/releases/upcoming?limit=10&offset=0")
+    assert upcoming.status_code == 200
+    assert len(upcoming.get_json()) == 4
+    assert upcoming.get_json()[0]["item"]["userData"]["rating"] == 4
+
+    # Catch up clears tracked overdue count
+    catch_up = client.post("/api/releases/catch-up")
+    assert catch_up.status_code == 200
+    assert catch_up.get_json()["updated"] == 1
+    assert client.get("/api/releases/overdue").get_json()["count"] == 0
+
+    # Update & delete one release
+    upd_resp = client.put(
+        f"/api/releases/{past_id}",
+        json={"content": "Episode 12 (OVA)", "isTracked": True},
+    )
+    assert upd_resp.status_code == 200
+
+    del_resp = client.delete(f"/api/releases/{past_id}")
+    assert del_resp.status_code == 200
+
+
+def test_tags_crud_and_rename(client, sample_item_payload):
+    """Tag API should validate hex colors, rename tags across items, and cascade deletes."""
+    # Create an item containing tags ["Sci-Fi", "Thriller"]
+    client.post("/api/items", data={"data": json.dumps(sample_item_payload)})
+
+    # Invalid color rejected
+    bad_tag = client.post("/api/tags", json={"name": "Sci-Fi", "color": "blue"})
+    assert bad_tag.status_code == 400
+
+    # Save valid tag metadata
+    ok_tag = client.post(
+        "/api/tags",
+        json={
+            "name": "Sci-Fi",
+            "color": "#38bdf8",
+            "description": "Science fiction stories",
+        },
+    )
+    assert ok_tag.status_code == 200
+
+    tags_map = client.get("/api/tags").get_json()
+    assert tags_map["Sci-Fi"]["color"] == "#38bdf8"
+
+    # Rename tag and ensure MediaItem tags update without duplicates
+    rename_resp = client.post(
+        "/api/tags/rename", json={"oldName": "Sci-Fi", "newName": "Speculative"}
+    )
+    assert rename_resp.status_code == 200
+
+    items = client.get("/api/items").get_json()
+    assert items[0]["tags"] == ["Speculative", "Thriller"]
+
+    tags_after_rename = client.get("/api/tags").get_json()
+    assert "Speculative" in tags_after_rename
+    assert "Sci-Fi" not in tags_after_rename
+
+    # Delete tag removes metadata and removes tag from item
+    del_resp = client.delete("/api/tags/Speculative")
+    assert del_resp.status_code == 200
+    assert "Speculative" not in client.get("/api/tags").get_json()
+    assert client.get("/api/items").get_json()[0]["tags"] == ["Thriller"]

@@ -1,176 +1,190 @@
-"""
-IPC and Instance Lock Management for UpNext.
-"""
+"""IPC and per-user single-instance lock management for UpNext."""
 
-import sys
-import os
-import socket
+import getpass
 import json
+import logging
+import os
+import re
+import socket
+import sys
 import tempfile
 import threading
-import logging
+from typing import Optional, Tuple
 
 logger = logging.getLogger("app_lifecycle.ipc")
 
-LOCK_FILE_PATH = os.path.join(tempfile.gettempdir(), "upnext_instance.lock")
+_SAFE_USER = re.sub(r"[^A-Za-z0-9_-]", "_", getpass.getuser() or "user")
+LOCK_FILE_PATH = os.path.join(
+    tempfile.gettempdir(), f"upnext_instance_{_SAFE_USER}.lock"
+)
 UPNEXT_PROTOCOL_ID = b"UPNEXT_IPC_V1"
 
 
-def find_free_port() -> int:
-    """Find an available port by letting OS assign one."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def _is_process_running(pid: int) -> bool:
+    """Check whether a process with ``pid`` is currently alive."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return False
+        try:
+            exit_code = wintypes.DWORD(0)
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return exit_code.value == STILL_ACTIVE
+            return False
+        finally:
+            kernel32.CloseHandle(handle)
+
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
 
 
 def check_existing_instance() -> bool:
     """
-    Check if another instance is already running using lock file.
-    If so, send a message to show its window and return True.
+    Check if another instance is already running for the current user.
+
+    If an active instance responds on its IPC socket, sends ``SHOW_WINDOW`` and returns ``True``.
     """
     if not os.path.exists(LOCK_FILE_PATH):
         return False
 
     try:
-        with open(LOCK_FILE_PATH, "r") as f:
-            data = json.load(f)
-            ipc_port = data.get("port")
-            pid = data.get("pid")
+        with open(LOCK_FILE_PATH, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        ipc_port = data.get("port")
+        pid = data.get("pid")
 
-        # Check if the process is still running (platform-specific)
-        if pid:
-            process_running = False
-            if sys.platform == "win32":
-                # Windows: Use ctypes to check process
-                import ctypes
-
-                PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-                handle = ctypes.windll.kernel32.OpenProcess(
-                    PROCESS_QUERY_LIMITED_INFORMATION, False, pid
-                )
-                if handle:
-                    ctypes.windll.kernel32.CloseHandle(handle)
-                    process_running = True
-            else:
-                # Unix: Use kill signal 0
-                try:
-                    os.kill(pid, 0)
-                    process_running = True
-                except OSError:
-                    pass
-
-            if not process_running:
-                # Process is dead, lock file is stale
-                logger.debug("Found stale lock file, removing")
+        if pid and not _is_process_running(int(pid)):
+            logger.debug("Found stale lock file, removing")
+            try:
                 os.remove(LOCK_FILE_PATH)
-                return False
+            except OSError:
+                pass
+            return False
 
-        # Try to connect to the IPC port
         if ipc_port:
-            with socket.create_connection(("127.0.0.1", ipc_port), timeout=1.0) as sock:
+            with socket.create_connection(
+                ("127.0.0.1", int(ipc_port)), timeout=1.0
+            ) as sock:
                 sock.sendall(UPNEXT_PROTOCOL_ID)
                 response = sock.recv(1024)
-
                 if response != UPNEXT_PROTOCOL_ID:
-                    return False  # Not UpNext
-
+                    return False
                 sock.sendall(b"SHOW_WINDOW")
-                response = sock.recv(1024)
-                if response == b"OK":
-                    logger.info(
-                        "Another UpNext instance is running. Signaled it to show window."
-                    )
+                if sock.recv(1024) == b"OK":
+                    logger.info("Signaled running UpNext instance to show window.")
                     return True
     except (
         ConnectionRefusedError,
         socket.timeout,
         OSError,
         json.JSONDecodeError,
-        FileNotFoundError,
+        ValueError,
     ):
         pass
     return False
 
 
 def create_lock_file(port: int) -> bool:
-    """Create lock file with our PID and IPC port."""
+    """Create the single-instance lock file with current PID and bound IPC port."""
     try:
-        with open(LOCK_FILE_PATH, "w") as f:
-            json.dump({"pid": os.getpid(), "port": port}, f)
+        with open(LOCK_FILE_PATH, "w", encoding="utf-8") as handle:
+            json.dump({"pid": os.getpid(), "port": port}, handle)
         return True
-    except Exception as e:
-        logger.warning(f"Could not create lock file: {e}")
+    except Exception as exc:
+        logger.warning("Could not create lock file: %s", exc)
         return False
 
 
-def remove_lock_file():
-    """Remove lock file on exit."""
+def remove_lock_file() -> None:
+    """Remove the single-instance lock file only if it belongs to this process."""
     try:
-        if os.path.exists(LOCK_FILE_PATH):
+        if not os.path.exists(LOCK_FILE_PATH):
+            return
+        with open(LOCK_FILE_PATH, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        if data.get("pid") == os.getpid():
             os.remove(LOCK_FILE_PATH)
-    except:
+    except Exception:
         pass
 
 
 def start_single_instance_listener(
     window_ref: list, target_url: str, is_dormant: list
-) -> int:
+) -> Tuple[Optional[int], threading.Event]:
     """
-    Start a listener that accepts connections from new instances.
-    Returns the port number used.
-    """
-    ipc_port = find_free_port()
+    Bind an IPC socket synchronously and start a listener thread for show-window requests.
 
-    def listener_thread():
-        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    Returns ``(bound_port, stop_event)``.
+    """
+    stop_event = threading.Event()
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        server.bind(("127.0.0.1", 0))
+        server.listen(4)
+        server.settimeout(0.5)
+        ipc_port = int(server.getsockname()[1])
+    except OSError as exc:
+        logger.warning("Could not bind IPC listener: %s", exc)
+        server.close()
+        return None, stop_event
+
+    def listener_thread() -> None:
         try:
-            server.bind(("127.0.0.1", ipc_port))
-            server.listen(1)
-            server.settimeout(1.0)
-
-            while True:
+            while not stop_event.is_set():
                 try:
-                    conn, addr = server.accept()
-                    try:
-                        data = conn.recv(1024)
-                        if data != UPNEXT_PROTOCOL_ID:
-                            conn.close()
-                            continue
-
-                        conn.sendall(UPNEXT_PROTOCOL_ID)
-
-                        data = conn.recv(1024)
-                        if data == b"SHOW_WINDOW":
-                            logger.info(
-                                "Received show window request from another instance"
-                            )
-                            try:
-                                if window_ref[0]:
-                                    # Restore from dormant state if needed
-                                    if is_dormant[0]:
-                                        logger.info(
-                                            "Restoring from dormant state on IPC signal..."
-                                        )
-                                        window_ref[0].load_url(target_url)
-                                        is_dormant[0] = False
-                                    window_ref[0].restore()
-                                    window_ref[0].show()
-                                conn.sendall(b"OK")
-                            except Exception as e:
-                                logger.error(f"Failed to show window: {e}")
-                                conn.sendall(b"ERROR")
-                    finally:
-                        conn.close()
+                    conn, _addr = server.accept()
                 except socket.timeout:
                     continue
-                except Exception as e:
-                    logger.debug(f"Listener error: {e}")
-        except OSError as e:
-            logger.warning(f"Could not start IPC listener: {e}")
+                except OSError:
+                    break
+
+                try:
+                    conn.settimeout(2.0)
+                    data = conn.recv(1024)
+                    if data != UPNEXT_PROTOCOL_ID:
+                        continue
+                    conn.sendall(UPNEXT_PROTOCOL_ID)
+
+                    cmd = conn.recv(1024)
+                    if cmd == b"SHOW_WINDOW":
+                        try:
+                            if window_ref[0]:
+                                if is_dormant[0]:
+                                    window_ref[0].load_url(target_url)
+                                    is_dormant[0] = False
+                                window_ref[0].restore()
+                                window_ref[0].show()
+                            conn.sendall(b"OK")
+                        except Exception as exc:
+                            logger.error("Failed to show window: %s", exc)
+                            conn.sendall(b"ERROR")
+                except Exception as exc:
+                    logger.debug("IPC client error: %s", exc)
+                finally:
+                    conn.close()
         finally:
             server.close()
 
-    t = threading.Thread(target=listener_thread, daemon=True)
-    t.start()
-    return ipc_port
+    threading.Thread(target=listener_thread, daemon=True).start()
+    return ipc_port, stop_event

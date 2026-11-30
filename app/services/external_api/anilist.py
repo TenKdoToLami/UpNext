@@ -1,23 +1,21 @@
+"""AniList GraphQL API client for Anime and Manga."""
+
 import logging
+import threading
 import time
 from typing import Any, Dict, List, Optional
-import requests
 
 from .base import BaseAPIClient
 
 logger = logging.getLogger(__name__)
 
+_RATE_LOCK = threading.Lock()
 _last_anilist_request = 0.0
-ANILIST_MIN_INTERVAL = 0.7  # ~85 req/min
+ANILIST_MIN_INTERVAL = 1.0
 
 
 class AniListClient(BaseAPIClient):
-    """
-    AniList GraphQL API client for Anime and Manga.
-
-    API Docs: https://anilist.gitbook.io/anilist-apiv2-docs/
-    Rate Limit: 90 requests/minute
-    """
+    """AniList GraphQL API client for Anime and Manga."""
 
     API_URL = "https://graphql.anilist.co"
 
@@ -114,85 +112,89 @@ class AniListClient(BaseAPIClient):
     }
     """
 
-    def _rate_limit(self):
-        """Enforce AniList rate limiting."""
+    def _rate_limit(self) -> None:
+        """Enforce thread-safe AniList rate pacing using monotonic clock."""
         global _last_anilist_request
-        now = time.time()
-        elapsed = now - _last_anilist_request
-        if elapsed < ANILIST_MIN_INTERVAL:
-            time.sleep(ANILIST_MIN_INTERVAL - elapsed)
-        _last_anilist_request = time.time()
+        with _RATE_LOCK:
+            now = time.monotonic()
+            elapsed = now - _last_anilist_request
+            if elapsed < ANILIST_MIN_INTERVAL:
+                time.sleep(ANILIST_MIN_INTERVAL - elapsed)
+            _last_anilist_request = time.monotonic()
 
-    def _request(self, query: str, variables: Dict[str, Any]) -> Optional[Dict]:
-        """Execute a GraphQL request with rate limiting."""
+    def _request(
+        self, query: str, variables: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        """Execute a GraphQL request against AniList."""
         self._rate_limit()
-        try:
-            response = requests.post(
-                self.API_URL,
-                json={"query": query, "variables": variables},
-                headers={
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                },
-                timeout=10,
-            )
-            response.raise_for_status()
-            data = response.json()
-            if "errors" in data:
-                logger.warning(f"AniList API errors: {data['errors']}")
-                return None
-            return data.get("data")
-        except requests.RequestException as e:
-            logger.error(f"AniList API request failed: {e}")
+        payload = self.request_json(
+            "POST",
+            self.API_URL,
+            json_body={"query": query, "variables": variables},
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
+        if not isinstance(payload, dict):
             return None
+        if payload.get("errors"):
+            logger.warning("AniList API errors: %s", payload["errors"])
+            return None
+        data = payload.get("data")
+        return data if isinstance(data, dict) else None
+
+    @staticmethod
+    def _extract_studios(item: Dict[str, Any]) -> List[str]:
+        studios_data = item.get("studios") or {}
+        return [
+            s["name"]
+            for s in (studios_data.get("nodes") or [])
+            if isinstance(s, dict) and s.get("name")
+        ]
+
+    @staticmethod
+    def _extract_staff(item: Dict[str, Any]) -> List[str]:
+        staff_data = item.get("staff") or {}
+        return [
+            s["name"]["full"]
+            for s in (staff_data.get("nodes") or [])
+            if isinstance(s, dict)
+            and isinstance(s.get("name"), dict)
+            and s["name"].get("full")
+        ]
+
+    @staticmethod
+    def _pick_title(item: Dict[str, Any]) -> tuple[str, Dict[str, Any]]:
+        titles = item.get("title") or {}
+        title = (
+            titles.get("english")
+            or titles.get("romaji")
+            or titles.get("native")
+            or "Unknown"
+        )
+        return title, titles
 
     def search(
         self, query: str, media_type: Optional[str] = None
     ) -> List[Dict[str, Any]]:
-        """
-        Search AniList for anime or manga.
-
-        Args:
-            query: Search query string
-            media_type: 'Anime' or 'Manga' (maps to ANIME/MANGA in AniList)
-        """
-        anilist_type = "ANIME" if media_type == "Anime" else "MANGA"
-
+        """Search AniList for anime or manga."""
+        anilist_type = "MANGA" if media_type in ("Manga", "Book") else "ANIME"
         variables = {"search": query, "type": anilist_type, "page": 1, "perPage": 10}
 
         data = self._request(self.SEARCH_QUERY, variables)
-        if not data or "Page" not in data:
-            return []
+        page_data = (data or {}).get("Page") or {}
+        media_list = page_data.get("media") or []
 
         results = []
-        for item in data["Page"].get("media", []):
-            titles = item.get("title", {})
-            title = (
-                titles.get("english")
-                or titles.get("romaji")
-                or titles.get("native")
-                or "Unknown"
-            )
-
-            start_date = item.get("startDate", {})
-            year = start_date.get("year")
-
-            studios_data = item.get("studios") or {}
-            studios = [
-                s["name"]
-                for s in studios_data.get("nodes") or []
-                if s and s.get("name")
-            ]
-
-            staff_data = item.get("staff") or {}
-            staff = [
-                s["name"]["full"]
-                for s in staff_data.get("nodes") or []
-                if s and s.get("name") and s["name"].get("full")
-            ]
-
-            desc = item.get("description", "") or ""
-            desc_preview = desc[:200] + "..." if len(desc) > 200 else desc
+        for item in media_list:
+            if not isinstance(item, dict) or item.get("id") is None:
+                continue
+            title, titles = self._pick_title(item)
+            start_date = item.get("startDate") or {}
+            cover_img = item.get("coverImage") or {}
+            studios = self._extract_studios(item)
+            staff = self._extract_staff(item)
 
             results.append(
                 {
@@ -200,91 +202,74 @@ class AniListClient(BaseAPIClient):
                     "source": "anilist",
                     "title": title,
                     "original_title": titles.get("native"),
-                    "cover_url": item.get("coverImage", {}).get("large"),
-                    "year": year,
-                    "description_preview": desc_preview,
+                    "cover_url": cover_img.get("large") or cover_img.get("medium"),
+                    "year": start_date.get("year"),
+                    "description_preview": self.truncate_preview(
+                        item.get("description")
+                    ),
                     "episodes": item.get("episodes"),
                     "chapters": item.get("chapters"),
                     "volumes": item.get("volumes"),
-                    "genres": item.get("genres", []),
+                    "genres": item.get("genres") or [],
                     "studios": studios,
-                    "authors": staff if media_type == "Manga" else [],
+                    "authors": staff if anilist_type == "MANGA" else [],
                 }
             )
-
         return results
 
     def get_details(self, external_id: str) -> Optional[Dict[str, Any]]:
-        """Get full details for an AniList item."""
+        """Fetch full details for an AniList item."""
         try:
             anilist_id = int(external_id)
-        except ValueError:
+        except (TypeError, ValueError):
             return None
 
         data = self._request(self.DETAILS_QUERY, {"id": anilist_id})
-        if not data or "Media" not in data:
+        item = (data or {}).get("Media")
+        if not isinstance(item, dict) or item.get("id") is None:
             return None
 
-        item = data["Media"]
-        titles = item.get("title", {})
-        title = (
-            titles.get("english")
-            or titles.get("romaji")
-            or titles.get("native")
-            or "Unknown"
-        )
-
-        # Build alternate titles
+        title, titles = self._pick_title(item)
         alt_titles = []
-        if titles.get("romaji") and titles.get("romaji") != title:
+        if titles.get("romaji") and titles["romaji"] != title:
             alt_titles.append(titles["romaji"])
-        if titles.get("native"):
+        if titles.get("native") and titles["native"] not in alt_titles:
             alt_titles.append(titles["native"])
-        alt_titles.extend(item.get("synonyms", [])[:5])
+        for syn in (item.get("synonyms") or [])[:5]:
+            if syn and syn not in alt_titles:
+                alt_titles.append(syn)
 
-        # Get start date
-        start_date = item.get("startDate", {})
+        start_date = item.get("startDate") or {}
         release_date = None
         if start_date.get("year"):
-            year = start_date["year"]
-            month = start_date.get("month") or 1
-            day = start_date.get("day") or 1
-            release_date = f"{year}-{month:02d}-{day:02d}"
+            year = int(start_date["year"])
+            month = int(start_date.get("month") or 1)
+            day = int(start_date.get("day") or 1)
+            release_date = f"{year:04d}-{month:02d}-{day:02d}"
 
-        # Studios and staff
-        studios_data = item.get("studios") or {}
-        studios = [
-            s["name"] for s in studios_data.get("nodes") or [] if s and s.get("name")
-        ]
-
-        staff_data = item.get("staff") or {}
-        staff = [
-            s["name"]["full"]
-            for s in staff_data.get("nodes") or []
-            if s and s.get("name") and s["name"].get("full")
-        ]
-
+        cover_img = item.get("coverImage") or {}
         tags = sorted(
-            item.get("tags", []), key=lambda t: t.get("rank", 0), reverse=True
+            [t for t in (item.get("tags") or []) if isinstance(t, dict)],
+            key=lambda t: t.get("rank") or 0,
+            reverse=True,
         )
-        tag_names = [t["name"] for t in tags[:5] if t and t.get("name")]
+        tag_names = [t["name"] for t in tags[:5] if t.get("name")]
 
         return {
             "id": str(item["id"]),
             "source": "anilist",
             "title": title,
             "alternate_titles": alt_titles,
-            "cover_url": item.get("coverImage", {}).get("extraLarge")
-            or item.get("coverImage", {}).get("large"),
-            "description": item.get("description", ""),
+            "cover_url": cover_img.get("extraLarge") or cover_img.get("large"),
+            "description": self.clean_html(item.get("description")),
             "release_date": release_date,
             "episodes": item.get("episodes"),
             "chapters": item.get("chapters"),
             "volumes": item.get("volumes"),
             "avg_duration_minutes": item.get("duration"),
-            "genres": item.get("genres", []),
+            "genres": item.get("genres") or [],
             "tags": tag_names,
-            "studios": studios,
-            "authors": staff,
+            "studios": self._extract_studios(item),
+            "authors": self._extract_staff(item),
             "external_link": item.get("siteUrl"),
         }

@@ -1,0 +1,153 @@
+"""Unit and API tests for models, DataManager, and item CRUD routes."""
+
+import io
+import json
+import urllib.parse
+import uuid
+from datetime import date
+
+from PIL import Image
+
+from app.database import db
+from app.models import MediaItem
+from app.services.data_manager import DataManager, parse_flexible_date
+
+
+def _make_png_bytes(color=(120, 40, 200), size=(64, 96)) -> bytes:
+    """Generate a valid in-memory PNG image payload."""
+    img = Image.new("RGB", size, color)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_parse_flexible_date_variants():
+    """Flexible date parser should handle ISO full dates, year-month, year, and invalid values."""
+    assert parse_flexible_date("2024-05-19") == date(2024, 5, 19)
+    assert parse_flexible_date("2024-05") == date(2024, 5, 1)
+    assert parse_flexible_date("2024") == date(2024, 1, 1)
+    assert parse_flexible_date(date(2023, 1, 2)) == date(2023, 1, 2)
+    assert parse_flexible_date("") is None
+    assert parse_flexible_date("not-a-date") is None
+
+
+def test_data_manager_crud_lifecycle(app, sample_item_payload):
+    """DataManager should create, retrieve, update, and delete normalized MediaItems."""
+    dm = DataManager()
+    item_id = str(uuid.uuid4())
+    payload = dict(sample_item_payload)
+    payload["id"] = item_id
+
+    with app.app_context():
+        assert dm.add_item(payload) is True
+
+        fetched = dm.get_item(item_id)
+        assert fetched is not None
+        assert fetched["title"] == "Steins;Gate"
+        assert fetched["tags"] == ["Sci-Fi", "Thriller"]
+        assert fetched["episodeCount"] == 24
+        assert fetched["completedAt"] is None
+
+        all_items = dm.get_items()
+        assert len(all_items) == 1
+
+        updated_ok = dm.update_item(
+            item_id,
+            {
+                "status": "Completed",
+                "rating": 4,
+                "notes": "Updated notes",
+                "tags": ["Classic"],
+            },
+        )
+        assert updated_ok is True
+
+        refetched = dm.get_item(item_id)
+        assert refetched is not None
+        assert refetched["status"] == "Completed"
+        assert refetched["rating"] == 4
+        assert refetched["notes"] == "Updated notes"
+        assert refetched["tags"] == ["Classic"]
+        # Moving status -> Completed sets completedAt automatically
+        assert refetched["completedAt"] is not None
+
+        assert dm.delete_item(item_id) is True
+        assert dm.get_item(item_id) is None
+        assert db.session.get(MediaItem, item_id) is None
+
+
+def test_items_api_crud_and_duplicate_check(client, sample_item_payload):
+    """Items API should validate payloads, persist items + cover uploads, detect duplicates, and delete."""
+    # Empty payload rejected
+    bad_resp = client.post("/api/items", data={})
+    assert bad_resp.status_code == 400
+
+    # Invalid rating rejected
+    invalid_rating = dict(sample_item_payload, rating=9)
+    bad_rating_resp = client.post(
+        "/api/items", data={"data": json.dumps(invalid_rating)}
+    )
+    assert bad_rating_resp.status_code == 400
+
+    # Valid multipart create with PNG cover upload
+    png_bytes = _make_png_bytes()
+    create_resp = client.post(
+        "/api/items",
+        data={
+            "data": json.dumps(sample_item_payload),
+            "image": (io.BytesIO(png_bytes), "cover.png"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert create_resp.status_code == 200
+    body = create_resp.get_json()
+    assert body["status"] == "success"
+    created = body["item"]
+    item_id = created["id"]
+    assert created["coverUrl"].startswith(f"{item_id}?v=")
+
+    # Duplicate detection by title and alternate title (case-insensitive)
+    dup_title = client.get("/api/items/check?title=steins;gate&type=Anime")
+    assert dup_title.status_code == 200
+    assert dup_title.get_json()["exists"] is True
+
+    dup_alt = client.get("/api/items/check?title=STEINS+GATE&type=Anime")
+    assert dup_alt.status_code == 200
+    assert dup_alt.get_json()["exists"] is True
+
+    dup_excluded = client.get(
+        f"/api/items/check?title=steins;gate&type=Anime&exclude_id={item_id}"
+    )
+    assert dup_excluded.get_json()["exists"] is False
+
+    # Serve cover image using the returned coverUrl ("<id>?v=<ts>") and encoded fallback
+    img_resp = client.get(f"/images/{created['coverUrl']}")
+    assert img_resp.status_code == 200
+    assert img_resp.data
+    assert "max-age=31536000" in img_resp.headers.get("Cache-Control", "")
+    img_resp.close()
+
+    encoded_cover = urllib.parse.quote(created["coverUrl"], safe="")
+    encoded_resp = client.get(f"/images/{encoded_cover}")
+    assert encoded_resp.status_code == 200
+    assert encoded_resp.data
+    assert "max-age=31536000" in encoded_resp.headers.get("Cache-Control", "")
+    encoded_resp.close()
+
+    # Delete item
+    del_resp = client.delete(f"/api/items/{item_id}")
+    assert del_resp.status_code == 200
+    assert client.get("/api/items").get_json() == []
+
+
+def test_index_asset_cache_sync_headers(client):
+    """Index HTML should emit Clear-Site-Data cache invalidation once per asset version."""
+    first = client.get("/")
+    assert first.status_code == 200
+    assert first.headers.get("Cache-Control") == "no-cache"
+    assert first.headers.get("Clear-Site-Data") == '"cache"'
+    assert "?v=" in first.data.decode("utf-8")
+
+    second = client.get("/")
+    assert second.status_code == 200
+    assert second.headers.get("Clear-Site-Data") is None

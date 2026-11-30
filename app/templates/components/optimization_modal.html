@@ -24,25 +24,26 @@
                     class="bg-amber-50 dark:bg-amber-500/10 border border-amber-100 dark:border-amber-500/20 rounded-xl p-4 flex gap-3">
                     <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-500 shrink-0"></i>
                     <p class="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
-                        <strong>Backup Required:</strong> This process modifies your database files directly. Please
-                        ensure you have a backup of <code>library.db</code> before proceeding.
+                        <strong>Backup Required:</strong> This process modifies your active database directly. Please
+                        ensure you have a backup before proceeding.
                     </p>
                 </div>
 
                 <div class="space-y-3">
                     <div class="space-y-1">
-                        <label
+                        <label for="optFormat"
                             class="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Target
                             Format</label>
                         <select id="optFormat"
                             class="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-bold text-zinc-700 dark:text-zinc-200">
                             <option value="image/webp" selected>WebP (Recommended)</option>
                             <option value="image/jpeg">JPEG</option>
+                            <option value="image/png">PNG (Lossless)</option>
                             <option value="image/avif">AVIF (Slow)</option>
                         </select>
                     </div>
                     <div class="space-y-1">
-                        <label class="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Max
+                        <label for="optWidth" class="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Max
                             Width</label>
                         <select id="optWidth"
                             class="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-bold text-zinc-700 dark:text-zinc-200">
@@ -50,6 +51,7 @@
                             <option value="600">600px</option>
                             <option value="800" selected>800px (Standard)</option>
                             <option value="1000">1000px</option>
+                            <option value="1200">1200px (Ultra / 4K)</option>
                         </select>
                     </div>
                     <!-- Quality Slider -->
@@ -93,7 +95,7 @@
                 <div
                     class="p-4 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center">
                     <p class="text-xs font-bold text-zinc-600 dark:text-zinc-400">
-                        Please confirm you have a backup of <code>library.db</code>.
+                        Please confirm you have a backup of your active database.
                     </p>
                 </div>
             </div>

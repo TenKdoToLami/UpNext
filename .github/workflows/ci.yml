@@ -8,7 +8,7 @@ on:
 
 jobs:
   validate:
-    name: Code Style and Import Formatting
+    name: Code Quality, Security, and Test Suite
     runs-on: ubuntu-latest
 
     steps:
@@ -21,14 +21,27 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: Install Linting Tools
+      - name: Install Dependencies
         run: |
-          pip install black isort
-
-      - name: Verify Black Formatting
-        run: |
-          black --check app scripts
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
 
       - name: Verify Isort Import Order
         run: |
-          isort --check app scripts
+          isort --check app scripts manage.py tests
+
+      - name: Verify Black Formatting
+        run: |
+          black --check app scripts manage.py tests
+
+      - name: Run Ruff Linter
+        run: |
+          ruff check app scripts manage.py tests
+
+      - name: Run Bandit Security Scan
+        run: |
+          bandit -c pyproject.toml -r app scripts manage.py
+
+      - name: Run Pytest Suite
+        run: |
+          pytest -v

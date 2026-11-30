@@ -143,6 +143,13 @@ UpNext.exe
 UpNext-server
 UpNext-server.exe
 /UpNext.desktop
+/install.sh
+/uninstall.sh
+/icon.png
+*.pre_restore
+.ruff_cache/
+node_modules/
+package-lock.json
 data/browser_profile/
 data/
 

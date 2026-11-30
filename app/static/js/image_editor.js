@@ -17,6 +17,7 @@ const editorState = {
 	image: null,
 	file: null,
 	callback: null, // Function to call with final blob
+	loadToken: 0,
 
 	// Transform State
 	scale: 1,
@@ -101,9 +102,8 @@ export function initImageEditor(fileOrUrl, onSave) {
  * @param {boolean} showEditor 
  */
 function toggleEditorUI(showEditor) {
-	const uploadStep = document.getElementById('step-4'); // Cover is now step-4
-	const uploadArea = document.getElementById('imageUploadArea'); // To be added to HTML
-	const editorArea = document.getElementById('imageEditorArea'); // To be added to HTML
+	const uploadArea = document.getElementById('imageUploadArea');
+	const editorArea = document.getElementById('imageEditorArea');
 
 	if (uploadArea && editorArea) {
 		if (showEditor) {
@@ -153,6 +153,7 @@ function setupCanvas() {
  * Resizes canvas to fit container and recalculates frame.
  */
 function resizeCanvas() {
+	if (!editorState.canvas) return;
 	const container = editorState.canvas.parentElement;
 	if (!container) return;
 
@@ -197,34 +198,58 @@ function calculateFrame() {
  * @param {File|string} source - File object or URL string
  */
 function loadImage(source) {
+	const token = ++editorState.loadToken;
+
 	if (source instanceof File) {
 		const reader = new FileReader();
 		reader.onload = (e) => {
+			if (token !== editorState.loadToken) return;
 			const img = new Image();
 			img.onload = () => {
+				if (token !== editorState.loadToken) return;
 				editorState.image = img;
 				resetTransform();
 				checkResolution();
 				drawEditor();
 			};
+			img.onerror = () => {
+				if (token !== editorState.loadToken) return;
+				showToast('Failed to read selected image file.', 'error');
+				closeEditor();
+			};
 			img.src = e.target.result;
+		};
+		reader.onerror = () => {
+			if (token !== editorState.loadToken) return;
+			showToast('Failed to read selected image file.', 'error');
+			closeEditor();
 		};
 		reader.readAsDataURL(source);
 	} else if (typeof source === 'string') {
 		const img = new Image();
-		img.crossOrigin = 'anonymous'; // Support cross-origin images for cropping
+		img.crossOrigin = 'anonymous';
 		img.onload = () => {
+			if (token !== editorState.loadToken) return;
 			editorState.image = img;
 			resetTransform();
 			checkResolution();
 			drawEditor();
 		};
 		img.onerror = () => {
+			if (token !== editorState.loadToken) return;
 			showToast('Failed to load image from external URL. It may be restricted by security policies.', 'error');
 			closeEditor();
 		};
-		// Use backend proxy to bypass CORS/Same-Origin restrictions
-		img.src = `/api/proxy/image?url=${encodeURIComponent(source)}`;
+		if (
+			source.startsWith('/') ||
+			source.startsWith('data:') ||
+			source.startsWith('blob:') ||
+			source.startsWith(window.location.origin + '/')
+		) {
+			img.src = source;
+		} else {
+			img.src = `/api/proxy/image?url=${encodeURIComponent(source)}`;
+		}
 	}
 }
 
@@ -401,7 +426,6 @@ export function setZoomFromSlider(value) {
 	const center = { x: editorState.canvasWidth / 2, y: editorState.canvasHeight / 2 };
 	const factor = newScale / editorState.scale;
 	applyZoom(factor, center);
-	checkResolution();
 }
 
 /** Updates the zoom slider UI to match current scale. */
@@ -460,17 +484,15 @@ function checkResolution() {
 // =============================================================================
 
 /**
- * Generates the cropped blob via callback (Legacy).
+ * Renders the active crop frame onto an offscreen output canvas.
+ * @returns {HTMLCanvasElement|null}
  */
-export async function saveCrop() {
-	if (!editorState.image) return;
+function renderCroppedCanvas() {
+	if (!editorState.image || !editorState.scale) return null;
 
-	// Calculate actual source pixels within the crop frame
-	const sourcePixelsWide = Math.round(editorState.frameWidth / editorState.scale);
-
-	// Smart Resolution: Cap output width to actual source detail to avoid upscaling
-	const w = Math.min(editorState.targetWidth, sourcePixelsWide);
-	const h = w / editorState.aspectRatio;
+	const sourcePixelsWide = Math.max(1, Math.round(editorState.frameWidth / editorState.scale));
+	const w = Math.max(1, Math.min(editorState.targetWidth, sourcePixelsWide));
+	const h = Math.max(1, Math.round(w / editorState.aspectRatio));
 
 	const output = document.createElement('canvas');
 	output.width = w;
@@ -486,8 +508,21 @@ export async function saveCrop() {
 	const sh = editorState.frameHeight / editorState.scale;
 
 	ctx.drawImage(editorState.image, sx, sy, sw, sh, 0, 0, w, h);
+	return output;
+}
+
+/**
+ * Generates the cropped blob via callback.
+ */
+export function saveCrop() {
+	const output = renderCroppedCanvas();
+	if (!output) return;
 
 	output.toBlob((blob) => {
+		if (!blob) {
+			showToast('Failed to encode cropped image.', 'error');
+			return;
+		}
 		if (editorState.callback) {
 			editorState.callback(blob);
 		}
@@ -502,34 +537,18 @@ export async function saveCrop() {
  */
 export function saveCropPromise() {
 	return new Promise((resolve, reject) => {
-		if (!editorState.image) {
+		const output = renderCroppedCanvas();
+		if (!output) {
 			resolve();
 			return;
 		}
 
-		const output = document.createElement('canvas');
-
-		// Smart Resolution: Cap output width to actual source detail
-		const sourcePixelsWide = Math.round(editorState.frameWidth / editorState.scale);
-		const w = Math.min(editorState.targetWidth, sourcePixelsWide);
-		const h = w / editorState.aspectRatio;
-
-		output.width = w;
-		output.height = h;
-
-		const ctx = output.getContext('2d');
-
-		ctx.fillStyle = '#fff';
-		ctx.fillRect(0, 0, w, h);
-
-		const sx = (editorState.frameX - editorState.imgX) / editorState.scale;
-		const sy = (editorState.frameY - editorState.imgY) / editorState.scale;
-		const sw = editorState.frameWidth / editorState.scale;
-		const sh = editorState.frameHeight / editorState.scale;
-
-		ctx.drawImage(editorState.image, sx, sy, sw, sh, 0, 0, w, h);
-
 		output.toBlob((blob) => {
+			if (!blob) {
+				showToast('Failed to encode cropped image.', 'error');
+				reject(new Error('Failed to encode cropped image.'));
+				return;
+			}
 			if (editorState.callback) {
 				editorState.callback(blob);
 			}
@@ -539,13 +558,15 @@ export function saveCropPromise() {
 	});
 }
 
-/** Closes the editor UI. */
+/** Closes the editor UI and invalidates any in-flight image loads. */
 export function closeEditor() {
+	editorState.loadToken++;
 	toggleEditorUI(false);
 }
 
 /** Resets the editor state completely. */
 export function resetEditorState() {
+	editorState.loadToken++;
 	editorState.canvas = null; // Force re-setup
 	editorState.ctx = null;
 	editorState.image = null;

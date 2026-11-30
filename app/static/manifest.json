@@ -1,0 +1,23 @@
+{
+  "name": "UpNext - Personal Media Tracker",
+  "short_name": "UpNext",
+  "description": "Personal tracker for Anime, Manga, Books, Movies, and Series.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "/static/img/icon.png",
+      "sizes": "192x192 512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/img/symbol.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -22,7 +22,7 @@
 		<div class="card media-{{ item.type|replace(' ', '') }}">
 			<div class="cover-container">
 				{% if 'coverUrl' in fields and item.coverUrl %}
-				<img src="{{ item.coverUrl }}" class="cover" loading="lazy">
+				<img src="{{ item.coverUrl }}" alt="{{ item.title|default('Cover') }}" class="cover" loading="lazy">
 				{% else %}
 				<div class="no-cover">{% if 'coverUrl' in fields %}No Image{% else %}N/A{% endif %}</div>
 				{% endif %}
@@ -43,12 +43,14 @@
 				<div class="title">{{ item.title|default('Untitled') }}</div>
 
 				{% set meta_items = [] %}
+				{% if 'authors' in fields %}
 				{% if item.authors %}{% set _ = meta_items.append(item.authors|join(', ')) %}{% elif item.author %}{%
 				set _ = meta_items.append(item.author) %}{% endif %}
+				{% endif %}
 				{% if 'universe' in fields and item.universe %}{% set _ = meta_items.append('U: ' + item.universe) %}{%
 				endif %}
 				{% if 'series' in fields and item.series %}
-				{% set s_str = 'S: ' + item.series + (' #' + item.seriesNumber if item.seriesNumber else '') %}
+				{% set s_str = 'S: ' + item.series + (' #' + (item.seriesNumber|string) if item.seriesNumber else '') %}
 				{% set _ = meta_items.append(s_str) %}
 				{% endif %}
 
@@ -56,10 +58,9 @@
 				<div class="meta">{{ meta_items|join(', ') }}</div>
 				{% endif %}
 
-				{% if ('rating' in fields and item.status in ['Completed', 'Anticipating'] and item.rating) or ('status'
-				in fields) %}
+				{% if ('rating' in fields and item.rating) or ('status' in fields) %}
 				<div class="footer">
-					{% if 'rating' in fields and item.status in ['Completed', 'Anticipating'] and item.rating %}
+					{% if 'rating' in fields and item.rating %}
 					{% set rating_class = {1: 'rating-bad', 2: 'rating-ok', 3: 'rating-good', 4:
 					'rating-masterpiece'}.get(item.rating, '') %}
 					<span class="rating-text {{ rating_class }}">{{ RATING_MAP.get(item.rating, '') }}</span>

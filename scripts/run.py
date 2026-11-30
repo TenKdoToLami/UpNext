@@ -1,13 +1,14 @@
 """
 Main Application Entry Point (Frozen/Production).
 
-This script is used by PyInstaller ("run.py") to launch the application.
-It uses the shared lifecycle service to ensure behavior consistency with development.
+This script is used by PyInstaller to launch the application using the shared
+lifecycle service so behavior remains consistent with development runs.
 """
 
+import argparse
+import logging
 import os
 import sys
-import logging
 
 try:
     from dotenv import load_dotenv
@@ -16,44 +17,53 @@ try:
 except ImportError:
     pass
 
-# Ensure root dir is in path
-root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.append(root_dir)
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT_DIR not in sys.path:
+    sys.path.append(ROOT_DIR)
 
 from app import create_app
-from app.config import HOST, PORT
+from app.config import resolve_runtime_host, resolve_runtime_port
 from app.services.lifecycle import run_application_stack
 from app.utils.logging_setup import setup_logging
 
-# Configure logging
 setup_logging("UpNext_App")
 logger = logging.getLogger("run")
 
 
 def main() -> None:
-    """Main entry point."""
-    import argparse
-
-    # Check frozen state (PyInstaller)
+    """Parse runtime flags and launch the UpNext application stack."""
     if getattr(sys, "frozen", False):
         os.chdir(os.path.dirname(sys.executable))
 
     parser = argparse.ArgumentParser(description="UpNext Application")
     parser.add_argument("--headless", action="store_true", help="Run in headless mode")
     parser.add_argument("--minimized", action="store_true", help="Start minimized")
+    parser.add_argument(
+        "--host",
+        type=str,
+        default=None,
+        help="Host interface to bind (e.g. 0.0.0.0 or Tailscale IP)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Port to bind (overrides UPNEXT_PORT)",
+    )
 
-    # If the executable name contains '-server', default to headless
     exe_name = os.path.basename(sys.executable).lower()
     default_headless = "-server" in exe_name
 
-    args, unknown = parser.parse_known_args()
+    args, _unknown = parser.parse_known_args()
 
     is_headless = (
         args.headless or default_headless or os.environ.get("UPNEXT_HEADLESS") == "1"
     )
+    host = resolve_runtime_host(args.host, default_server=default_headless)
+    port = resolve_runtime_port(host, cli_port=args.port)
 
     run_application_stack(
-        create_app, HOST, PORT, headless=is_headless, minimized=args.minimized
+        create_app, host, port, headless=is_headless, minimized=args.minimized
     )
 
 

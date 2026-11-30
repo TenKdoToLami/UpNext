@@ -1,137 +1,135 @@
-"""
-Data Manager Service for UpNext.
-
-Handles persistence of library items using SQLAlchemy.
-"""
+"""Data Manager Service for UpNext SQLAlchemy persistence."""
 
 import logging
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Union
+from datetime import date, datetime
+from typing import Any, Dict, List, Optional
 
 from app.database import db
-from app.models import MediaItem, MediaCover, MediaUserData, MediaMetadata
+from app.models import (
+    MediaCover,
+    MediaItem,
+    MediaMetadata,
+    MediaUserData,
+    utc_now_naive,
+)
 
 logger = logging.getLogger(__name__)
 
 
-class DataManager:
+def parse_flexible_date(raw: Any) -> Optional[date]:
     """
-    Service layer for library data persistence.
+    Parse a date string supporting ``YYYY-MM-DD``, ``YYYY-MM``, and ``YYYY``.
 
-    This class handles all CRUD operations by mapping high-level application data
-    structures to underlying SQLAlchemy models. It ensures data normalization
-    across the core media, user tracking, and metadata tables.
+    Returns ``None`` if the input is empty or invalid.
     """
-
-    def __init__(self):
-        """Initialize the DataManager."""
+    if isinstance(raw, date) and not isinstance(raw, datetime):
+        return raw
+    if isinstance(raw, datetime):
+        return raw.date()
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    try:
+        return datetime.fromisoformat(cleaned).date()
+    except ValueError:
         pass
+    for fmt in ("%Y-%m-%d", "%Y-%m", "%Y"):
+        try:
+            parsed = datetime.strptime(cleaned, fmt)
+            return date(
+                parsed.year,
+                parsed.month if fmt != "%Y" else 1,
+                parsed.day if fmt == "%Y-%m-%d" else 1,
+            )
+        except ValueError:
+            continue
+    return None
+
+
+def _parse_datetime_safe(raw: Any) -> datetime:
+    """Parse an ISO datetime string or return current UTC naive datetime."""
+    if isinstance(raw, datetime):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            return datetime.fromisoformat(raw.strip())
+        except ValueError:
+            pass
+    return utc_now_naive()
+
+
+def _coalesce_str(val: Any, fallback: str = "") -> str:
+    return str(val) if val is not None else fallback
+
+
+def _coalesce_list(val: Any, fallback: Optional[List[Any]] = None) -> List[Any]:
+    if isinstance(val, list):
+        return val
+    return list(fallback) if fallback is not None else []
+
+
+class DataManager:
+    """Service layer mapping flat item dictionaries to normalized ORM models."""
 
     def get_items(self) -> List[Dict[str, Any]]:
-        """
-        Retrieves all media items from the database.
-
-        Returns:
-            List[Dict[str, Any]]: A list of all items serialized as dictionaries.
-        """
-        try:
-            items = db.session.execute(db.select(MediaItem)).scalars().all()
-            return [item.to_dict() for item in items]
-        except Exception as e:
-            logger.error(f"Error retrieving items: {e}")
-            return []
+        """Retrieve all media items from the active database."""
+        items = db.session.execute(db.select(MediaItem)).scalars().all()
+        return [item.to_dict() for item in items]
 
     def get_item(self, item_id: str) -> Optional[Dict[str, Any]]:
-        """
-        Retrieve a single media item by its primary key.
-
-        Args:
-            item_id: The unique UUID of the item.
-
-        Returns:
-            The serialized item dictionary if found, else None.
-        """
-        try:
-            item = db.session.get(MediaItem, item_id)
-            return item.to_dict() if item else None
-        except Exception as e:
-            logger.error(f"Error loading item {item_id}: {e}")
-            return None
+        """Retrieve a single media item by primary key."""
+        item = db.session.get(MediaItem, item_id)
+        return item.to_dict() if item else None
 
     def add_item(self, data: Dict[str, Any]) -> bool:
-        """
-        Create a new media record and its associated relational components.
-
-        Args:
-            data: Flat dictionary containing core fields (title, type) and
-                  related metadata (status, rating, etc.).
-
-        Returns:
-            True if successful, False otherwise.
-        """
+        """Create a new media record and its relational cover/user/metadata rows."""
         try:
-            # 1. Initialize Core Item
+            now = utc_now_naive()
             new_item = MediaItem(
                 id=data["id"],
-                title=data["title"],
-                type=data["type"],
-                universe=data.get("universe", ""),
-                series=data.get("series", ""),
-                series_number=data.get("seriesNumber", ""),
-                description=data.get("description", ""),
-                release_date=(
-                    datetime.fromisoformat(data["releaseDate"]).date()
-                    if data.get("releaseDate")
-                    else None
-                ),
-                authors=data.get("authors", []),
-                tags=data.get("tags", []),
-                abbreviations=data.get("abbreviations", []),
-                alternate_titles=data.get("alternateTitles", []),
-                external_links=data.get("externalLinks", []),
-                children=data.get("children", []),
-                created_at=(
-                    datetime.fromisoformat(data["createdAt"])
-                    if data.get("createdAt")
-                    else datetime.utcnow()
-                ),
-                updated_at=(
-                    datetime.fromisoformat(data["updatedAt"])
-                    if data.get("updatedAt")
-                    else datetime.utcnow()
-                ),
+                title=str(data["title"]).strip(),
+                type=str(data["type"]),
+                universe=_coalesce_str(data.get("universe")),
+                series=_coalesce_str(data.get("series")),
+                series_number=_coalesce_str(data.get("seriesNumber")),
+                description=_coalesce_str(data.get("description")),
+                release_date=parse_flexible_date(data.get("releaseDate")),
+                authors=_coalesce_list(data.get("authors")),
+                tags=_coalesce_list(data.get("tags")),
+                abbreviations=_coalesce_list(data.get("abbreviations")),
+                alternate_titles=_coalesce_list(data.get("alternateTitles")),
+                external_links=_coalesce_list(data.get("externalLinks")),
+                children=_coalesce_list(data.get("children")),
+                created_at=_parse_datetime_safe(data.get("createdAt")) or now,
+                updated_at=_parse_datetime_safe(data.get("updatedAt")) or now,
             )
 
-            # 2. Extract and link related data components
             new_item.cover = MediaCover(
                 item_id=new_item.id,
                 cover_image=data.get("cover_image"),
-                cover_mime=data.get("cover_mime"),
-                cover_url=data.get("coverUrl", ""),
+                cover_mime=_coalesce_str(data.get("cover_mime")),
+                cover_url=_coalesce_str(data.get("coverUrl")),
             )
 
-            status = data.get("status", "Planning")
-            completed_at = None
-            if data.get("completedAt"):
-                try:
-                    completed_at = datetime.fromisoformat(data["completedAt"]).date()
-                except (ValueError, TypeError):
-                    pass
+            status = _coalesce_str(data.get("status"), "Planning") or "Planning"
+            completed_at = parse_flexible_date(data.get("completedAt"))
+            if not completed_at and status == "Completed":
+                completed_at = utc_now_naive().date()
 
-            # Auto-fill completed_at if status is Anticipating or Completed and no date provided
-            if not completed_at and status in ["Anticipating", "Completed"]:
-                completed_at = datetime.utcnow().date()
-
+            rating_val = data.get("rating")
+            reread_val = data.get("rereadCount")
             new_item.user_data = MediaUserData(
                 item_id=new_item.id,
                 status=status,
-                rating=data.get("rating") if data.get("rating") is not None else 0,
-                progress=data.get("progress", ""),
+                rating=int(rating_val) if rating_val is not None else 0,
+                progress=_coalesce_str(data.get("progress")),
                 completed_at=completed_at,
-                reread_count=data.get("rereadCount", 0),
-                review=data.get("review", ""),
-                notes=data.get("notes", ""),
-                is_hidden=data.get("isHidden", False),
+                reread_count=int(reread_val) if reread_val is not None else 0,
+                review=_coalesce_str(data.get("review")),
+                notes=_coalesce_str(data.get("notes")),
+                is_hidden=bool(data.get("isHidden", False)),
             )
 
             new_item.metadata_info = MediaMetadata(
@@ -147,93 +145,96 @@ class DataManager:
             db.session.add(new_item)
             db.session.commit()
             return True
-        except Exception as e:
-            logger.error(f"Failed to add item {data.get('id')}: {e}")
+        except Exception as exc:
+            logger.error("Failed to add item %s: %s", data.get("id"), exc)
             db.session.rollback()
             return False
 
     def update_item(self, item_id: str, data: Dict[str, Any]) -> bool:
-        """
-        Update an existing media item across all related storage tables.
-
-        Args:
-            item_id: The unique identifier of the item.
-            data: Dictionary of fields to update (supports partial updates).
-
-        Returns:
-            True if item was successfully updated, else False.
-        """
+        """Update an existing media item and its related records."""
         try:
             item = db.session.get(MediaItem, item_id)
             if not item:
                 return False
 
-            # Update Core Fields
-            item.title = data.get("title", item.title)
-            item.type = data.get("type", item.type)
-            item.universe = data.get("universe", item.universe)
-            item.series = data.get("series", item.series)
-            item.series_number = data.get("seriesNumber", item.series_number)
-            item.description = data.get("description", item.description)
-
+            if "title" in data and data["title"] is not None:
+                item.title = str(data["title"]).strip()
+            if "type" in data and data["type"] is not None:
+                item.type = str(data["type"])
+            if "universe" in data:
+                item.universe = _coalesce_str(data.get("universe"))
+            if "series" in data:
+                item.series = _coalesce_str(data.get("series"))
+            if "seriesNumber" in data:
+                item.series_number = _coalesce_str(data.get("seriesNumber"))
+            if "description" in data:
+                item.description = _coalesce_str(data.get("description"))
             if "releaseDate" in data:
-                item.release_date = (
-                    datetime.fromisoformat(data["releaseDate"]).date()
-                    if data["releaseDate"]
-                    else None
-                )
+                item.release_date = parse_flexible_date(data.get("releaseDate"))
 
-            item.authors = data.get("authors", item.authors)
-            item.tags = data.get("tags", item.tags)
-            item.abbreviations = data.get("abbreviations", item.abbreviations)
-            item.alternate_titles = data.get("alternateTitles", item.alternate_titles)
-            item.external_links = data.get("externalLinks", item.external_links)
-            item.children = data.get("children", item.children)
+            if "authors" in data:
+                item.authors = _coalesce_list(data.get("authors"))
+            if "tags" in data:
+                item.tags = _coalesce_list(data.get("tags"))
+            if "abbreviations" in data:
+                item.abbreviations = _coalesce_list(data.get("abbreviations"))
+            if "alternateTitles" in data:
+                item.alternate_titles = _coalesce_list(data.get("alternateTitles"))
+            if "externalLinks" in data:
+                item.external_links = _coalesce_list(data.get("externalLinks"))
+            if "children" in data:
+                item.children = _coalesce_list(data.get("children"))
 
-            # Update User Tracking Data
             if not item.user_data:
                 item.user_data = MediaUserData(item_id=item.id)
 
-            new_status = data.get("status", item.user_data.status)
             old_status = item.user_data.status
+            new_status = (
+                _coalesce_str(data.get("status"), old_status) or old_status
+                if "status" in data
+                else old_status
+            )
             item.user_data.status = new_status
 
             if "rating" in data:
                 item.user_data.rating = (
-                    data["rating"] if data["rating"] is not None else 0
+                    int(data["rating"]) if data["rating"] is not None else 0
                 )
-            item.user_data.progress = data.get("progress", item.user_data.progress)
+            if "progress" in data:
+                item.user_data.progress = _coalesce_str(data.get("progress"))
 
-            # Status change auto-fill for completed_at
             if "completedAt" in data:
-                item.user_data.completed_at = (
-                    datetime.fromisoformat(data["completedAt"]).date()
-                    if data["completedAt"]
-                    else None
-                )
-            elif new_status != old_status and new_status in [
-                "Anticipating",
-                "Completed",
-            ]:
-                item.user_data.completed_at = datetime.utcnow().date()
+                parsed_completed = parse_flexible_date(data.get("completedAt"))
+                if (
+                    parsed_completed is None
+                    and new_status != old_status
+                    and new_status == "Completed"
+                ):
+                    parsed_completed = utc_now_naive().date()
+                item.user_data.completed_at = parsed_completed
+            elif new_status != old_status and new_status == "Completed":
+                item.user_data.completed_at = utc_now_naive().date()
+
             if "rereadCount" in data:
-                item.user_data.reread_count = data["rereadCount"]
+                item.user_data.reread_count = (
+                    int(data["rereadCount"]) if data["rereadCount"] is not None else 0
+                )
+            if "review" in data:
+                item.user_data.review = _coalesce_str(data.get("review"))
+            if "notes" in data:
+                item.user_data.notes = _coalesce_str(data.get("notes"))
+            if "isHidden" in data:
+                item.user_data.is_hidden = bool(data.get("isHidden", False))
 
-            item.user_data.review = data.get("review", item.user_data.review)
-            item.user_data.notes = data.get("notes", item.user_data.notes)
-            item.user_data.is_hidden = data.get("isHidden", item.user_data.is_hidden)
-
-            # Update Cover Information
             if not item.cover:
                 item.cover = MediaCover(item_id=item.id)
             if "cover_image" in data:
                 item.cover.cover_image = data["cover_image"]
             if "cover_mime" in data:
-                item.cover.cover_mime = data["cover_mime"]
+                item.cover.cover_mime = _coalesce_str(data.get("cover_mime"))
             if "coverUrl" in data:
-                item.cover.cover_url = data["coverUrl"]
+                item.cover.cover_url = _coalesce_str(data.get("coverUrl"))
 
-            # Update technical metadata
             if not item.metadata_info:
                 item.metadata_info = MediaMetadata(item_id=item.id)
             if "episodeCount" in data:
@@ -249,41 +250,25 @@ class DataManager:
             if "avgDurationMinutes" in data:
                 item.metadata_info.avg_duration_minutes = data["avgDurationMinutes"]
 
-            # Finalize Audit
-            if "cover_image" in data:
-                item.updated_at = datetime.utcnow()
-            else:
-                item.updated_at = (
-                    datetime.fromisoformat(data["updatedAt"])
-                    if data.get("updatedAt")
-                    else datetime.utcnow()
-                )
+            item.updated_at = _parse_datetime_safe(data.get("updatedAt"))
 
             db.session.commit()
             return True
-        except Exception as e:
-            logger.error(f"Failed to update item {item_id}: {e}")
+        except Exception as exc:
+            logger.error("Failed to update item %s: %s", item_id, exc)
             db.session.rollback()
             return False
 
     def delete_item(self, item_id: str) -> bool:
-        """
-        Delete a media item by its ID.
-
-        Args:
-            item_id: The ID of the item to delete.
-
-        Returns:
-            True if successfully deleted, False otherwise.
-        """
+        """Delete a media item by its ID."""
         try:
             item = db.session.get(MediaItem, item_id)
-            if item:
-                db.session.delete(item)
-                db.session.commit()
-                return True
-            return False
-        except Exception as e:
-            logger.error(f"Error deleting item {item_id}: {e}")
+            if not item:
+                return False
+            db.session.delete(item)
+            db.session.commit()
+            return True
+        except Exception as exc:
+            logger.error("Error deleting item %s: %s", item_id, exc)
             db.session.rollback()
             return False

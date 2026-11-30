@@ -22,7 +22,7 @@
 		<div class="entry-card">
 			<div class="cover-container">
 				{% if 'coverUrl' in fields and item.coverUrl %}
-				<img src="{{ item.coverUrl }}" class="cover" loading="lazy">
+				<img src="{{ item.coverUrl }}" alt="{{ item.title|default('Cover') }}" class="cover" loading="lazy">
 				{% else %}
 				<div class="no-cover">{% if 'coverUrl' in fields %}No Cover{% else %}N/A{% endif %}</div>
 				{% endif %}
@@ -32,8 +32,10 @@
 				<div class="header-row">
 					<div>
 						<h2 class="title">{{ item.title|default('Untitled') }}</h2>
+						{% if 'authors' in fields %}
 						<div class="authors">By: {{ item.authors|join(', ') if item.authors else (item.author if
 							item.author else 'N/A') }}</div>
+						{% endif %}
 					</div>
 					<div class="tag-group">
 						{% if 'type' in fields %}
@@ -50,8 +52,7 @@
 					</div>
 				</div>
 				<div class="details">
-					<div class="details-grid"
-						style="display:grid; grid-template-columns: 1fr 1fr; gap:15px; margin-bottom:15px;">
+					<div class="details-grid">
 						<!-- Column 1: Core Meta -->
 						<div>
 							{% if ('series' in fields and item.series) or ('universe' in fields and item.universe) %}
@@ -108,7 +109,7 @@
 					<div class="text-content">
 						{% if 'rating' in fields and (item.rating or item.review) %}
 						<div class="review-block">
-							{% if item.status in ['Completed', 'Anticipating'] and item.rating %}
+							{% if item.rating %}
 							{% set rating_class = {1: 'rating-bad', 2: 'rating-ok', 3: 'rating-good', 4:
 							'rating-masterpiece'}.get(item.rating, '') %}
 							<div style="margin-bottom:5px;"><strong>Verdict:</strong> <span class="{{ rating_class }}"
@@ -132,8 +133,7 @@
 					{% if 'description' in fields and item.description %}
 					<div class="synopsis-block" style="margin-top:15px;">
 						<p class="sub-title">Synopsis</p>
-						<p style="font-size:13px; color:#a1a1aa; line-height:1.5;">{{ item.description|replace('\n',
-							'<br>')|safe }}</p>
+						<p class="synopsis-text">{{ item.description }}</p>
 					</div>
 					{% endif %}
 
@@ -217,7 +217,7 @@
 						<p class="sub-title">External Links</p>
 						<div class="link-group">
 							{% for link in item.externalLinks %}
-							<a href="{{ link.url|default('#') }}" class="link-item" target="_blank">{{
+							<a href="{{ link.url|default('#') }}" class="link-item" target="_blank" rel="noopener noreferrer">{{
 								link.label|default('Link') }}</a>
 							{% endfor %}
 						</div>

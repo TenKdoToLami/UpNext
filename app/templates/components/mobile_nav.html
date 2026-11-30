@@ -1,0 +1,35 @@
+<!-- Mobile Thumb-Friendly Bottom Navigation Bar -->
+<nav id="mobileBottomNav" aria-label="Mobile quick navigation"
+	class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-xl border-t border-zinc-200 dark:border-zinc-800 px-2 pt-1.5 pb-safe shadow-[0_-8px_30px_rgba(0,0,0,0.18)]">
+	<div class="grid grid-cols-5 items-center gap-1 max-w-md mx-auto">
+		<button type="button" onclick="window.openMobileSearch()"
+			class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+			<i data-lucide="search" class="w-5 h-5"></i>
+			<span class="text-[10px] font-bold tracking-tight">Search</span>
+		</button>
+
+		<button type="button" onclick="window.toggleSortMenu(); event.stopPropagation();"
+			class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all relative">
+			<i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+			<span class="text-[10px] font-bold tracking-tight">Filters</span>
+		</button>
+
+		<button type="button" onclick="window.openModal()"
+			class="min-h-[46px] mx-1 flex items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black">
+			<i data-lucide="plus" class="w-5 h-5"></i>
+			<span class="text-[11px] uppercase tracking-wider">Add</span>
+		</button>
+
+		<button type="button" id="bottomAggModeBtn" onclick="window.toggleAggregationMode()"
+			class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+			<i data-lucide="folder-tree" class="w-5 h-5"></i>
+			<span class="text-[10px] font-bold tracking-tight">Groups</span>
+		</button>
+
+		<button type="button" id="mobileBottomCalendarBtn" onclick="window.openCalendarModal?.()"
+			class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+			<i data-lucide="calendar" class="w-5 h-5"></i>
+			<span class="text-[10px] font-bold tracking-tight">Calendar</span>
+		</button>
+	</div>
+</nav>

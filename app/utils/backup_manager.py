@@ -1,216 +1,202 @@
 """
-Backup Manager for UpNext databases.
+Backup Manager for UpNext SQLite databases.
 
-Provides automatic and manual backup functionality with configurable
-retention policies. Backups are stored in data/backups/{db_name}/ with
-date-based naming.
+Uses SQLite's online backup API for safe snapshots and enforces strict path
+containment inside the configured backups directory.
 """
 
-import os
-import shutil
 import logging
-from datetime import datetime, timedelta
-from typing import List, Dict, Optional, Any
+import os
+import re
+import sqlite3
+from datetime import datetime
+from typing import Any, Dict, List, Optional
 
-from app.config import DATA_DIR
+from app.config import get_data_dir
+from app.utils.security import ensure_within_directory, sanitize_db_filename
 
 logger = logging.getLogger("backup_manager")
 
-BACKUP_DIR = os.path.join(DATA_DIR, "backups")
-
-# Default backup settings
 DEFAULT_BACKUP_SETTINGS = {
     "enabled": True,
-    "frequencyDays": 7,  # Weekly
+    "frequencyDays": 7,
     "maxBackups": 3,
 }
 
-
-def list_databases_with_backups() -> List[str]:
-    """
-    Lists all database names that have backup folders.
-    Includes databases that may have been deleted but still have backups.
-
-    Returns:
-        List of database names (with .db extension) that have backups.
-    """
-    if not os.path.exists(BACKUP_DIR):
-        return []
-
-    databases = []
-    for folder_name in os.listdir(BACKUP_DIR):
-        folder_path = os.path.join(BACKUP_DIR, folder_name)
-        if os.path.isdir(folder_path):
-            # Check if folder has any .db backup files
-            has_backups = any(f.endswith(".db") for f in os.listdir(folder_path))
-            if has_backups:
-                databases.append(f"{folder_name}.db")
-
-    return sorted(databases)
+_BACKUP_DATE_TIME_RE = re.compile(r"_(\d{4}-\d{2}-\d{2})(?:_(\d{6}))?\.db$", re.I)
 
 
-def get_backup_dir(db_name: str) -> str:
-    """
-    Returns the backup directory path for a specific database.
-    Creates the directory if it doesn't exist.
-
-    Args:
-        db_name: Database filename (e.g., 'library.db')
-
-    Returns:
-        Absolute path to the backup directory for this database.
-    """
-    # Strip .db extension for cleaner folder name
-    base_name = db_name.replace(".db", "")
-    backup_path = os.path.join(BACKUP_DIR, base_name)
-
-    if not os.path.exists(backup_path):
-        os.makedirs(backup_path)
-        logger.info(f"Created backup directory: {backup_path}")
-
-    return backup_path
+def get_backups_root(data_dir: Optional[str] = None) -> str:
+    """Return the root backup directory inside the active data directory."""
+    return os.path.join(data_dir or get_data_dir(), "backups")
 
 
-def list_backups(db_name: str) -> List[Dict[str, Any]]:
-    """
-    Lists all backups for a specific database.
-
-    Args:
-        db_name: Database filename (e.g., 'library.db')
-
-    Returns:
-        List of backup info dicts with keys: filename, path, date, size_bytes, size_human
-    """
-    backup_dir = get_backup_dir(db_name)
-    backups = []
-
-    if not os.path.exists(backup_dir):
-        return backups
-
-    for filename in os.listdir(backup_dir):
-        if filename.endswith(".db"):
-            filepath = os.path.join(backup_dir, filename)
-            stat = os.stat(filepath)
-
-            # Parse date from filename (format: dbname_YYYY-MM-DD.db)
-            try:
-                date_str = filename.rsplit("_", 1)[-1].replace(".db", "")
-                date = datetime.strptime(date_str, "%Y-%m-%d")
-            except (ValueError, IndexError):
-                date = datetime.fromtimestamp(stat.st_mtime)
-
-            backups.append(
-                {
-                    "filename": filename,
-                    "path": filepath,
-                    "date": date.isoformat(),
-                    "date_formatted": date.strftime("%b %d, %Y"),
-                    "size_bytes": stat.st_size,
-                    "size_human": _format_file_size(stat.st_size),
-                }
-            )
-
-    # Sort by date, newest first
-    backups.sort(key=lambda x: x["date"], reverse=True)
-    return backups
+def _sqlite_backup_file(src_path: str, dst_path: str) -> None:
+    """Copy a SQLite database safely using the online backup API."""
+    src_conn = sqlite3.connect(src_path, timeout=10.0)
+    dst_conn = sqlite3.connect(dst_path, timeout=10.0)
+    try:
+        src_conn.backup(dst_conn)
+    finally:
+        dst_conn.close()
+        src_conn.close()
 
 
-def _format_file_size(size_bytes: int) -> str:
-    """Formats file size in human-readable format."""
-    for unit in ["B", "KB", "MB", "GB"]:
+def _parse_backup_timestamp(filename: str, fallback_mtime: float) -> datetime:
+    """Parse ``YYYY-MM-DD`` or ``YYYY-MM-DD_HHMMSS`` from a backup filename."""
+    match = _BACKUP_DATE_TIME_RE.search(filename)
+    if match:
+        date_part, time_part = match.group(1), match.group(2)
+        try:
+            if time_part:
+                return datetime.strptime(f"{date_part}_{time_part}", "%Y-%m-%d_%H%M%S")
+            return datetime.strptime(date_part, "%Y-%m-%d")
+        except ValueError:
+            pass
+    return datetime.fromtimestamp(fallback_mtime)
+
+
+def _format_file_size(size_bytes: float) -> str:
+    """Format byte size into human-readable units."""
+    for unit in ("B", "KB", "MB", "GB"):
         if size_bytes < 1024:
             return f"{size_bytes:.1f} {unit}"
         size_bytes /= 1024
     return f"{size_bytes:.1f} TB"
 
 
-def get_last_backup_date(db_name: str) -> Optional[datetime]:
-    """
-    Gets the date of the most recent backup for a database.
+def list_databases_with_backups(data_dir: Optional[str] = None) -> List[str]:
+    """List all database names that currently have at least one backup file."""
+    backups_root = get_backups_root(data_dir)
+    if not os.path.isdir(backups_root):
+        return []
 
-    Args:
-        db_name: Database filename
+    databases = []
+    for folder_name in os.listdir(backups_root):
+        folder_path = os.path.join(backups_root, folder_name)
+        if os.path.isdir(folder_path):
+            has_backups = any(
+                f.lower().endswith(".db")
+                and os.path.isfile(os.path.join(folder_path, f))
+                for f in os.listdir(folder_path)
+            )
+            if has_backups:
+                databases.append(f"{folder_name}.db")
 
-    Returns:
-        datetime of last backup, or None if no backups exist
+    return sorted(databases)
+
+
+def get_backup_dir(
+    db_name: str, create: bool = False, data_dir: Optional[str] = None
+) -> str:
     """
-    backups = list_backups(db_name)
+    Resolve the validated backup directory path for ``db_name``.
+
+    Creates the directory only when ``create=True``.
+    """
+    safe_db_name = sanitize_db_filename(db_name)
+    base_name = safe_db_name[:-3]
+    backups_root = get_backups_root(data_dir)
+    backup_path = ensure_within_directory(
+        os.path.join(backups_root, base_name), backups_root
+    )
+
+    if create:
+        os.makedirs(backup_path, exist_ok=True)
+
+    return backup_path
+
+
+def list_backups(db_name: str, data_dir: Optional[str] = None) -> List[Dict[str, Any]]:
+    """List all backups for ``db_name`` sorted newest-first without creating folders."""
+    backup_dir = get_backup_dir(db_name, create=False, data_dir=data_dir)
+    backups: List[Dict[str, Any]] = []
+
+    if not os.path.isdir(backup_dir):
+        return backups
+
+    for filename in os.listdir(backup_dir):
+        if not filename.lower().endswith(".db"):
+            continue
+        filepath = os.path.join(backup_dir, filename)
+        if not os.path.isfile(filepath):
+            continue
+        stat = os.stat(filepath)
+        parsed_dt = _parse_backup_timestamp(filename, stat.st_mtime)
+        backups.append(
+            {
+                "filename": filename,
+                "path": filepath,
+                "date": parsed_dt.isoformat(),
+                "date_formatted": parsed_dt.strftime("%b %d, %Y"),
+                "mtime": stat.st_mtime,
+                "size_bytes": stat.st_size,
+                "size_human": _format_file_size(float(stat.st_size)),
+            }
+        )
+
+    backups.sort(key=lambda entry: (entry["date"], entry["mtime"]), reverse=True)
+    for entry in backups:
+        entry.pop("mtime", None)
+    return backups
+
+
+def get_last_backup_date(
+    db_name: str, data_dir: Optional[str] = None
+) -> Optional[datetime]:
+    """Return the datetime of the newest backup for ``db_name``, or ``None``."""
+    backups = list_backups(db_name, data_dir=data_dir)
     if not backups:
         return None
-
     try:
         return datetime.fromisoformat(backups[0]["date"])
     except (ValueError, KeyError):
         return None
 
 
-def should_backup(db_name: str, frequency_days: int = 7) -> bool:
-    """
-    Determines if a backup is due based on frequency setting.
-
-    Args:
-        db_name: Database filename
-        frequency_days: Days between backups (default: 7 for weekly)
-
-    Returns:
-        True if backup should be performed, False otherwise
-    """
-    last_backup = get_last_backup_date(db_name)
-
+def should_backup(
+    db_name: str, frequency_days: int = 7, data_dir: Optional[str] = None
+) -> bool:
+    """Return ``True`` if an automatic backup is due according to ``frequency_days``."""
+    frequency_days = max(1, int(frequency_days))
+    last_backup = get_last_backup_date(db_name, data_dir=data_dir)
     if last_backup is None:
-        logger.info(f"No previous backup found for {db_name}, backup needed")
         return True
-
     days_since_backup = (datetime.now() - last_backup).days
-    should_run = days_since_backup >= frequency_days
-
-    if should_run:
-        logger.info(
-            f"Backup due for {db_name}: {days_since_backup} days since last backup"
-        )
-    else:
-        logger.debug(
-            f"Backup not due for {db_name}: {days_since_backup}/{frequency_days} days"
-        )
-
-    return should_run
+    return days_since_backup >= frequency_days
 
 
-def create_backup(db_name: str, max_backups: int = 3) -> Dict[str, Any]:
-    """
-    Creates a backup of the specified database.
-
-    Args:
-        db_name: Database filename (e.g., 'library.db')
-        max_backups: Maximum number of backups to retain (oldest are pruned)
-
-    Returns:
-        Dict with status and backup info or error message
-    """
+def create_backup(
+    db_name: str, max_backups: int = 3, data_dir: Optional[str] = None
+) -> Dict[str, Any]:
+    """Create an online SQLite backup of ``db_name`` and prune older snapshots."""
     try:
-        source_path = os.path.join(DATA_DIR, db_name)
+        base_data_dir = data_dir or get_data_dir()
+        safe_db_name = sanitize_db_filename(db_name)
+        source_path = ensure_within_directory(
+            os.path.join(base_data_dir, safe_db_name), base_data_dir
+        )
 
-        if not os.path.exists(source_path):
-            return {"status": "error", "message": f"Database not found: {db_name}"}
+        if not os.path.isfile(source_path):
+            return {"status": "error", "message": f"Database not found: {safe_db_name}"}
 
-        backup_dir = get_backup_dir(db_name)
-        base_name = db_name.replace(".db", "")
-        date_str = datetime.now().strftime("%Y-%m-%d")
+        backup_dir = get_backup_dir(safe_db_name, create=True, data_dir=base_data_dir)
+        base_name = safe_db_name[:-3]
+        now = datetime.now()
+        date_str = now.strftime("%Y-%m-%d")
         backup_filename = f"{base_name}_{date_str}.db"
         backup_path = os.path.join(backup_dir, backup_filename)
 
-        # If backup for today already exists, add time suffix
         if os.path.exists(backup_path):
-            time_str = datetime.now().strftime("%H%M%S")
+            time_str = now.strftime("%H%M%S")
             backup_filename = f"{base_name}_{date_str}_{time_str}.db"
             backup_path = os.path.join(backup_dir, backup_filename)
 
-        # Copy the database file
-        shutil.copy2(source_path, backup_path)
-        logger.info(f"Created backup: {backup_path}")
+        _sqlite_backup_file(source_path, backup_path)
+        logger.info("Created backup: %s", backup_path)
 
-        # Prune old backups if exceeding max
-        _prune_old_backups(db_name, max_backups)
+        retention = max(1, int(max_backups))
+        _prune_old_backups(safe_db_name, retention, data_dir=base_data_dir)
 
         stat = os.stat(backup_path)
         return {
@@ -218,124 +204,111 @@ def create_backup(db_name: str, max_backups: int = 3) -> Dict[str, Any]:
             "backup": {
                 "filename": backup_filename,
                 "path": backup_path,
-                "date": datetime.now().isoformat(),
-                "size_human": _format_file_size(stat.st_size),
+                "date": now.isoformat(),
+                "size_human": _format_file_size(float(stat.st_size)),
             },
         }
+    except Exception as exc:
+        logger.error("Failed to create backup for %s: %s", db_name, exc)
+        return {"status": "error", "message": str(exc)}
 
-    except Exception as e:
-        logger.error(f"Failed to create backup for {db_name}: {e}")
-        return {"status": "error", "message": str(e)}
 
-
-def _prune_old_backups(db_name: str, max_backups: int) -> None:
-    """Removes oldest backups exceeding the maximum retention count."""
-    backups = list_backups(db_name)
-
-    if len(backups) <= max_backups:
+def _prune_old_backups(
+    db_name: str, max_backups: int, data_dir: Optional[str] = None
+) -> None:
+    """Remove oldest backups exceeding ``max_backups`` retention."""
+    retention = max(1, int(max_backups))
+    backups = list_backups(db_name, data_dir=data_dir)
+    if len(backups) <= retention:
         return
 
-    # Remove oldest backups (list is sorted newest first)
-    for backup in backups[max_backups:]:
+    for backup in backups[retention:]:
         try:
             os.remove(backup["path"])
-            logger.info(f"Pruned old backup: {backup['filename']}")
-        except Exception as e:
-            logger.error(f"Failed to remove backup {backup['filename']}: {e}")
+            logger.info("Pruned old backup: %s", backup["filename"])
+        except OSError as exc:
+            logger.error("Failed to remove backup %s: %s", backup["filename"], exc)
 
 
-def restore_backup(backup_path: str, db_name: str) -> Dict[str, Any]:
+def restore_backup(
+    backup_path: str, db_name: str, data_dir: Optional[str] = None
+) -> Dict[str, Any]:
     """
-    Restores a backup by replacing the current database file.
+    Restore a validated backup file onto ``db_name``.
 
-    Args:
-        backup_path: Full path to the backup file
-        db_name: Target database filename to restore to
-
-    Returns:
-        Dict with status and message
+    Both ``backup_path`` and ``db_name`` must stay inside their allowed directories.
     """
+    safety_backup: Optional[str] = None
     try:
-        if not os.path.exists(backup_path):
+        base_data_dir = data_dir or get_data_dir()
+        backups_root = get_backups_root(base_data_dir)
+        safe_backup_path = ensure_within_directory(backup_path, backups_root)
+        if not os.path.isfile(safe_backup_path):
             return {"status": "error", "message": "Backup file not found"}
 
-        target_path = os.path.join(DATA_DIR, db_name)
+        safe_db_name = sanitize_db_filename(db_name)
+        target_path = ensure_within_directory(
+            os.path.join(base_data_dir, safe_db_name), base_data_dir
+        )
 
-        # Create a safety backup before restoring
-        if os.path.exists(target_path):
-            safety_backup = target_path + ".pre_restore"
-            shutil.copy2(target_path, safety_backup)
-            logger.info(f"Created safety backup: {safety_backup}")
+        if os.path.isfile(target_path):
+            safety_backup = f"{target_path}.pre_restore"
+            _sqlite_backup_file(target_path, safety_backup)
 
-        # Restore the backup
-        shutil.copy2(backup_path, target_path)
-        logger.info(f"Restored backup {backup_path} to {target_path}")
+        _sqlite_backup_file(safe_backup_path, target_path)
+        logger.info("Restored backup %s to %s", safe_backup_path, target_path)
+
+        if safety_backup and os.path.exists(safety_backup):
+            try:
+                os.remove(safety_backup)
+            except OSError:
+                pass
 
         return {
             "status": "success",
-            "message": f"Restored {os.path.basename(backup_path)} to {db_name}",
+            "message": f"Restored {os.path.basename(safe_backup_path)} to {safe_db_name}",
         }
+    except Exception as exc:
+        logger.error("Failed to restore backup: %s", exc)
+        return {"status": "error", "message": str(exc)}
 
-    except Exception as e:
-        logger.error(f"Failed to restore backup: {e}")
-        return {"status": "error", "message": str(e)}
 
-
-def delete_backup(backup_path: str) -> Dict[str, Any]:
-    """
-    Deletes a specific backup file.
-
-    Args:
-        backup_path: Full path to the backup file
-
-    Returns:
-        Dict with status and message
-    """
+def delete_backup(backup_path: str, data_dir: Optional[str] = None) -> Dict[str, Any]:
+    """Delete a backup file after verifying containment inside the backups root."""
     try:
-        if not os.path.exists(backup_path):
+        backups_root = get_backups_root(data_dir)
+        safe_backup_path = ensure_within_directory(backup_path, backups_root)
+
+        if not os.path.isfile(safe_backup_path):
             return {"status": "error", "message": "Backup file not found"}
 
-        # Security: ensure the path is within the backups directory
-        if not os.path.abspath(backup_path).startswith(os.path.abspath(BACKUP_DIR)):
-            return {"status": "error", "message": "Invalid backup path"}
-
-        os.remove(backup_path)
-        logger.info(f"Deleted backup: {backup_path}")
-
+        os.remove(safe_backup_path)
+        logger.info("Deleted backup: %s", safe_backup_path)
         return {
             "status": "success",
-            "message": f"Deleted {os.path.basename(backup_path)}",
+            "message": f"Deleted {os.path.basename(safe_backup_path)}",
         }
-
-    except Exception as e:
-        logger.error(f"Failed to delete backup: {e}")
-        return {"status": "error", "message": str(e)}
+    except ValueError:
+        return {"status": "error", "message": "Invalid backup path"}
+    except Exception as exc:
+        logger.error("Failed to delete backup: %s", exc)
+        return {"status": "error", "message": str(exc)}
 
 
 def run_auto_backup(
-    db_name: str, settings: Optional[Dict[str, Any]] = None
+    db_name: str,
+    settings: Optional[Dict[str, Any]] = None,
+    data_dir: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """
-    Runs automatic backup if enabled and due.
-
-    Args:
-        db_name: Database filename
-        settings: Backup settings dict (uses defaults if not provided)
-
-    Returns:
-        Backup result if backup was created, None otherwise
-    """
-    if settings is None:
-        settings = DEFAULT_BACKUP_SETTINGS
-
-    if not settings.get("enabled", True):
-        logger.debug("Auto-backup disabled")
+    """Run an automatic backup if enabled and due."""
+    effective = settings if settings is not None else DEFAULT_BACKUP_SETTINGS
+    if not effective.get("enabled", True):
         return None
 
-    frequency = settings.get("frequencyDays", 7)
-    max_backups = settings.get("maxBackups", 3)
+    frequency = max(1, int(effective.get("frequencyDays", 7)))
+    max_backups = max(1, int(effective.get("maxBackups", 3)))
 
-    if should_backup(db_name, frequency):
-        return create_backup(db_name, max_backups)
+    if should_backup(db_name, frequency, data_dir=data_dir):
+        return create_backup(db_name, max_backups, data_dir=data_dir)
 
     return None
