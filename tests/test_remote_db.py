@@ -280,7 +280,37 @@ def test_remote_proxy_smart_cache_and_immediate_write_through(tmp_path):
     assert img2.headers.get("X-UpNext-Proxy-Cache") == "HIT"
     assert adapter.call_counts[f"/images/{item_id}"] == 1
 
+    # Remote backup listing, creation, and restore via proxy
+    bk_dbs = local_client.get("/api/backups/databases")
+    assert bk_dbs.status_code == 200
+    assert bk_dbs.get_json()["activeDb"] == "library.db"
+
+    bk_create = local_client.post("/api/backups/library.db")
+    assert bk_create.status_code == 200
+    bk_data = bk_create.get_json()
+    assert bk_data["status"] == "success"
+    assert (remote_dir / "backups" / "library").is_dir()
+    assert not (local_dir / "backups").exists()
+
+    bk_list = local_client.get("/api/backups/library.db")
+    assert bk_list.status_code == 200
+    backups_list = bk_list.get_json()["backups"]
+    assert len(backups_list) == 1
+
     # Immediate delete write-through
     del_resp = local_client.delete(f"/api/items/{item_id}")
     assert del_resp.status_code == 200
     assert len(remote_client.get("/api/items").get_json()) == 1
+
+    # Restore backup on remote server and verify local cache invalidation
+    bk_restore = local_client.post(
+        "/api/backups/restore",
+        json={
+            "backup_path": backups_list[0]["path"],
+            "db_name": "library.db",
+            "force": True,
+        },
+    )
+    assert bk_restore.status_code == 200
+    assert bk_restore.get_json()["status"] == "success"
+    assert len(local_client.get("/api/items").get_json()) == 2

@@ -32,7 +32,13 @@ def list_backup_databases():
             }
             for db_name in all_dbs
         ]
-        return jsonify({"status": "success", "databases": result})
+        return jsonify(
+            {
+                "status": "success",
+                "databases": result,
+                "activeDb": current_app.config.get("ACTIVE_DB"),
+            }
+        )
     except Exception:
         logger.exception("Failed to list backup databases")
         return (

@@ -372,6 +372,8 @@ class RemoteProxyManager:
             return True
         if path == "/api/database/schema":
             return True
+        if path == "/api/backups" or path.startswith("/api/backups/"):
+            return True
         if path == "/api/admin/optimize-images":
             return True
         return False
@@ -670,7 +672,11 @@ class RemoteProxyManager:
                 mimetype="application/json",
             )
 
-        self.invalidate_data_cache(evict_images=path.startswith("/api/items"))
+        self.invalidate_data_cache(
+            evict_images=(
+                path.startswith("/api/items") or path == "/api/backups/restore"
+            )
+        )
         return self._build_flask_response(
             upstream.content, upstream.status_code, upstream.headers
         )

@@ -281,6 +281,20 @@ window.openBackupModal = async () => {
 		const dbListData = await dbListRes.json();
 		const dbStatus = await getDbStatus();
 
+		const isRemote = dbStatus.activeSource?.type === 'remote';
+		const activeRemote = isRemote
+			? (dbStatus.remoteServers || []).find((s) => s.id === dbStatus.activeSource?.id)
+			: null;
+		const sourceBadge = document.getElementById('backupSourceBadge');
+		if (sourceBadge) {
+			if (isRemote) {
+				sourceBadge.textContent = `Remote • ${activeRemote?.name || activeRemote?.url || 'Server'}`;
+				sourceBadge.classList.remove('hidden');
+			} else {
+				sourceBadge.classList.add('hidden');
+			}
+		}
+
 		const selector = document.getElementById('backupDbSelector');
 		if (selector && dbListData.status === 'success') {
 			const databases = dbListData.databases || [];
@@ -290,8 +304,11 @@ window.openBackupModal = async () => {
 				return `<option value="${escapeAttr(db.name)}">${label}${suffix}</option>`;
 			}).join('');
 
-			if (dbStatus.active && databases.some((d) => d.name === dbStatus.active)) {
-				selector.value = dbStatus.active;
+			const preferredDb = isRemote
+				? (dbListData.activeDb || activeRemote?.status?.activeDb || activeRemote?.remote_db)
+				: (dbListData.activeDb || dbStatus.active);
+			if (preferredDb && databases.some((d) => d.name === preferredDb)) {
+				selector.value = preferredDb;
 			}
 		}
 
@@ -362,7 +379,7 @@ window.loadBackupsForDb = async (dbName) => {
 							<div class="text-xs text-zinc-500 dark:text-zinc-400">${escapeHtml(backup.size_human || '')}</div>
 						</div>
 					</div>
-					<div class="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+					<div class="flex items-center gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
 						<button data-backup-path="${escapeAttr(String(backup.path || '').replace(/\\/g, '/'))}" data-db-name="${escapeAttr(dbName)}"
 							onclick="window.restoreBackupConfirm(this.dataset.backupPath, this.dataset.dbName)"
 							class="p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors" title="Restore">
