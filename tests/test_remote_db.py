@@ -314,3 +314,25 @@ def test_remote_proxy_smart_cache_and_immediate_write_through(tmp_path):
     assert bk_restore.status_code == 200
     assert bk_restore.get_json()["status"] == "success"
     assert len(local_client.get("/api/items").get_json()) == 2
+
+    # Multi-DB remote switching via remote_db parameter
+    assert (
+        remote_client.post(
+            "/api/database/create", json={"db_name": "showcase"}
+        ).status_code
+        == 200
+    )
+    server_id = add_resp.get_json()["server"]["id"]
+    switch_resp = local_client.post(
+        "/api/database/select",
+        json={
+            "source_type": "remote",
+            "remote_id": server_id,
+            "remote_db": "showcase.db",
+        },
+    )
+    assert switch_resp.status_code == 200
+    assert local_client.get("/api/items").get_json() == []
+    status_after = local_client.get("/api/database/status?probe=1").get_json()
+    assert status_after["activeSource"]["remote_db"] == "showcase.db"
+    assert "showcase.db" in status_after["remoteServers"][0]["status"]["availableDbs"]

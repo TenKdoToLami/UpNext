@@ -152,6 +152,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
     app.config["ACTIVE_SOURCE_TYPE"] = "local"
     app.config["REMOTE_SERVER_URL"] = None
     app.config["ACTIVE_REMOTE_ID"] = None
+    app.config["ACTIVE_REMOTE_DB"] = None
 
     active_source = config_data.get("active_source")
     if isinstance(active_source, dict) and active_source.get("type") == "remote":
@@ -169,6 +170,9 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
             app.config["ACTIVE_SOURCE_TYPE"] = "remote"
             app.config["REMOTE_SERVER_URL"] = matched["url"]
             app.config["ACTIVE_REMOTE_ID"] = matched["id"]
+            app.config["ACTIVE_REMOTE_DB"] = active_source.get(
+                "remote_db"
+            ) or matched.get("remote_db")
 
     with app.app_context():
         db.create_all()

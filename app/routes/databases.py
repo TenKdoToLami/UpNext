@@ -64,7 +64,7 @@ def _activate_local_database(db_name: str, data_dir: str) -> None:
         db.create_all()
 
 
-def _activate_remote_database(entry: dict) -> None:
+def _activate_remote_database(entry: dict, target_db: str | None = None) -> None:
     """Activate remote proxy mode pointing at a verified UpNext server."""
     proxy = current_app.extensions.get("remote_proxy")
     if proxy is not None:
@@ -79,6 +79,7 @@ def _activate_remote_database(entry: dict) -> None:
         current_app.config["ACTIVE_SOURCE_TYPE"] = "remote"
         current_app.config["REMOTE_SERVER_URL"] = entry["url"]
         current_app.config["ACTIVE_REMOTE_ID"] = entry["id"]
+        current_app.config["ACTIVE_REMOTE_DB"] = target_db or entry.get("remote_db")
 
 
 @bp.route("/handshake", methods=["GET"])
@@ -128,6 +129,7 @@ def get_db_status():
             "type": "remote",
             "id": active_remote_id,
             "url": current_app.config.get("REMOTE_SERVER_URL"),
+            "remote_db": current_app.config.get("ACTIVE_REMOTE_DB"),
         }
     else:
         active_source = {
@@ -199,7 +201,16 @@ def select_database():
         ):
             return jsonify({"status": "error", "message": probe["message"]}), 400
 
-        target_db = entry.get("remote_db")
+        requested_db = payload.get("remote_db")
+        if requested_db:
+            try:
+                requested_db = sanitize_db_filename(str(requested_db))
+            except ValueError as exc:
+                return jsonify({"status": "error", "message": str(exc)}), 400
+        else:
+            requested_db = None
+
+        target_db = requested_db or entry.get("remote_db")
         if (
             target_db
             and target_db != probe.get("activeDb")
@@ -244,9 +255,16 @@ def select_database():
                     502,
                 )
 
-        _activate_remote_database(entry)
+        active_remote_db = target_db or probe.get("activeDb") or DEFAULT_DB_NAME
+        _activate_remote_database(entry, target_db=active_remote_db)
         save_config(
-            {"active_source": {"type": "remote", "id": entry["id"]}},
+            {
+                "active_source": {
+                    "type": "remote",
+                    "id": entry["id"],
+                    "remote_db": active_remote_db,
+                }
+            },
             data_dir=data_dir,
         )
         logger.info(
@@ -548,8 +566,7 @@ def add_remote_database():
     if not raw_name:
         from urllib.parse import urlparse
 
-        host_label = urlparse(normalized_url).hostname or normalized_url
-        raw_name = f"{host_label} ({target_db})"
+        raw_name = urlparse(normalized_url).hostname or normalized_url
 
     data_dir = get_data_dir()
     config = load_config(data_dir=data_dir)
@@ -558,15 +575,12 @@ def add_remote_database():
     ]
 
     existing = next(
-        (
-            item
-            for item in remote_servers
-            if item.get("url") == normalized_url and item.get("remote_db") == target_db
-        ),
+        (item for item in remote_servers if item.get("url") == normalized_url),
         None,
     )
     if existing is not None:
         existing["name"] = raw_name
+        existing["remote_db"] = target_db
         entry = existing
     else:
         entry = {
@@ -580,8 +594,12 @@ def add_remote_database():
     save_payload: dict = {"remote_servers": remote_servers}
     connect_now = payload.get("connect", True)
     if connect_now:
-        _activate_remote_database(entry)
-        save_payload["active_source"] = {"type": "remote", "id": entry["id"]}
+        _activate_remote_database(entry, target_db=target_db)
+        save_payload["active_source"] = {
+            "type": "remote",
+            "id": entry["id"],
+            "remote_db": target_db,
+        }
 
     save_config(save_payload, data_dir=data_dir)
     return jsonify(

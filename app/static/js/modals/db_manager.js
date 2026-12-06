@@ -151,55 +151,97 @@ export async function checkDatabaseSelection(forceRender = false) {
 		` : '';
 
 		const remoteHtml = remoteServers.map((srv) => {
-			const isActive = activeSource.type === 'remote' && activeSource.id === srv.id;
 			const probe = srv.status;
-			let badgeHtml = '';
-			if (probe) {
-				if (probe.ready) {
-					badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">R/W Ready</span>';
-				} else if (!probe.reachable) {
-					badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">Offline</span>';
-				} else if (!probe.schemaCompatible) {
-					badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Version Mismatch</span>';
-				} else {
-					badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Read-Only</span>';
+			const serverLabel = srv.name || srv.url;
+			const remoteDbs = (probe?.ready && Array.isArray(probe.availableDbs) && probe.availableDbs.length > 0)
+				? probe.availableDbs
+				: (srv.remote_db ? [srv.remote_db] : []);
+
+			if (!probe?.ready || remoteDbs.length === 0) {
+				let statusBadge = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-zinc-500/10 text-zinc-500 border border-zinc-500/20">Unverified</span>';
+				if (probe) {
+					if (!probe.reachable) {
+						statusBadge = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">Offline</span>';
+					} else if (!probe.schemaCompatible) {
+						statusBadge = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Version Mismatch</span>';
+					} else if (!probe.writable) {
+						statusBadge = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Read-Only</span>';
+					}
 				}
-			}
-
-			return `
-			<div class="group relative flex items-center justify-between gap-3 w-full p-2 pr-2 rounded-2xl bg-white dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 dark:hover:border-indigo-500 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 overflow-hidden">
-				<button onclick="window.handleRemoteDbSelect('${escapeAttr(srv.id)}', this)"
-					class="flex-grow text-left px-4 py-3 flex items-center gap-4 relative z-10 min-w-0">
-					<div class="icon-container w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 flex-shrink-0 flex items-center justify-center text-indigo-500 group-hover:bg-indigo-500 group-hover:text-white transition-colors">
-						<i data-lucide="server" class="w-5 h-5"></i>
-					</div>
-					<div class="flex flex-col flex-grow min-w-0">
-						<div class="flex items-center gap-2 min-w-0">
-							<span class="font-bold text-zinc-700 dark:text-zinc-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors text-base truncate">${escapeHtml(srv.name || srv.url)}</span>
-							${badgeHtml}
+				return `
+				<div class="group relative flex items-center justify-between gap-3 w-full p-2 pr-2 rounded-2xl bg-white dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+					<button onclick="window.handleRemoteDbSelect('${escapeAttr(srv.id)}', '${escapeAttr(srv.remote_db || '')}', this)"
+						class="flex-grow text-left px-4 py-3 flex items-center gap-4 relative z-10 min-w-0">
+						<div class="icon-container w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-900 flex-shrink-0 flex items-center justify-center text-zinc-400">
+							<i data-lucide="server" class="w-5 h-5"></i>
 						</div>
-						<span class="text-[11px] text-zinc-400 font-mono truncate">${escapeHtml(srv.url)}${srv.remote_db ? ` • ${escapeHtml(srv.remote_db)}` : ''}</span>
-					</div>
-				</button>
-
-				<div class="flex items-center gap-2 pr-2 shrink-0">
-					${isActive ? `
-						<span class="flex-shrink-0 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-500/20">
-							<i data-lucide="check" class="w-3 h-3"></i> Active
-						</span>
-					` : ''}
+						<div class="flex flex-col flex-grow min-w-0">
+							<div class="flex items-center gap-2 min-w-0">
+								<span class="font-bold text-zinc-700 dark:text-zinc-200 text-lg truncate">${escapeHtml(serverLabel)}</span>
+								${statusBadge}
+							</div>
+							<span class="text-xs text-zinc-400 font-mono truncate">${escapeHtml(srv.url)}</span>
+						</div>
+					</button>
 					${canManageRemote ? `
-						<button onclick="window.handleRemoveRemoteDb('${escapeAttr(srv.id)}', '${escapeAttr(srv.name || srv.url)}')"
-							class="p-2 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors opacity-0 group-hover:opacity-100"
+						<button onclick="window.handleRemoveRemoteDb('${escapeAttr(srv.id)}', '${escapeAttr(serverLabel)}')"
+							class="p-2 mr-2 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
 							title="Unlink Remote Server">
 							<i data-lucide="unlink" class="w-4 h-4"></i>
 						</button>
 					` : ''}
-					${!isActive ? `<i data-lucide="chevron-right" class="w-5 h-5 text-zinc-300 dark:text-zinc-700 group-hover:text-indigo-400 group-hover:translate-x-1 transition-all"></i>` : ''}
-				</div>
-			</div>
-		`;
+				</div>`;
+			}
+
+			const activeRemoteDb = activeSource.remote_db || probe.activeDb || srv.remote_db;
+			return remoteDbs.map((dbName) => {
+				const isActive = activeSource.type === 'remote'
+					&& activeSource.id === srv.id
+					&& activeRemoteDb === dbName;
+				return `
+				<div class="group relative flex items-center justify-between gap-3 w-full p-2 pr-2 rounded-2xl bg-white dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 dark:hover:border-indigo-500 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 overflow-hidden">
+					<button onclick="window.handleRemoteDbSelect('${escapeAttr(srv.id)}', '${escapeAttr(dbName)}', this)"
+						class="flex-grow text-left px-4 py-3 flex items-center gap-4 relative z-10 min-w-0">
+						<div class="icon-container w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 flex-shrink-0 flex items-center justify-center text-indigo-500 group-hover:bg-indigo-500 group-hover:text-white transition-colors">
+							<i data-lucide="database" class="w-5 h-5"></i>
+						</div>
+						<div class="flex flex-col flex-grow min-w-0">
+							<div class="flex items-center gap-2 min-w-0">
+								<span class="font-bold text-zinc-700 dark:text-zinc-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors text-lg truncate">${escapeHtml(dbName.replace(/\.db$/i, ''))}</span>
+								<span class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+									<i data-lucide="globe" class="w-2.5 h-2.5"></i> Remote • ${escapeHtml(serverLabel)}
+								</span>
+							</div>
+							<span class="text-xs text-zinc-400 font-mono truncate">${escapeHtml(dbName)}</span>
+						</div>
+					</button>
+
+					<div class="flex items-center gap-2 pr-2 shrink-0">
+						${isActive ? `
+							<span class="flex-shrink-0 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-500/20">
+								<i data-lucide="check" class="w-3 h-3"></i> Active
+							</span>
+						` : `
+							<i data-lucide="chevron-right" class="w-5 h-5 text-zinc-300 dark:text-zinc-700 group-hover:text-indigo-400 group-hover:translate-x-1 transition-all"></i>
+						`}
+					</div>
+				</div>`;
+			}).join('');
 		}).join('');
+
+		const linkedServersBar = (remoteServers.length > 0 && canManageRemote) ? `
+			<div class="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+				${remoteServers.map((srv) => `
+					<button type="button" onclick="window.handleRemoveRemoteDb('${escapeAttr(srv.id)}', '${escapeAttr(srv.name || srv.url)}')"
+						class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800/80 text-zinc-500 dark:text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 border border-zinc-200 dark:border-zinc-700/60 transition-colors"
+						title="Unlink remote server ${escapeAttr(srv.url)}">
+						<i data-lucide="server" class="w-3 h-3"></i>
+						<span>${escapeHtml(srv.name || srv.url)}</span>
+						<i data-lucide="x" class="w-3 h-3 opacity-70"></i>
+					</button>
+				`).join('')}
+			</div>
+		` : '';
 
 		const localHtml = available.map((db) => {
 			const isActive = activeSource.type !== 'remote' && db === active;
@@ -234,7 +276,7 @@ export async function checkDatabaseSelection(forceRender = false) {
 		`;
 		}).join('');
 
-		container.innerHTML = alertBannerHtml + remoteHtml + localHtml;
+		container.innerHTML = alertBannerHtml + localHtml + remoteHtml + linkedServersBar;
 
 		footer.innerHTML = `
 			${canManageRemote ? `
@@ -497,7 +539,7 @@ export async function submitRemoteDb() {
 	}
 }
 
-export async function handleRemoteDbSelect(remoteId, btnElement) {
+export async function handleRemoteDbSelect(remoteId, remoteDb, btnElement) {
 	cancelPendingSave();
 
 	if (btnElement) {
@@ -506,7 +548,11 @@ export async function handleRemoteDbSelect(remoteId, btnElement) {
 	}
 
 	try {
-		const res = await selectDatabase({ source_type: 'remote', remote_id: remoteId });
+		const res = await selectDatabase({
+			source_type: 'remote',
+			remote_id: remoteId,
+			remote_db: remoteDb || undefined
+		});
 		if (res.status === 'success') {
 			await loadItems();
 			window.refreshLibraryUI?.();
