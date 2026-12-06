@@ -21,24 +21,66 @@ async function requestJson(url, options = {}) {
 	return data;
 }
 
-export async function getDbStatus() {
+export async function getDbStatus(probe = false) {
 	try {
-		return await requestJson('/api/database/status');
+		return await requestJson(`/api/database/status${probe ? '?probe=1' : ''}`);
 	} catch (e) {
 		console.error('Failed to fetch DB status:', e);
-		return { needsSelection: false, available: [] };
+		return { needsSelection: false, available: [], remoteServers: [] };
 	}
 }
 
-export async function selectDatabase(dbName) {
+export async function selectDatabase(target) {
+	const payload = typeof target === 'object' && target !== null
+		? target
+		: { db_name: target };
 	try {
 		return await requestJson('/api/database/select', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ db_name: dbName })
+			body: JSON.stringify(payload)
 		});
 	} catch (e) {
 		console.error('Failed to select DB:', e);
+		return { status: 'error', message: e.message };
+	}
+}
+
+export async function testRemoteDatabase(url) {
+	try {
+		return await requestJson('/api/database/remote/test', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ url })
+		});
+	} catch (e) {
+		console.error('Failed to test remote DB:', e);
+		return { reachable: false, ready: false, message: e.message };
+	}
+}
+
+export async function addRemoteDatabase({ url, name, remote_db, connect = true }) {
+	try {
+		return await requestJson('/api/database/remote/add', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ url, name, remote_db, connect })
+		});
+	} catch (e) {
+		console.error('Failed to add remote DB:', e);
+		return { status: 'error', message: e.message };
+	}
+}
+
+export async function removeRemoteDatabase(id) {
+	try {
+		return await requestJson('/api/database/remote/remove', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ id })
+		});
+	} catch (e) {
+		console.error('Failed to remove remote DB:', e);
 		return { status: 'error', message: e.message };
 	}
 }

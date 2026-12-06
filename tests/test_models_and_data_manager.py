@@ -141,13 +141,9 @@ def test_items_api_crud_and_duplicate_check(client, sample_item_payload):
 
 
 def test_index_asset_cache_sync_headers(client):
-    """Index HTML should emit Clear-Site-Data cache invalidation once per asset version."""
+    """Index HTML should emit no-cache headers and versioned static asset URLs."""
     first = client.get("/")
     assert first.status_code == 200
     assert first.headers.get("Cache-Control") == "no-cache"
-    assert first.headers.get("Clear-Site-Data") == '"cache"'
+    assert "Clear-Site-Data" not in first.headers
     assert "?v=" in first.data.decode("utf-8")
-
-    second = client.get("/")
-    assert second.status_code == 200
-    assert second.headers.get("Clear-Site-Data") is None

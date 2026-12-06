@@ -79,6 +79,34 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
 
     register_security_hooks(app)
 
+    from app.services.remote_db import RemoteProxyManager
+
+    remote_proxy = RemoteProxyManager(app)
+    app.extensions["remote_proxy"] = remote_proxy
+
+    @app.before_request
+    def proxy_remote_requests():
+        return remote_proxy.handle_request()
+
+    @app.after_request
+    def compress_api_json(response):
+        if (
+            request.path.startswith("/api/")
+            and response.status_code == 200
+            and not response.direct_passthrough
+            and "Content-Encoding" not in response.headers
+            and "gzip" in (request.headers.get("Accept-Encoding") or "").lower()
+            and "application/json" in (response.mimetype or "")
+        ):
+            raw_data = response.get_data()
+            if len(raw_data) > 1024:
+                compressed = gzip.compress(raw_data, compresslevel=6)
+                response.set_data(compressed)
+                response.headers["Content-Encoding"] = "gzip"
+                response.headers["Content-Length"] = str(len(compressed))
+                response.headers.add("Vary", "Accept-Encoding")
+        return response
+
     from app import models  # noqa: F401
     from app.database import db
     from app.routes import (
@@ -115,8 +143,32 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
     )
 
     config_data = load_config(data_dir=data_dir)
-    has_choice = "last_db" in config_data or "active_db" in config_data
+    has_choice = (
+        "last_db" in config_data
+        or "active_db" in config_data
+        or "active_source" in config_data
+    )
     app.config["NEEDS_DB_SELECTION"] = len(dbs) > 1 and not has_choice
+    app.config["ACTIVE_SOURCE_TYPE"] = "local"
+    app.config["REMOTE_SERVER_URL"] = None
+    app.config["ACTIVE_REMOTE_ID"] = None
+
+    active_source = config_data.get("active_source")
+    if isinstance(active_source, dict) and active_source.get("type") == "remote":
+        remote_id = active_source.get("id")
+        remote_servers = config_data.get("remote_servers") or []
+        matched = next(
+            (
+                item
+                for item in remote_servers
+                if isinstance(item, dict) and item.get("id") == remote_id
+            ),
+            None,
+        )
+        if matched and matched.get("url"):
+            app.config["ACTIVE_SOURCE_TYPE"] = "remote"
+            app.config["REMOTE_SERVER_URL"] = matched["url"]
+            app.config["ACTIVE_REMOTE_ID"] = matched["id"]
 
     with app.app_context():
         db.create_all()

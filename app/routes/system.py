@@ -63,6 +63,8 @@ def update_config():
 
     sanitized = dict(data)
     sanitized.pop("apiKeys", None)
+    sanitized.pop("remote_servers", None)
+    sanitized.pop("active_source", None)
 
     if "last_db" in sanitized:
         try:
@@ -138,6 +140,9 @@ def shutdown_app():
         )
 
     try:
+        remote_proxy = current_app.extensions.get("remote_proxy")
+        if remote_proxy is not None:
+            remote_proxy.close()
         db.session.remove()
         db.engine.dispose()
     except Exception:
@@ -180,6 +185,9 @@ def optimize_images():
 
     db_path = get_active_db_path()
     try:
+        remote_proxy = current_app.extensions.get("remote_proxy")
+        if remote_proxy is not None:
+            remote_proxy.close()
         db.session.remove()
         db.engine.dispose()
     except Exception:

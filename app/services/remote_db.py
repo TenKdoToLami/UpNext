@@ -1,0 +1,676 @@
+"""Remote UpNext server handshake, validation, smart session cache, and reverse proxy."""
+
+import hashlib
+import logging
+import os
+import sqlite3
+import threading
+import time
+from collections import OrderedDict
+from typing import Any, Dict, Optional, Tuple
+from urllib.parse import urlparse
+
+import requests
+from flask import Flask, Response, current_app, request, stream_with_context
+from sqlalchemy import text
+
+from app.config import get_active_db_path, get_data_dir, list_available_databases
+from app.database import Base, db
+
+logger = logging.getLogger(__name__)
+
+_LOCALHOST_ADDRS = frozenset({"127.0.0.1", "::1", "localhost"})
+_HOP_BY_HOP_REQUEST_HEADERS = frozenset(
+    {
+        "host",
+        "origin",
+        "referer",
+        "content-length",
+        "connection",
+        "transfer-encoding",
+        "accept-encoding",
+    }
+)
+_HOP_BY_HOP_RESPONSE_HEADERS = frozenset(
+    {
+        "connection",
+        "keep-alive",
+        "proxy-authenticate",
+        "proxy-authorization",
+        "te",
+        "trailers",
+        "transfer-encoding",
+        "upgrade",
+        "content-encoding",
+        "content-length",
+    }
+)
+_CACHEABLE_JSON_PATHS = frozenset(
+    {
+        "/api/items",
+        "/api/items/check",
+        "/api/tags",
+        "/api/releases",
+        "/api/releases/upcoming",
+        "/api/releases/overdue",
+        "/api/database/schema",
+    }
+)
+
+_MAX_IMAGE_CACHE_ITEMS = 250
+_MAX_IMAGE_CACHE_BYTES = 64 * 1024 * 1024
+_MAX_SINGLE_IMAGE_BYTES = 10 * 1024 * 1024
+_VALIDATION_TTL_SECONDS = 5.0
+
+
+def compute_schema_signature() -> str:
+    """Compute a deterministic 12-character SHA-256 digest of the ORM schema."""
+    import app.models  # noqa: F401
+
+    parts = []
+    for table in Base.metadata.sorted_tables:
+        cols = sorted((col.name, str(col.type)) for col in table.columns)
+        parts.append(f"{table.name}:{cols}")
+    digest = hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+    return digest[:12]
+
+
+def is_local_client_request() -> bool:
+    """Return True when the request originates from loopback or test mode."""
+    if current_app.config.get("TESTING"):
+        return True
+    remote_addr = (request.remote_addr or "").strip().lower()
+    return remote_addr in _LOCALHOST_ADDRS
+
+
+def normalize_remote_url(raw_url: str, local_host_header: Optional[str] = None) -> str:
+    """
+    Validate and normalize a remote UpNext server URL.
+
+    Allows LAN, Tailscale, and reverse-proxy subpath URLs while rejecting
+    non-HTTP schemes, embedded credentials, query/fragment parts, and self-loops.
+    """
+    if not isinstance(raw_url, str):
+        raise ValueError("Server URL must be a string")
+
+    cleaned = raw_url.strip().rstrip("/")
+    if not cleaned:
+        raise ValueError("Server URL is required")
+
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Only valid http:// or https:// URLs are allowed")
+    if parsed.username or parsed.password:
+        raise ValueError("Embedded credentials in URL are not permitted")
+    if parsed.query or parsed.fragment:
+        raise ValueError("Server URL must not contain query parameters or fragments")
+
+    if local_host_header:
+        local_parsed = urlparse(f"http://{local_host_header.strip()}")
+        local_host = (local_parsed.hostname or "").lower()
+        local_port = local_parsed.port or 80
+        remote_host = parsed.hostname.lower()
+        remote_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        if (
+            local_host
+            and remote_host == local_host
+            and remote_port == local_port
+            and not parsed.path
+        ):
+            raise ValueError("Cannot link UpNext to itself")
+
+    return cleaned
+
+
+def _compute_local_revision(db_path: str, is_memory: bool) -> str:
+    """Compute a lightweight revision hash for the active SQLite database."""
+    parts = []
+    if not is_memory and os.path.isfile(db_path):
+        try:
+            st = os.stat(db_path)
+            parts.append(f"f:{st.st_mtime_ns}:{st.st_size}")
+        except OSError:
+            pass
+
+    try:
+        with db.engine.connect() as conn:
+            items_row = conn.execute(
+                text("SELECT COUNT(*), COALESCE(MAX(updated_at), '') FROM media_items")
+            ).first()
+            tags_row = conn.execute(
+                text(
+                    "SELECT COUNT(*), COALESCE(MAX(name), ''), "
+                    "COALESCE(MAX(color), '') FROM tag_meta"
+                )
+            ).first()
+            rel_row = conn.execute(
+                text(
+                    "SELECT COUNT(*), COALESCE(MAX(id), 0), "
+                    "COALESCE(SUM(CASE WHEN notification_sent THEN 1 ELSE 0 END), 0) "
+                    "FROM media_releases"
+                )
+            ).first()
+            parts.append(f"i:{tuple(items_row or ())}")
+            parts.append(f"t:{tuple(tags_row or ())}")
+            parts.append(f"r:{tuple(rel_row or ())}")
+    except Exception:
+        parts.append("q:err")
+
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:16]
+
+
+def inspect_local_db_health(app: Flask) -> Dict[str, Any]:
+    """Inspect local SQLite existence, read/write permissions, schema, and revision."""
+    db_path = get_active_db_path()
+    is_memory = db_path == ":memory:"
+    exists = True if is_memory else os.path.isfile(db_path)
+
+    readable = False
+    if exists:
+        try:
+            with db.engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            readable = True
+        except Exception:
+            readable = False
+
+    writable = False
+    if is_memory:
+        writable = readable
+    elif exists and readable:
+        parent_dir = os.path.dirname(db_path) or "."
+        if os.access(db_path, os.R_OK | os.W_OK) and os.access(parent_dir, os.W_OK):
+            conn: Optional[sqlite3.Connection] = None
+            try:
+                conn = sqlite3.connect(db_path, timeout=2.0)
+                conn.execute("BEGIN IMMEDIATE;")
+                conn.execute("ROLLBACK;")
+                writable = True
+            except Exception:
+                writable = False
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
+    revision = _compute_local_revision(db_path, is_memory) if readable else ""
+
+    return {
+        "service": "UpNext",
+        "appVersion": str(app.config.get("APP_VERSION", "1.3.0")),
+        "schemaSignature": compute_schema_signature(),
+        "activeDb": app.config.get("ACTIVE_DB"),
+        "availableDbs": list_available_databases(data_dir=get_data_dir()),
+        "exists": exists,
+        "readable": readable,
+        "writable": writable,
+        "revision": revision,
+    }
+
+
+def probe_remote_server(
+    base_url: str,
+    local_app: Flask,
+    session: Optional[requests.Session] = None,
+) -> Dict[str, Any]:
+    """Probe a remote UpNext server for reachability, DB permissions, and schema match."""
+    local_app_version = str(local_app.config.get("APP_VERSION", "1.3.0"))
+    local_schema = compute_schema_signature()
+    target = f"{base_url.rstrip('/')}/api/database/handshake"
+    headers = {"Accept": "application/json", "Accept-Encoding": "gzip"}
+
+    try:
+        if session is not None:
+            resp = session.get(target, headers=headers, timeout=(2.5, 5.0))
+        else:
+            resp = requests.get(target, headers=headers, timeout=(2.5, 5.0))
+    except requests.RequestException as exc:
+        return {
+            "reachable": False,
+            "exists": False,
+            "readable": False,
+            "writable": False,
+            "schemaCompatible": False,
+            "remoteAppVersion": "",
+            "localAppVersion": local_app_version,
+            "remoteSchemaSignature": "",
+            "localSchemaSignature": local_schema,
+            "activeDb": "",
+            "availableDbs": [],
+            "revision": "",
+            "ready": False,
+            "message": f"Server unreachable: {exc}",
+        }
+
+    if resp.status_code != 200:
+        return {
+            "reachable": False,
+            "exists": False,
+            "readable": False,
+            "writable": False,
+            "schemaCompatible": False,
+            "remoteAppVersion": "",
+            "localAppVersion": local_app_version,
+            "remoteSchemaSignature": "",
+            "localSchemaSignature": local_schema,
+            "activeDb": "",
+            "availableDbs": [],
+            "revision": "",
+            "ready": False,
+            "message": f"Server returned HTTP {resp.status_code}",
+        }
+
+    try:
+        data = resp.json()
+    except ValueError:
+        data = None
+
+    if not isinstance(data, dict) or data.get("service") != "UpNext":
+        return {
+            "reachable": False,
+            "exists": False,
+            "readable": False,
+            "writable": False,
+            "schemaCompatible": False,
+            "remoteAppVersion": "",
+            "localAppVersion": local_app_version,
+            "remoteSchemaSignature": "",
+            "localSchemaSignature": local_schema,
+            "activeDb": "",
+            "availableDbs": [],
+            "revision": "",
+            "ready": False,
+            "message": "Target URL is not a compatible UpNext server",
+        }
+
+    exists = bool(data.get("exists"))
+    readable = bool(data.get("readable"))
+    writable = bool(data.get("writable"))
+    remote_schema = str(data.get("schemaSignature") or "")
+    remote_version = str(data.get("appVersion") or "")
+    schema_ok = bool(remote_schema and remote_schema == local_schema)
+    ready = exists and readable and writable and schema_ok
+
+    if not exists:
+        message = "Remote database file does not exist"
+    elif not readable:
+        message = "Remote database is not readable"
+    elif not writable:
+        message = "Remote database is read-only"
+    elif not schema_ok:
+        message = (
+            f"Database schema/version mismatch (local {local_app_version}, "
+            f"remote {remote_version or 'unknown'})"
+        )
+    else:
+        message = "Connected: database exists, read/write verified, schema compatible"
+
+    return {
+        "reachable": True,
+        "exists": exists,
+        "readable": readable,
+        "writable": writable,
+        "schemaCompatible": schema_ok,
+        "remoteAppVersion": remote_version,
+        "localAppVersion": local_app_version,
+        "remoteSchemaSignature": remote_schema,
+        "localSchemaSignature": local_schema,
+        "activeDb": str(data.get("activeDb") or ""),
+        "availableDbs": list(data.get("availableDbs") or []),
+        "revision": str(data.get("revision") or ""),
+        "ready": ready,
+        "message": message,
+    }
+
+
+class RemoteProxyManager:
+    """Manages pooled HTTP forwarding, smart revision-based RAM caching, and write-through."""
+
+    def __init__(self, app: Flask) -> None:
+        self.app = app
+        self._lock = threading.RLock()
+        self._session: Optional[requests.Session] = None
+        self._json_cache: Dict[Tuple[str, str], Tuple[bytes, int, str]] = {}
+        self._image_cache: "OrderedDict[Tuple[str, str], Tuple[bytes, str, str]]" = (
+            OrderedDict()
+        )
+        self._image_cache_bytes = 0
+        self._known_revision: Optional[str] = None
+        self._last_validated_at: float = 0.0
+
+    def get_session(self) -> requests.Session:
+        """Return or lazily create the pooled requests.Session."""
+        with self._lock:
+            if self._session is None:
+                self._session = requests.Session()
+            return self._session
+
+    def set_session(self, session: requests.Session) -> None:
+        """Replace the underlying requests.Session (primarily for testing)."""
+        with self._lock:
+            if self._session is not None and self._session is not session:
+                try:
+                    self._session.close()
+                except Exception:
+                    pass
+            self._session = session
+
+    @staticmethod
+    def should_proxy_path(path: str) -> bool:
+        """Return True if the request path belongs to remote library data/media."""
+        if path.startswith("/images/"):
+            return True
+        if path == "/api/items" or path.startswith("/api/items/"):
+            return True
+        if path == "/api/tags" or path.startswith("/api/tags/"):
+            return True
+        if path == "/api/releases" or path.startswith("/api/releases/"):
+            return True
+        if path == "/api/export" or path.startswith("/api/export/"):
+            return True
+        if path == "/api/database/schema":
+            return True
+        if path == "/api/admin/optimize-images":
+            return True
+        return False
+
+    def invalidate_data_cache(self, evict_images: bool = False) -> None:
+        """Clear cached JSON responses (and optionally images) after a mutation."""
+        with self._lock:
+            self._json_cache.clear()
+            self._known_revision = None
+            self._last_validated_at = 0.0
+            if evict_images:
+                self._image_cache.clear()
+                self._image_cache_bytes = 0
+
+    def close(self) -> None:
+        """Clear all caches and close the pooled HTTP session."""
+        with self._lock:
+            self._json_cache.clear()
+            self._image_cache.clear()
+            self._image_cache_bytes = 0
+            self._known_revision = None
+            self._last_validated_at = 0.0
+            if self._session is not None:
+                try:
+                    self._session.close()
+                except Exception:
+                    pass
+                self._session = None
+
+    def _extract_image_version(self, path: str) -> str:
+        """Extract cache-busting ?v= token from query args or inline path."""
+        v_arg = request.args.get("v")
+        if v_arg:
+            return str(v_arg)
+        if "?" in path:
+            _, tail = path.split("?", 1)
+            if "v=" in tail:
+                return tail
+        return ""
+
+    def _forward_headers(self) -> Dict[str, str]:
+        """Build sanitized upstream request headers."""
+        headers: Dict[str, str] = {"Accept-Encoding": "gzip"}
+        for key, value in request.headers.items():
+            if key.lower() not in _HOP_BY_HOP_REQUEST_HEADERS:
+                headers[key] = value
+        return headers
+
+    def _build_flask_response(
+        self,
+        body: bytes,
+        status: int,
+        upstream_headers: Any,
+        cache_header: Optional[str] = None,
+    ) -> Response:
+        """Construct a Flask Response preserving safe upstream headers."""
+        content_type = (
+            upstream_headers.get("Content-Type", "application/octet-stream")
+            if upstream_headers
+            else "application/octet-stream"
+        )
+        resp = Response(body, status=status, mimetype=content_type)
+        if upstream_headers:
+            for key, value in upstream_headers.items():
+                if (
+                    key.lower() not in _HOP_BY_HOP_RESPONSE_HEADERS
+                    and key.lower() != "content-type"
+                ):
+                    resp.headers[key] = value
+        if cache_header:
+            resp.headers["X-UpNext-Proxy-Cache"] = cache_header
+        return resp
+
+    def _fetch_remote_revision(self, remote_url: str) -> Optional[str]:
+        """Fetch lightweight revision token from the remote server handshake."""
+        try:
+            resp = self.get_session().get(
+                f"{remote_url}/api/database/handshake",
+                headers={"Accept": "application/json", "Accept-Encoding": "gzip"},
+                timeout=(2.0, 4.0),
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                if isinstance(data, dict):
+                    return str(data.get("revision") or "")
+        except Exception:
+            return None
+        return None
+
+    def _handle_image_get(self, remote_url: str, path: str) -> Response:
+        """Serve /images/<id> from LRU RAM cache when versioned, or fetch upstream."""
+        version_token = self._extract_image_version(path)
+        cache_key = (path, version_token)
+
+        if version_token:
+            with self._lock:
+                cached = self._image_cache.get(cache_key)
+                if cached is not None:
+                    self._image_cache.move_to_end(cache_key)
+                    body, mime, cache_ctrl = cached
+                    resp = Response(body, status=200, mimetype=mime)
+                    if cache_ctrl:
+                        resp.headers["Cache-Control"] = cache_ctrl
+                    resp.headers["X-UpNext-Proxy-Cache"] = "HIT"
+                    return resp
+
+        target = f"{remote_url}{request.full_path.rstrip('?')}"
+        try:
+            upstream = self.get_session().get(
+                target, headers=self._forward_headers(), timeout=(3.0, 20.0)
+            )
+        except requests.RequestException as exc:
+            return Response(
+                f'{{"status":"error","message":"Remote server unreachable: {exc}"}}',
+                status=502,
+                mimetype="application/json",
+            )
+
+        if (
+            version_token
+            and upstream.status_code == 200
+            and len(upstream.content) <= _MAX_SINGLE_IMAGE_BYTES
+        ):
+            mime = upstream.headers.get("Content-Type", "image/jpeg")
+            cache_ctrl = upstream.headers.get(
+                "Cache-Control", "public, max-age=31536000, immutable"
+            )
+            with self._lock:
+                if cache_key not in self._image_cache:
+                    while (
+                        len(self._image_cache) >= _MAX_IMAGE_CACHE_ITEMS
+                        or self._image_cache_bytes + len(upstream.content)
+                        > _MAX_IMAGE_CACHE_BYTES
+                    ) and self._image_cache:
+                        _, (old_body, _, _) = self._image_cache.popitem(last=False)
+                        self._image_cache_bytes -= len(old_body)
+                    self._image_cache[cache_key] = (
+                        upstream.content,
+                        mime,
+                        cache_ctrl,
+                    )
+                    self._image_cache_bytes += len(upstream.content)
+
+        return self._build_flask_response(
+            upstream.content,
+            upstream.status_code,
+            upstream.headers,
+            cache_header="MISS",
+        )
+
+    def _handle_cacheable_json_get(self, remote_url: str, path: str) -> Response:
+        """Serve cacheable JSON endpoints using TTL + revision handshake revalidation."""
+        query_str = request.query_string.decode("utf-8", errors="ignore")
+        cache_key = (path, query_str)
+        now = time.monotonic()
+
+        with self._lock:
+            cached = self._json_cache.get(cache_key)
+            known_rev = self._known_revision
+            within_ttl = (now - self._last_validated_at) < _VALIDATION_TTL_SECONDS
+
+        if cached is not None and known_rev and within_ttl:
+            body, status, content_type = cached
+            resp = Response(body, status=status, mimetype=content_type)
+            resp.headers["X-UpNext-Proxy-Cache"] = "HIT"
+            return resp
+
+        if cached is not None and known_rev:
+            remote_rev = self._fetch_remote_revision(remote_url)
+            if remote_rev and remote_rev == known_rev:
+                with self._lock:
+                    self._last_validated_at = time.monotonic()
+                body, status, content_type = cached
+                resp = Response(body, status=status, mimetype=content_type)
+                resp.headers["X-UpNext-Proxy-Cache"] = "REVALIDATED"
+                return resp
+            with self._lock:
+                self._json_cache.clear()
+                self._known_revision = remote_rev
+                self._last_validated_at = time.monotonic()
+
+        target = f"{remote_url}{request.full_path.rstrip('?')}"
+        try:
+            upstream = self.get_session().get(
+                target, headers=self._forward_headers(), timeout=(3.0, 20.0)
+            )
+        except requests.RequestException as exc:
+            return Response(
+                f'{{"status":"error","message":"Remote server unreachable: {exc}"}}',
+                status=502,
+                mimetype="application/json",
+            )
+
+        if upstream.status_code == 200:
+            content_type = upstream.headers.get("Content-Type", "application/json")
+            with self._lock:
+                if not self._known_revision:
+                    self._known_revision = (
+                        self._fetch_remote_revision(remote_url) or "active"
+                    )
+                self._last_validated_at = time.monotonic()
+                self._json_cache[cache_key] = (
+                    upstream.content,
+                    upstream.status_code,
+                    content_type,
+                )
+
+        return self._build_flask_response(
+            upstream.content,
+            upstream.status_code,
+            upstream.headers,
+            cache_header="MISS",
+        )
+
+    def handle_request(self) -> Optional[Response]:
+        """Proxy eligible requests when remote mode is active; return None otherwise."""
+        if self.app.config.get("ACTIVE_SOURCE_TYPE") != "remote":
+            return None
+        remote_url = str(self.app.config.get("REMOTE_SERVER_URL") or "").rstrip("/")
+        if not remote_url:
+            return None
+
+        path = request.path
+        if not self.should_proxy_path(path):
+            return None
+
+        if request.method == "GET":
+            if path.startswith("/images/"):
+                return self._handle_image_get(remote_url, path)
+            if path in _CACHEABLE_JSON_PATHS:
+                return self._handle_cacheable_json_get(remote_url, path)
+
+            target = f"{remote_url}{request.full_path.rstrip('?')}"
+            try:
+                upstream = self.get_session().get(
+                    target, headers=self._forward_headers(), timeout=(3.0, 60.0)
+                )
+            except requests.RequestException as exc:
+                return Response(
+                    f'{{"status":"error","message":"Remote server unreachable: {exc}"}}',
+                    status=502,
+                    mimetype="application/json",
+                )
+            return self._build_flask_response(
+                upstream.content, upstream.status_code, upstream.headers
+            )
+
+        # Immediate synchronous write-through for mutations
+        target = f"{remote_url}{request.full_path.rstrip('?')}"
+        raw_body = request.get_data(cache=False)
+
+        if path == "/api/admin/optimize-images":
+            try:
+                upstream = self.get_session().request(
+                    method=request.method,
+                    url=target,
+                    data=raw_body,
+                    headers=self._forward_headers(),
+                    stream=True,
+                    timeout=(3.0, 120.0),
+                )
+            except requests.RequestException as exc:
+                return Response(
+                    f'{{"status":"error","message":"Remote server unreachable: {exc}"}}',
+                    status=502,
+                    mimetype="application/json",
+                )
+
+            def _stream_sse():
+                try:
+                    for chunk in upstream.iter_content(chunk_size=None):
+                        if chunk:
+                            yield chunk
+                finally:
+                    upstream.close()
+                    self.invalidate_data_cache(evict_images=True)
+
+            return Response(
+                stream_with_context(_stream_sse()),
+                status=upstream.status_code,
+                mimetype=upstream.headers.get("Content-Type", "text/event-stream"),
+            )
+
+        try:
+            upstream = self.get_session().request(
+                method=request.method,
+                url=target,
+                data=raw_body,
+                headers=self._forward_headers(),
+                timeout=(3.0, 30.0),
+            )
+        except requests.RequestException as exc:
+            return Response(
+                f'{{"status":"error","message":"Remote server unreachable: {exc}"}}',
+                status=502,
+                mimetype="application/json",
+            )
+
+        self.invalidate_data_cache(evict_images=path.startswith("/api/items"))
+        return self._build_flask_response(
+            upstream.content, upstream.status_code, upstream.headers
+        )

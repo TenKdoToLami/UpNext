@@ -5,7 +5,16 @@
 
 import { state, cancelPendingSave, saveAppSettings } from '../state.js';
 import { escapeHtml, escapeAttr, safeCreateIcons } from '../dom_utils.js';
-import { getDbStatus, selectDatabase, createDatabase, deleteDatabase, loadItems } from '../api_service.js';
+import {
+	getDbStatus,
+	selectDatabase,
+	createDatabase,
+	deleteDatabase,
+	testRemoteDatabase,
+	addRemoteDatabase,
+	removeRemoteDatabase,
+	loadItems
+} from '../api_service.js';
 import { showToast, showRichToast } from '../toast.js';
 import { showConfirmationModal } from '../main_helpers.js';
 
@@ -76,14 +85,27 @@ export async function submitCreateDb() {
  */
 export async function checkDatabaseSelection(forceRender = false) {
 	try {
-		const { available, active } = await getDbStatus();
+		let statusData = await getDbStatus(forceRender);
+		let {
+			available = [],
+			active,
+			remoteServers = [],
+			activeSource = { type: 'local', db_name: active },
+			remoteAlert = null,
+			canManageRemote = true
+		} = statusData;
 
 		const forcedRestart = sessionStorage.getItem('forceDbSelect');
 		if (forcedRestart) sessionStorage.removeItem('forceDbSelect');
 
+		const totalLibraries = available.length + remoteServers.length;
 		const autoLaunch = state.appSettings?.autoLaunchDb ?? false;
-		const shouldSkip = !forceRender && !forcedRestart
-			&& (available.length <= 1 || (autoLaunch && active && available.includes(active)));
+		const hasValidAutoTarget = activeSource.type === 'remote'
+			? Boolean(activeSource.id && remoteServers.some((r) => r.id === activeSource.id))
+			: Boolean(active && available.includes(active));
+
+		const shouldSkip = !forceRender && !forcedRestart && !remoteAlert
+			&& ((totalLibraries <= 1 && remoteServers.length === 0) || (autoLaunch && hasValidAutoTarget));
 
 		if (shouldSkip || document.body.classList.contains('quick-add-mode')) {
 			if (document.body.classList.contains('quick-add-mode') && !active && available.length > 0) {
@@ -91,6 +113,16 @@ export async function checkDatabaseSelection(forceRender = false) {
 			}
 			await loadItems();
 			return;
+		}
+
+		if (!forceRender && remoteServers.length > 0) {
+			statusData = await getDbStatus(true);
+			available = statusData.available || [];
+			active = statusData.active;
+			remoteServers = statusData.remoteServers || [];
+			activeSource = statusData.activeSource || activeSource;
+			remoteAlert = statusData.remoteAlert || remoteAlert;
+			canManageRemote = statusData.canManageRemote !== false;
 		}
 
 		const modal = document.getElementById('dbSelectModal');
@@ -108,7 +140,70 @@ export async function checkDatabaseSelection(forceRender = false) {
 			container.parentElement.appendChild(footer);
 		}
 
-		container.innerHTML = available.map((db) => `
+		const alertBannerHtml = remoteAlert ? `
+			<div class="w-full p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium text-left flex items-start gap-2.5">
+				<i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-500"></i>
+				<div>
+					<div class="font-bold uppercase tracking-wider text-[10px] mb-0.5">Remote Connection Issue</div>
+					<div>${escapeHtml(remoteAlert)}</div>
+				</div>
+			</div>
+		` : '';
+
+		const remoteHtml = remoteServers.map((srv) => {
+			const isActive = activeSource.type === 'remote' && activeSource.id === srv.id;
+			const probe = srv.status;
+			let badgeHtml = '';
+			if (probe) {
+				if (probe.ready) {
+					badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">R/W Ready</span>';
+				} else if (!probe.reachable) {
+					badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">Offline</span>';
+				} else if (!probe.schemaCompatible) {
+					badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Version Mismatch</span>';
+				} else {
+					badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Read-Only</span>';
+				}
+			}
+
+			return `
+			<div class="group relative flex items-center justify-between gap-3 w-full p-2 pr-2 rounded-2xl bg-white dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 dark:hover:border-indigo-500 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 overflow-hidden">
+				<button onclick="window.handleRemoteDbSelect('${escapeAttr(srv.id)}', this)"
+					class="flex-grow text-left px-4 py-3 flex items-center gap-4 relative z-10 min-w-0">
+					<div class="icon-container w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 flex-shrink-0 flex items-center justify-center text-indigo-500 group-hover:bg-indigo-500 group-hover:text-white transition-colors">
+						<i data-lucide="server" class="w-5 h-5"></i>
+					</div>
+					<div class="flex flex-col flex-grow min-w-0">
+						<div class="flex items-center gap-2 min-w-0">
+							<span class="font-bold text-zinc-700 dark:text-zinc-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors text-base truncate">${escapeHtml(srv.name || srv.url)}</span>
+							${badgeHtml}
+						</div>
+						<span class="text-[11px] text-zinc-400 font-mono truncate">${escapeHtml(srv.url)}${srv.remote_db ? ` • ${escapeHtml(srv.remote_db)}` : ''}</span>
+					</div>
+				</button>
+
+				<div class="flex items-center gap-2 pr-2 shrink-0">
+					${isActive ? `
+						<span class="flex-shrink-0 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-500/20">
+							<i data-lucide="check" class="w-3 h-3"></i> Active
+						</span>
+					` : ''}
+					${canManageRemote ? `
+						<button onclick="window.handleRemoveRemoteDb('${escapeAttr(srv.id)}', '${escapeAttr(srv.name || srv.url)}')"
+							class="p-2 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors opacity-0 group-hover:opacity-100"
+							title="Unlink Remote Server">
+							<i data-lucide="unlink" class="w-4 h-4"></i>
+						</button>
+					` : ''}
+					${!isActive ? `<i data-lucide="chevron-right" class="w-5 h-5 text-zinc-300 dark:text-zinc-700 group-hover:text-indigo-400 group-hover:translate-x-1 transition-all"></i>` : ''}
+				</div>
+			</div>
+		`;
+		}).join('');
+
+		const localHtml = available.map((db) => {
+			const isActive = activeSource.type !== 'remote' && db === active;
+			return `
 			<div class="group relative flex items-center justify-between gap-3 w-full p-2 pr-2 rounded-2xl bg-white dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 dark:hover:border-indigo-500 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 overflow-hidden">
 				<button onclick="window.handleDbSelect('${escapeAttr(db)}', this)"
 					class="flex-grow text-left px-4 py-3 flex items-center gap-4 relative z-10">
@@ -122,7 +217,7 @@ export async function checkDatabaseSelection(forceRender = false) {
 				</button>
 
 				<div class="flex items-center gap-2 pr-2">
-					${db === active ? `
+					${isActive ? `
 						<span class="flex-shrink-0 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-500/20">
 							<i data-lucide="check" class="w-3 h-3"></i> Active
 						</span>
@@ -136,9 +231,20 @@ export async function checkDatabaseSelection(forceRender = false) {
 					`}
 				</div>
 			</div>
-		`).join('');
+		`;
+		}).join('');
+
+		container.innerHTML = alertBannerHtml + remoteHtml + localHtml;
 
 		footer.innerHTML = `
+			${canManageRemote ? `
+				<button onclick="window.openRemoteDbModal()"
+					class="w-full py-3.5 rounded-2xl border-2 border-dashed border-indigo-300/70 dark:border-indigo-500/40 text-indigo-600 dark:text-indigo-400 font-bold hover:border-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all flex items-center justify-center gap-2 group">
+					<i data-lucide="server" class="w-4 h-4"></i>
+					<span>Connect Remote Server</span>
+				</button>
+			` : ''}
+
 			<button onclick="window.openCreateDbModal()"
 				class="w-full py-4 rounded-2xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 dark:text-zinc-500 font-bold hover:border-indigo-500 hover:text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all flex items-center justify-center gap-2 group">
 				<div class="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center group-hover:bg-indigo-100 dark:group-hover:bg-indigo-500/20 transition-colors">
@@ -250,10 +356,213 @@ export async function toggleAutoLaunch(checked) {
 	}
 }
 
+export function openRemoteDbModal() {
+	const modal = document.getElementById('remoteDbModal');
+	const urlInput = document.getElementById('remoteDbUrlInput');
+	const nameInput = document.getElementById('remoteDbNameInput');
+	const verifyPanel = document.getElementById('remoteDbVerifyPanel');
+	const targetWrapper = document.getElementById('remoteDbTargetWrapper');
+	if (!modal) return;
+
+	if (urlInput) urlInput.value = '';
+	if (nameInput) nameInput.value = '';
+	verifyPanel?.classList.add('hidden');
+	targetWrapper?.classList.add('hidden');
+
+	modal.classList.remove('hidden');
+	modal.classList.add('flex');
+	requestAnimationFrame(() => {
+		modal.classList.remove('opacity-0');
+		modal.querySelector(':scope > div:last-child')?.classList.remove('scale-95');
+	});
+	setTimeout(() => urlInput?.focus(), 50);
+	safeCreateIcons(modal);
+}
+
+export function closeRemoteDbModal() {
+	const modal = document.getElementById('remoteDbModal');
+	if (!modal) return;
+
+	modal.classList.add('opacity-0');
+	modal.querySelector(':scope > div:last-child')?.classList.add('scale-95');
+	setTimeout(() => {
+		modal.classList.add('hidden');
+		modal.classList.remove('flex');
+	}, 200);
+}
+
+function _setCheckBadge(id, ok, okText, failText) {
+	const el = document.getElementById(id);
+	if (!el) return;
+	el.textContent = ok ? okText : failText;
+	el.className = `font-bold ${ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`;
+}
+
+export async function testRemoteDbConnection() {
+	const url = document.getElementById('remoteDbUrlInput')?.value?.trim() || '';
+	if (!url) {
+		showToast('Enter a server URL first.', 'error');
+		return null;
+	}
+
+	const testBtn = document.getElementById('remoteDbTestBtn');
+	if (testBtn) testBtn.disabled = true;
+
+	try {
+		const res = await testRemoteDatabase(url);
+		const panel = document.getElementById('remoteDbVerifyPanel');
+		panel?.classList.remove('hidden');
+
+		_setCheckBadge('remoteCheckExists', Boolean(res.exists), 'Found', 'Missing');
+		_setCheckBadge(
+			'remoteCheckRW',
+			Boolean(res.readable && res.writable),
+			'Read / Write OK',
+			res.readable ? 'Read-Only' : 'Denied'
+		);
+		_setCheckBadge(
+			'remoteCheckSchema',
+			Boolean(res.schemaCompatible),
+			`Match (v${res.remoteAppVersion || '?'})`,
+			res.reachable ? 'Mismatch' : 'Unchecked'
+		);
+
+		const msgEl = document.getElementById('remoteCheckMessage');
+		if (msgEl) {
+			msgEl.textContent = res.message || '';
+			msgEl.className = `pt-1.5 border-t border-zinc-200 dark:border-zinc-800 text-[11px] font-medium ${
+				res.ready ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'
+			}`;
+		}
+
+		const targetWrapper = document.getElementById('remoteDbTargetWrapper');
+		const targetSelect = document.getElementById('remoteDbTargetSelect');
+		if (targetWrapper && targetSelect && Array.isArray(res.availableDbs) && res.availableDbs.length > 1) {
+			targetSelect.innerHTML = res.availableDbs
+				.map((db) => `<option value="${escapeAttr(db)}" ${db === res.activeDb ? 'selected' : ''}>${escapeHtml(db)}</option>`)
+				.join('');
+			targetWrapper.classList.remove('hidden');
+		} else {
+			targetWrapper?.classList.add('hidden');
+		}
+
+		return res;
+	} finally {
+		if (testBtn) testBtn.disabled = false;
+	}
+}
+
+export async function submitRemoteDb() {
+	const url = document.getElementById('remoteDbUrlInput')?.value?.trim() || '';
+	const name = document.getElementById('remoteDbNameInput')?.value?.trim() || '';
+	const targetWrapper = document.getElementById('remoteDbTargetWrapper');
+	const remoteDb = !targetWrapper?.classList.contains('hidden')
+		? document.getElementById('remoteDbTargetSelect')?.value || ''
+		: '';
+
+	if (!url) {
+		showToast('Server URL is required.', 'error');
+		return;
+	}
+
+	const submitBtn = document.getElementById('remoteDbSubmitBtn');
+	if (submitBtn) submitBtn.disabled = true;
+
+	try {
+		const res = await addRemoteDatabase({
+			url,
+			name,
+			remote_db: remoteDb || undefined,
+			connect: true
+		});
+		if (res.status === 'success') {
+			closeRemoteDbModal();
+			await loadItems();
+			window.refreshLibraryUI?.();
+			const modal = document.getElementById('dbSelectModal');
+			modal?.classList.add('opacity-0');
+			setTimeout(() => modal?.classList.add('hidden'), 300);
+
+			showRichToast({
+				title: 'Remote Server Connected',
+				message: res.message || `Connected to ${url}`,
+				type: 'success'
+			});
+			return;
+		}
+		await testRemoteDbConnection();
+		showToast(res.message || 'Could not connect to remote server', 'error');
+	} finally {
+		if (submitBtn) submitBtn.disabled = false;
+	}
+}
+
+export async function handleRemoteDbSelect(remoteId, btnElement) {
+	cancelPendingSave();
+
+	if (btnElement) {
+		btnElement.style.pointerEvents = 'none';
+		btnElement.classList.add('opacity-80');
+	}
+
+	try {
+		const res = await selectDatabase({ source_type: 'remote', remote_id: remoteId });
+		if (res.status === 'success') {
+			await loadItems();
+			window.refreshLibraryUI?.();
+			const modal = document.getElementById('dbSelectModal');
+			modal?.classList.add('opacity-0');
+			setTimeout(() => modal?.classList.add('hidden'), 300);
+
+			showRichToast({
+				title: 'Remote Library Loaded',
+				message: res.message || 'Connected to remote server',
+				type: 'success'
+			});
+			return;
+		}
+		showToast(`Connection failed: ${res.message}`, 'error');
+	} catch (e) {
+		showToast(`Connection failed: ${e.message}`, 'error');
+	}
+
+	if (btnElement) {
+		btnElement.style.pointerEvents = 'auto';
+		btnElement.classList.remove('opacity-80');
+	}
+}
+
+export async function handleRemoveRemoteDb(remoteId, label) {
+	showConfirmationModal(
+		'Unlink Remote Server?',
+		`Remove "${label}" from this device's library list? The remote database itself will not be deleted.`,
+		async () => {
+			try {
+				const res = await removeRemoteDatabase(remoteId);
+				if (res.status === 'success') {
+					showToast('Remote server unlinked', 'success');
+					await checkDatabaseSelection(true);
+				} else {
+					showToast(`Failed to unlink: ${res.message}`, 'error');
+				}
+			} catch (e) {
+				showToast(`Failed to unlink: ${e.message}`, 'error');
+			}
+		},
+		'warning'
+	);
+}
+
 window.openCreateDbModal = openCreateDbModal;
 window.closeCreateDbModal = closeCreateDbModal;
 window.submitCreateDb = submitCreateDb;
+window.openRemoteDbModal = openRemoteDbModal;
+window.closeRemoteDbModal = closeRemoteDbModal;
+window.testRemoteDbConnection = testRemoteDbConnection;
+window.submitRemoteDb = submitRemoteDb;
 window.handleDbSelect = handleDbSelect;
+window.handleRemoteDbSelect = handleRemoteDbSelect;
 window.handleDeleteDb = handleDeleteDb;
+window.handleRemoveRemoteDb = handleRemoveRemoteDb;
 window.restartToDbSelect = restartToDbSelect;
 window.toggleAutoLaunch = toggleAutoLaunch;

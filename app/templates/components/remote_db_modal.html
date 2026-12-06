@@ -1,0 +1,104 @@
+<!-- Remote Server Connection Modal -->
+<div id="remoteDbModal" role="dialog" aria-modal="true" aria-labelledby="remoteDbModalTitle"
+    class="hidden fixed inset-0 z-[110] items-center justify-center opacity-0 transition-opacity duration-300">
+    <!-- Backdrop -->
+    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="window.closeRemoteDbModal()"></div>
+
+    <!-- Modal Content -->
+    <div
+        class="relative bg-white dark:bg-zinc-900 w-full max-w-md mx-4 max-h-[92dvh] rounded-2xl shadow-2xl transform scale-95 transition-all duration-300 border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col">
+
+        <!-- Header -->
+        <div class="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
+            <h3 id="remoteDbModalTitle" class="text-lg font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                <span
+                    class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                    <i data-lucide="server" class="w-4 h-4"></i>
+                </span>
+                Connect Remote Server
+            </h3>
+            <button type="button" onclick="window.closeRemoteDbModal()" aria-label="Close Remote Server Modal"
+                class="p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <!-- Body -->
+        <div class="p-6 overflow-y-auto custom-scrollbar space-y-4">
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                Link a running <span class="font-mono font-semibold text-zinc-700 dark:text-zinc-300">UpNext-server</span>
+                over Tailscale, LAN, or reverse proxy. UI stays local while reads are cached and writes sync immediately.
+            </p>
+
+            <div>
+                <label for="remoteDbUrlInput"
+                    class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+                    Server URL
+                </label>
+                <input type="url" id="remoteDbUrlInput"
+                    class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 font-mono"
+                    placeholder="http://100.x.y.z:5000"
+                    onkeydown="if(event.key === 'Enter') window.testRemoteDbConnection()">
+            </div>
+
+            <div>
+                <label for="remoteDbNameInput"
+                    class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+                    Display Label (Optional)
+                </label>
+                <input type="text" id="remoteDbNameInput"
+                    class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-zinc-900 dark:text-zinc-100 placeholder-zinc-400"
+                    placeholder="e.g., HomeHub">
+            </div>
+
+            <div id="remoteDbTargetWrapper" class="hidden">
+                <label for="remoteDbTargetSelect"
+                    class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+                    Target Database on Server
+                </label>
+                <select id="remoteDbTargetSelect"
+                    class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-zinc-900 dark:text-zinc-100 font-mono">
+                </select>
+            </div>
+
+            <!-- Verification Status Panel -->
+            <div id="remoteDbVerifyPanel"
+                class="hidden rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/60 p-3.5 space-y-2 text-xs">
+                <div class="flex items-center justify-between">
+                    <span class="text-zinc-500 dark:text-zinc-400 font-medium">Database Exists</span>
+                    <span id="remoteCheckExists" class="font-bold">-</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-zinc-500 dark:text-zinc-400 font-medium">Read &amp; Write Access</span>
+                    <span id="remoteCheckRW" class="font-bold">-</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-zinc-500 dark:text-zinc-400 font-medium">Version &amp; Schema Match</span>
+                    <span id="remoteCheckSchema" class="font-bold">-</span>
+                </div>
+                <p id="remoteCheckMessage" class="pt-1.5 border-t border-zinc-200 dark:border-zinc-800 text-[11px] font-medium"></p>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div
+            class="px-6 py-4 bg-zinc-50/50 dark:bg-zinc-900/50 border-t border-zinc-100 dark:border-zinc-800 flex justify-between items-center gap-2 shrink-0">
+            <button type="button" onclick="window.closeRemoteDbModal()"
+                class="px-3.5 py-2 rounded-xl text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800 transition-colors">
+                Cancel
+            </button>
+            <div class="flex items-center gap-2">
+                <button type="button" id="remoteDbTestBtn" onclick="window.testRemoteDbConnection()"
+                    class="px-3.5 py-2 rounded-xl text-sm font-bold text-zinc-700 dark:text-zinc-200 bg-zinc-200/70 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors flex items-center gap-1.5">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    Verify
+                </button>
+                <button type="button" id="remoteDbSubmitBtn" onclick="window.submitRemoteDb()"
+                    class="px-4 py-2 rounded-xl text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-500/20 transition-all flex items-center gap-1.5 disabled:opacity-50">
+                    <i data-lucide="plug" class="w-4 h-4"></i>
+                    Save &amp; Connect
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

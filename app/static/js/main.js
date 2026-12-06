@@ -1375,6 +1375,10 @@ function closeTopmostModal(activeEl) {
 		window.closeCreateDbModal?.();
 		return true;
 	}
+	if (isVisible('remoteDbModal')) {
+		window.closeRemoteDbModal?.();
+		return true;
+	}
 	if (isVisible('optimizationModal')) {
 		window.closeOptimizationModal?.();
 		return true;

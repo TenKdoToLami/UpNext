@@ -5,7 +5,6 @@ import io
 from flask import (
     Blueprint,
     abort,
-    current_app,
     make_response,
     render_template,
     request,
