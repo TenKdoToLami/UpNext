@@ -11,7 +11,10 @@ import urllib.request
 from typing import Any, Optional
 from urllib.parse import urljoin, urlparse
 
-import webview
+try:
+    import webview
+except ImportError:  # Headless/server environments without pywebview
+    webview = None
 
 from app.utils.config_manager import load_config, save_window_geometry
 
