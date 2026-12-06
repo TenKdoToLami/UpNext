@@ -811,11 +811,15 @@ window.toggleMobileSearchDrawer = (forceState) => {
 		drawer.classList.remove('hidden');
 		drawer.classList.add('flex');
 		btn?.classList.add('ring-2', 'ring-indigo-500');
-		setTimeout(() => input?.focus(), 30);
+		document.querySelector('main')?.classList.add('pt-16');
+		window.scrollTo({ top: 0, behavior: 'instant' });
+		input?.focus({ preventScroll: true });
 	} else {
 		drawer.classList.add('hidden');
 		drawer.classList.remove('flex');
 		btn?.classList.remove('ring-2', 'ring-indigo-500');
+		document.querySelector('main')?.classList.remove('pt-16');
+		document.getElementById('mobileBottomNav')?.classList.remove('hidden');
 		input?.blur();
 	}
 };
@@ -1486,6 +1490,17 @@ async function initApp() {
 		if (desktopInput) desktopInput.value = e.target.value;
 		document.getElementById('mobileClearSearchBtn')?.classList.toggle('hidden', e.target.value.length === 0);
 		renderGrid();
+		if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
+	});
+	addListener('mobileSearchInput', 'focus', () => {
+		document.getElementById('mobileBottomNav')?.classList.add('hidden');
+	});
+	addListener('mobileSearchInput', 'blur', () => {
+		setTimeout(() => {
+			if (document.activeElement?.id !== 'mobileSearchInput') {
+				document.getElementById('mobileBottomNav')?.classList.remove('hidden');
+			}
+		}, 120);
 	});
 	addListener('mobileSearchInput', 'keydown', (e) => {
 		if (e.key === 'Enter') {
