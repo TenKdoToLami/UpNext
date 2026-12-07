@@ -77,6 +77,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
             ASSET_VERSION=asset_v,
             ENABLE_TRAY=ENABLE_TRAY,
             IS_HEADLESS=os.environ.get("UPNEXT_HEADLESS") == "1",
+            IS_PUBLIC_DEMO=os.environ.get("UPNEXT_PUBLIC_DEMO") == "1",
             DEMO_BANNER=os.environ.get("UPNEXT_DEMO_BANNER", "").strip(),
         )
 
