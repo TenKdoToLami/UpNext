@@ -3,6 +3,8 @@
 import gzip
 import logging
 import os
+import threading
+import time
 from typing import Any, Mapping, Optional
 
 from flask import Flask, request
@@ -179,5 +181,35 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
         with app.app_context():
             db.create_all()
 
+    if not app.config.get("TESTING") and os.environ.get("UPNEXT_PUBLIC_DEMO") != "1":
+        _start_auto_backup_scheduler(app)
+
     logger.info("Application initialized successfully.")
     return app
+
+
+def _start_auto_backup_scheduler(app: Flask, interval_seconds: int = 21600) -> None:
+    """Start a daemon thread that periodically runs ``run_auto_backup``."""
+    from app.utils.backup_manager import DEFAULT_BACKUP_SETTINGS, run_auto_backup
+
+    def _worker() -> None:
+        time.sleep(60)
+        while True:
+            try:
+                with app.app_context():
+                    if app.config.get("ACTIVE_SOURCE_TYPE") != "remote":
+                        active_db = str(app.config.get("ACTIVE_DB") or "")
+                        if active_db and active_db != ":memory:":
+                            data_dir = str(app.config.get("DATA_DIR") or DATA_DIR)
+                            cfg = load_config(data_dir=data_dir)
+                            b_settings = cfg.get("appSettings", {}).get(
+                                "backupSettings", DEFAULT_BACKUP_SETTINGS
+                            )
+                            run_auto_backup(
+                                active_db, settings=b_settings, data_dir=data_dir
+                            )
+            except Exception:
+                app.logger.exception("Background auto-backup check failed")
+            time.sleep(interval_seconds)
+
+    threading.Thread(target=_worker, name="upnext-auto-backup", daemon=True).start()
