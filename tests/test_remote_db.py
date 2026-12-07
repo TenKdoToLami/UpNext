@@ -129,6 +129,46 @@ def test_remote_management_rejects_non_loopback_and_bad_targets(tmp_path, monkey
     )
     assert resp.status_code == 403
 
+    # Reverse-proxied public clients appearing as 127.0.0.1 must also be rejected
+    xff_headers = {"X-Forwarded-For": "203.0.113.45"}
+    for endpoint, payload in (
+        ("/api/database/remote/test", {"url": "http://100.64.0.5:5000"}),
+        ("/api/database/remote/add", {"url": "http://100.64.0.5:5000"}),
+        ("/api/database/remote/remove", {"id": "abc"}),
+        ("/api/database/select", {"source_type": "remote", "remote_id": "abc"}),
+    ):
+        proxied = client.post(
+            endpoint,
+            json=payload,
+            headers=xff_headers,
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+        )
+        assert proxied.status_code == 403
+
+    status_proxied = client.get(
+        "/api/database/status",
+        headers=xff_headers,
+        environ_base={"REMOTE_ADDR": "127.0.0.1"},
+    )
+    assert status_proxied.get_json()["canManageRemote"] is False
+
+    xri_resp = client.post(
+        "/api/database/remote/test",
+        json={"url": "http://100.64.0.5:5000"},
+        headers={"X-Real-IP": "198.51.100.7"},
+        environ_base={"REMOTE_ADDR": "127.0.0.1"},
+    )
+    assert xri_resp.status_code == 403
+
+    monkeypatch.setenv("UPNEXT_PUBLIC_DEMO", "1")
+    demo_resp = client.post(
+        "/api/database/remote/test",
+        json={"url": "http://100.64.0.5:5000"},
+        environ_base={"REMOTE_ADDR": "127.0.0.1"},
+    )
+    assert demo_resp.status_code == 403
+    monkeypatch.delenv("UPNEXT_PUBLIC_DEMO", raising=False)
+
     # Schema mismatch should return 409 on /remote/add
     monkeypatch.setattr(
         "app.routes.databases.probe_remote_server",

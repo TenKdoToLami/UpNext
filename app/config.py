@@ -177,7 +177,12 @@ def list_available_databases(data_dir: Optional[str] = None) -> List[str]:
 
 
 SQLITE_DB_PATH = get_sqlite_db_path()
-SQLALCHEMY_DATABASE_URI = f"sqlite:///{SQLITE_DB_PATH}"
+if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
+    SQLALCHEMY_DATABASE_URI = (
+        f"sqlite:///file:{SQLITE_DB_PATH}?mode=ro&immutable=1&uri=true"
+    )
+else:
+    SQLALCHEMY_DATABASE_URI = f"sqlite:///{SQLITE_DB_PATH}"
 SQLALCHEMY_TRACK_MODIFICATIONS = False
 
 TEMPLATE_DIR = os.path.join(RESOURCE_DIR, "app", "templates")

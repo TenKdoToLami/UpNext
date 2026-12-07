@@ -76,11 +76,23 @@ def compute_schema_signature() -> str:
 
 
 def is_local_client_request() -> bool:
-    """Return True when the request originates from loopback or test mode."""
+    """Return True when the request originates directly from loopback (not proxied)."""
+    if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
+        return False
     if current_app.config.get("TESTING"):
         return True
     remote_addr = (request.remote_addr or "").strip().lower()
-    return remote_addr in _LOCALHOST_ADDRS
+    if remote_addr not in _LOCALHOST_ADDRS:
+        return False
+    xff = (request.headers.get("X-Forwarded-For") or "").strip()
+    if xff:
+        hops = [hop.strip().lower() for hop in xff.split(",") if hop.strip()]
+        if not hops or any(hop not in _LOCALHOST_ADDRS for hop in hops):
+            return False
+    xri = (request.headers.get("X-Real-IP") or "").strip().lower()
+    if xri and xri not in _LOCALHOST_ADDRS:
+        return False
+    return True
 
 
 def normalize_remote_url(raw_url: str, local_host_header: Optional[str] = None) -> str:

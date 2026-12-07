@@ -16,19 +16,20 @@ def setup_logging(app_name: str = "app") -> logging.Logger:
     """
     log_level = logging.WARNING if getattr(sys, "frozen", False) else logging.DEBUG
 
-    data_dir = get_data_dir()
-    os.makedirs(data_dir, exist_ok=True)
-    log_path = os.path.join(data_dir, "app.log")
-
-    handlers: list[logging.Handler] = [
-        RotatingFileHandler(
-            log_path,
-            maxBytes=5 * 1024 * 1024,
-            backupCount=3,
-            encoding="utf-8",
+    handlers: list[logging.Handler] = []
+    if os.environ.get("UPNEXT_PUBLIC_DEMO") != "1":
+        data_dir = get_data_dir()
+        os.makedirs(data_dir, exist_ok=True)
+        log_path = os.path.join(data_dir, "app.log")
+        handlers.append(
+            RotatingFileHandler(
+                log_path,
+                maxBytes=5 * 1024 * 1024,
+                backupCount=3,
+                encoding="utf-8",
+            )
         )
-    ]
-    if sys.stdout is not None:
+    if sys.stdout is not None or not handlers:
         handlers.append(logging.StreamHandler(sys.stdout))
 
     logging.basicConfig(

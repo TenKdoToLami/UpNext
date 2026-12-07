@@ -2,6 +2,8 @@
 
 **UpNext** is a sophisticated, local-first web application designed for tracking your personal media consumption. Whether it's Anime, Manga, Novels, Movies, or Series, UpNext provides a beautifully crafted glassmorphism interface to organize your collections, track your progress, and visualize your habits.
 
+> 🌐 **[Try the Live Demo](https://upnextdemo.duckdns.org)** — hosted with `showcase.db` (reset periodically).
+
 ---
 
 ## ✨ Features
@@ -27,7 +29,9 @@
 -   **Release Calendar**: A dedicated calendar view to track upcoming releases with support for recurring events (weekly/daily) and overdue notifications with a "Catch-up" workflow.
 -   **Library Statistics**: Visualize your consumption habits with interactive Chart.js graphs (Rating distribution, Type breakdown, and Growth over time).
 -   **Privacy & Privacy Mode**: Mark sensitive entries as "Hidden" and use the global "Privacy Mode" toggle (Shield icon) to instantly conceal them.
--   **Multi-Database Support**: Easily switch between specialized libraries (e.g., "Main", "Vault") or create new ones on the fly via the built-in library manager.
+-   **Multi-Database & Remote Server Linking**: Easily switch between local libraries (e.g., "Main", "Vault") or link a remote UpNext server. Remote databases appear as uniform library cards with `Remote • <server>` badges, revision-based smart caching, immediate write-through, and remote backup management.
+-   **Mobile-First Responsive UI**: Phone-optimized bottom navigation bar, floating search bar, sticky parallax detail covers, and touch-friendly filter/group tags.
+-   **Headless Server Mode**: Run `UpNext` as a standalone headless server (`--server`) for NAS/VPS hosting alongside the native desktop window.
 -   **Dynamic Export & Clipboard**: 
     -   **Visual Export**: Generate beautiful HTML card grids or lists.
     -   **Raw Data**: Export to JSON, CSV, or XML.

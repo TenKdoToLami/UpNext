@@ -205,14 +205,12 @@ export async function checkDatabaseSelection(forceRender = false) {
 						<div class="icon-container w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 flex-shrink-0 flex items-center justify-center text-indigo-500 group-hover:bg-indigo-500 group-hover:text-white transition-colors">
 							<i data-lucide="database" class="w-5 h-5"></i>
 						</div>
-						<div class="flex flex-col flex-grow min-w-0">
-							<div class="flex items-center gap-2 min-w-0">
-								<span class="font-bold text-zinc-700 dark:text-zinc-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors text-lg truncate">${escapeHtml(dbName.replace(/\.db$/i, ''))}</span>
-								<span class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-									<i data-lucide="globe" class="w-2.5 h-2.5"></i> Remote • ${escapeHtml(serverLabel)}
-								</span>
-							</div>
-							<span class="text-xs text-zinc-400 font-mono truncate">${escapeHtml(dbName)}</span>
+						<div class="flex flex-col flex-grow min-w-0 gap-1">
+							<span class="font-bold text-zinc-700 dark:text-zinc-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors text-lg truncate">${escapeHtml(dbName.replace(/\.db$/i, ''))}</span>
+							<span class="w-fit max-w-full inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+								<i data-lucide="globe" class="w-2.5 h-2.5 shrink-0"></i>
+								<span class="truncate">Remote • ${escapeHtml(serverLabel)}</span>
+							</span>
 						</div>
 					</button>
 

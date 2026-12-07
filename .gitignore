@@ -153,3 +153,6 @@ package-lock.json
 data/browser_profile/
 data/
 
+
+# Local demo deployment script
+scripts/deploy_demo.ps1
