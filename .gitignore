@@ -138,10 +138,10 @@ cython_debug/
 Thumbs.db
 
 # Project specific
-UpNext
-UpNext.exe
-UpNext-server
-UpNext-server.exe
+/UpNext
+/UpNext.exe
+/UpNext-server
+/UpNext-server.exe
 /UpNext.desktop
 /install.sh
 /uninstall.sh
@@ -156,3 +156,16 @@ data/
 
 # Local demo deployment script
 scripts/deploy_demo.ps1
+
+# Local agent codebase map (never commit)
+AGENTS.md
+
+# Android packaging build artifacts
+packaging/android/.gradle/
+packaging/android/build/
+packaging/android/app/build/
+packaging/android/local.properties
+*.apk
+*.aab
+*.jks
+*.keystore

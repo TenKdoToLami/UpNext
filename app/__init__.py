@@ -54,11 +54,24 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 86400
     app.config["ASSET_VERSION"] = _compute_asset_version(STATIC_DIR)
 
+    from app.config import get_data_dir as _resolve_data_dir
+
     if test_config:
         app.config.update(test_config)
         if "DATA_DIR" in test_config and "SQLALCHEMY_DATABASE_URI" not in test_config:
             db_path = get_sqlite_db_path(data_dir=str(test_config["DATA_DIR"]))
             app.config["SQLITE_DB_PATH"] = db_path
+            app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{db_path}"
+    elif os.environ.get("UPNEXT_DATA_DIR", "").strip():
+        env_data_dir = _resolve_data_dir()
+        app.config["DATA_DIR"] = env_data_dir
+        db_path = get_sqlite_db_path(data_dir=env_data_dir)
+        app.config["SQLITE_DB_PATH"] = db_path
+        if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
+            app.config["SQLALCHEMY_DATABASE_URI"] = (
+                f"sqlite:///file:{db_path}?mode=ro&immutable=1&uri=true"
+            )
+        else:
             app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{db_path}"
 
     data_dir = str(app.config.get("DATA_DIR") or DATA_DIR)
@@ -77,6 +90,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
             ASSET_VERSION=asset_v,
             ENABLE_TRAY=ENABLE_TRAY,
             IS_HEADLESS=os.environ.get("UPNEXT_HEADLESS") == "1",
+            IS_ANDROID=os.environ.get("UPNEXT_ANDROID") == "1",
             IS_PUBLIC_DEMO=os.environ.get("UPNEXT_PUBLIC_DEMO") == "1",
             DEMO_BANNER=os.environ.get("UPNEXT_DEMO_BANNER", "").strip(),
         )

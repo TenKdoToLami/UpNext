@@ -103,17 +103,23 @@ else:
     RESOURCE_DIR = BASE_DIR
     SQLALCHEMY_ECHO = False
 
-DATA_DIR = os.path.join(BASE_DIR, "data")
+_ENV_DATA_DIR = os.environ.get("UPNEXT_DATA_DIR", "").strip()
+DATA_DIR = (
+    os.path.abspath(_ENV_DATA_DIR) if _ENV_DATA_DIR else os.path.join(BASE_DIR, "data")
+)
 APP_CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 DEFAULT_DB_NAME = "library.db"
 
 
 def get_data_dir() -> str:
-    """Return the active data directory, honoring test/app config overrides."""
+    """Return the active data directory, honoring app config or UPNEXT_DATA_DIR overrides."""
     if has_app_context():
         configured = current_app.config.get("DATA_DIR")
         if configured:
             return str(configured)
+    env_dir = os.environ.get("UPNEXT_DATA_DIR", "").strip()
+    if env_dir:
+        return os.path.abspath(env_dir)
     return DATA_DIR
 
 

@@ -34,6 +34,11 @@ def process_image(
         raise ValueError(f"Unsupported image format: {target_format}")
 
     pil_format = SUPPORTED_IMAGE_FORMATS[target_format]
+    if pil_format == "AVIF":
+        Image.init()
+        if "AVIF" not in Image.SAVE:
+            pil_format = "WEBP"
+            target_format = "image/webp"
     clamped_width = max(16, min(4096, int(target_width)))
     clamped_quality = max(10, min(100, int(quality)))
 

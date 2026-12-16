@@ -2,6 +2,8 @@
 
 import logging
 import os
+import sqlite3
+import tempfile
 import threading
 import uuid
 
@@ -440,6 +442,125 @@ def delete_database():
     except Exception:
         logger.exception("Failed to delete database")
         return jsonify({"status": "error", "message": "Failed to delete database"}), 500
+
+
+@bp.route("/import", methods=["POST"])
+def import_database():
+    """Import and validate an uploaded SQLite ``.db`` file into the local data directory."""
+    if not is_local_client_request():
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": "Database file import is only allowed from localhost",
+                }
+            ),
+            403,
+        )
+
+    uploaded = request.files.get("file")
+    if not uploaded or not uploaded.filename:
+        return jsonify({"status": "error", "message": "No .db file uploaded"}), 400
+
+    requested_name = (request.form.get("db_name") or "").strip() or uploaded.filename
+    try:
+        db_name = sanitize_db_filename(requested_name)
+    except ValueError as exc:
+        return jsonify({"status": "error", "message": str(exc)}), 400
+
+    data_dir = get_data_dir()
+    os.makedirs(data_dir, exist_ok=True)
+    target_path = ensure_within_directory(os.path.join(data_dir, db_name), data_dir)
+
+    allow_overwrite = request.form.get("overwrite") == "1"
+    active_local = (
+        current_app.config.get("ACTIVE_SOURCE_TYPE", "local") == "local"
+        and current_app.config.get("ACTIVE_DB") == db_name
+    )
+    if active_local:
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": "Cannot overwrite the currently active database",
+                }
+            ),
+            409,
+        )
+    if os.path.exists(target_path) and not allow_overwrite:
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": f"Database '{db_name}' already exists",
+                }
+            ),
+            409,
+        )
+
+    raw_bytes = uploaded.read()
+    if len(raw_bytes) < 100 or not raw_bytes.startswith(b"SQLite format 3\x00"):
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": "Uploaded file is not a valid SQLite 3 database",
+                }
+            ),
+            400,
+        )
+
+    tmp_fd, tmp_path = tempfile.mkstemp(prefix=".import_", suffix=".db", dir=data_dir)
+    try:
+        with os.fdopen(tmp_fd, "wb") as handle:
+            handle.write(raw_bytes)
+
+        conn = sqlite3.connect(f"file:{tmp_path}?mode=ro", uri=True)
+        try:
+            integrity = conn.execute("PRAGMA quick_check(1)").fetchone()
+            if not integrity or str(integrity[0]).lower() != "ok":
+                raise ValueError("SQLite integrity check failed")
+            has_table = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='media_items'"
+            ).fetchone()
+            if not has_table:
+                raise ValueError(
+                    "Database does not contain an UpNext media_items table"
+                )
+        finally:
+            conn.close()
+
+        os.replace(tmp_path, target_path)
+    except ValueError as exc:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        return jsonify({"status": "error", "message": str(exc)}), 400
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        logger.exception("Failed to import database %s", db_name)
+        return jsonify({"status": "error", "message": "Database import failed"}), 500
+
+    should_select = request.form.get("select", "1") != "0"
+    if should_select:
+        _activate_local_database(db_name, data_dir)
+        save_config(
+            {
+                "last_db": db_name,
+                "active_source": {"type": "local", "db_name": db_name},
+            },
+            data_dir=data_dir,
+        )
+
+    current_app.config["AVAILABLE_DBS"] = list_available_databases(data_dir=data_dir)
+    return jsonify(
+        {
+            "status": "success",
+            "db_name": db_name,
+            "active": current_app.config.get("ACTIVE_DB"),
+            "message": f"Imported {db_name}",
+        }
+    )
 
 
 @bp.route("/remote/test", methods=["POST"])

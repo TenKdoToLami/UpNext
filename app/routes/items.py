@@ -2,8 +2,10 @@
 
 import json
 import logging
+import re
 import uuid
-from typing import Any, Dict
+from datetime import date
+from typing import Any, Dict, Optional, Tuple
 
 from flask import Blueprint, jsonify, request
 
@@ -160,6 +162,133 @@ def save_item():
     except Exception:
         logger.exception("Unexpected error in save_item")
         return jsonify({"status": "error", "message": "Internal server error"}), 500
+
+
+@bp.route("/items/<item_id>/progress", methods=["POST"])
+def update_item_progress(item_id: str):
+    """Increment, decrement, or directly set an item's progress in one tap."""
+    try:
+        existing = data_manager.get_item(item_id)
+        if not existing:
+            return jsonify({"status": "error", "message": "Item not found"}), 404
+
+        payload = request.get_json(silent=True)
+        if payload is None:
+            payload = {}
+        if not isinstance(payload, dict):
+            return jsonify({"status": "error", "message": "Invalid JSON payload"}), 400
+
+        updated = dict(existing)
+        total = _resolve_item_total_units(existing)
+
+        if "progress" in payload and payload.get("progress") is not None:
+            new_progress = str(payload["progress"]).strip()[:100]
+            parsed_num = _extract_current_progress_num(new_progress)
+        else:
+            try:
+                delta = int(payload.get("delta", 1))
+            except (TypeError, ValueError):
+                return (
+                    jsonify({"status": "error", "message": "delta must be an integer"}),
+                    400,
+                )
+            new_progress, parsed_num = _compute_stepped_progress(
+                str(existing.get("progress") or ""),
+                str(existing.get("type") or ""),
+                delta,
+                total,
+            )
+
+        updated["progress"] = new_progress
+        updated["updatedAt"] = utc_now_naive().isoformat()
+
+        if (
+            total is not None
+            and total > 0
+            and parsed_num is not None
+            and parsed_num >= total
+            and updated.get("status") == "Reading/Watching"
+        ):
+            updated["status"] = "Completed"
+            if not updated.get("completedAt"):
+                updated["completedAt"] = date.today().isoformat()
+
+        if not data_manager.update_item(item_id, updated):
+            return (
+                jsonify({"status": "error", "message": "Failed to update progress"}),
+                500,
+            )
+        return jsonify({"status": "success", "item": data_manager.get_item(item_id)})
+    except Exception:
+        logger.exception("Error updating progress for item %s", item_id)
+        return jsonify({"status": "error", "message": "Failed to update progress"}), 500
+
+
+def _resolve_item_total_units(item: Dict[str, Any]) -> Optional[int]:
+    """Return the relevant total unit count (episodes, chapters, or pages) for an item."""
+    mtype = item.get("type")
+    candidates = (
+        (item.get("episodeCount"),)
+        if mtype in ("Anime", "Series")
+        else (
+            (item.get("chapterCount"), item.get("volumeCount"))
+            if mtype == "Manga"
+            else (item.get("pageCount"), item.get("chapterCount"))
+        )
+    )
+    for val in candidates:
+        if isinstance(val, int) and val > 0:
+            return val
+    return None
+
+
+def _extract_current_progress_num(raw_progress: str) -> Optional[int]:
+    """Extract the leading integer progress counter from a free-form progress string."""
+    match = re.search(r"(\d+)", raw_progress or "")
+    return int(match.group(1)) if match else None
+
+
+def _compute_stepped_progress(
+    raw_progress: str, media_type: str, delta: int, total: Optional[int]
+) -> Tuple[str, int]:
+    """Step a free-form progress string (e.g. ``Ep 8/12``, ``Ch 42``, ``15``) by ``delta``."""
+    cleaned = raw_progress.strip()
+    slash_match = re.match(r"^([^\d]*?)(\d+)\s*/\s*(\d+)(.*)$", cleaned)
+    if slash_match:
+        prefix, cur_s, denom_s, suffix = slash_match.groups()
+        denom = int(denom_s)
+        next_val = max(0, int(cur_s) + delta)
+        if denom > 0:
+            next_val = min(next_val, denom)
+        return f"{prefix}{next_val}/{denom}{suffix}".strip(), next_val
+
+    single_match = re.match(r"^([^\d]*?)(\d+)(.*)$", cleaned)
+    if single_match:
+        prefix, cur_s, suffix = single_match.groups()
+        next_val = max(0, int(cur_s) + delta)
+        if total and total > 0:
+            next_val = min(next_val, total)
+            if not suffix.strip():
+                label = prefix or _default_unit_prefix(media_type)
+                return f"{label}{next_val}/{total}".strip(), next_val
+        return f"{prefix}{next_val}{suffix}".strip(), next_val
+
+    next_val = max(0, delta)
+    if total and total > 0:
+        next_val = min(next_val, total)
+        return f"{_default_unit_prefix(media_type)}{next_val}/{total}".strip(), next_val
+    return f"{_default_unit_prefix(media_type)}{next_val}".strip(), next_val
+
+
+def _default_unit_prefix(media_type: str) -> str:
+    """Return a readable unit prefix for newly initialized progress counters."""
+    if media_type in ("Anime", "Series"):
+        return "Ep "
+    if media_type == "Manga":
+        return "Ch "
+    if media_type == "Book":
+        return "Pg "
+    return ""
 
 
 @bp.route("/items/<item_id>", methods=["DELETE"])

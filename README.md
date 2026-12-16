@@ -176,6 +176,7 @@ Accessibility and configuration are key components of the UpNext experience.
     | `UPNEXT_HOST` | `str` | `127.0.0.1` (`0.0.0.0` in `UpNext-server`) | Network interface to bind (e.g. `0.0.0.0` or your Tailscale `100.x.y.z` IP). |
     | `UPNEXT_PORT` | `int` (`1`–`65535`) | `5000` (auto-fallback) | Overrides the preferred HTTP port checked before falling back to open ports. |
     | `UPNEXT_DISABLE_TRAY` | `int` (`0` or `1`) | `0` | If set to `1`, disables system tray icon integration at runtime. |
+    | `UPNEXT_DATA_DIR` | `str` | `./data` | Overrides the directory used for SQLite `.db` files, backups, and `config.json`. |
     | `UPNEXT_BUILD_SERVER` | `int` (`0` or `1`) | `0` | Instructs `scripts/UpNext.spec` to compile the headless `UpNext-server` executable (`--server` sets this automatically). |
 
 4.  **Run Application**:
@@ -183,13 +184,14 @@ Accessibility and configuration are key components of the UpNext experience.
     python manage.py run
     ```
 
-5.  **Remote & Mobile Access (Tailscale)**:
-    - Run headless bound to all interfaces (or your Tailscale `100.x.y.z` IP):
+5.  **Remote & Mobile Access (Tailscale & Standalone Android APK)**:
+    - **Standalone Android APK (`packaging/android/`)**: Download `UpNext-android-arm64.apk` from the **Build Android APK** GitHub Actions workflow (or build locally via [packaging/android/README.md](packaging/android/README.md)). Runs the full UpNext engine locally on-device **and** supports linking remote `UpNext-server` databases with a dedicated touch-first UI.
+    - **Mobile Browser / Tailscale**: Run headless bound to all interfaces (or your Tailscale `100.x.y.z` IP):
       ```bash
       python manage.py run --headless --host 0.0.0.0
       ```
       *(Note: compiled `UpNext-server` / `UpNext-server.exe` binds `0.0.0.0` automatically.)*
-    - Open the logged `http://100.x.y.z:5000` URL (or `tailscale serve` HTTPS URL) on your phone and use **Add to Home Screen** to launch UpNext as a standalone full-screen web app with thumb navigation and swipe controls.
+    - Open `http://100.x.y.z:5000/mobile` for the dedicated touch-native shell (or `/` for the classic responsive view) and use **Add to Home Screen**.
 
 ---
 

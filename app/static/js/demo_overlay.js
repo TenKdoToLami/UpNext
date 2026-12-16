@@ -171,6 +171,54 @@
 			}
 		}
 
+		if (path.startsWith('/api/items/') && path.endsWith('/progress') && method === 'POST') {
+			const id = decodeURIComponent(path.slice('/api/items/'.length, -'/progress'.length));
+			const existingItems = await getMergedItems();
+			const target = existingItems.find((i) => i.id === id);
+			if (!target) return jsonResponse({ status: 'error', message: 'Item not found' }, 404);
+			const payload = init.body ? JSON.parse(String(init.body)) : {};
+			const delta = Number.isFinite(Number(payload.delta)) ? Number(payload.delta) : 1;
+			const total = target.episodeCount || target.chapterCount || target.pageCount || null;
+			let nextProgress = '';
+			let nextNum = 0;
+			if (payload.progress !== undefined && payload.progress !== null) {
+				nextProgress = String(payload.progress).trim();
+				const m = nextProgress.match(/(\d+)/);
+				nextNum = m ? Number(m[1]) : 0;
+			} else {
+				const raw = String(target.progress || '').trim();
+				const slash = raw.match(/^([^\d]*?)(\d+)\s*\/\s*(\d+)(.*)$/);
+				const single = raw.match(/^([^\d]*?)(\d+)(.*)$/);
+				const defPrefix = target.type === 'Manga' ? 'Ch ' : (target.type === 'Book' ? 'Pg ' : 'Ep ');
+				if (slash) {
+					const denom = Number(slash[3]);
+					nextNum = Math.max(0, Number(slash[2]) + delta);
+					if (denom > 0) nextNum = Math.min(nextNum, denom);
+					nextProgress = `${slash[1]}${nextNum}/${denom}${slash[4]}`.trim();
+				} else if (single) {
+					nextNum = Math.max(0, Number(single[2]) + delta);
+					if (total && total > 0) {
+						nextNum = Math.min(nextNum, total);
+						nextProgress = `${single[1] || defPrefix}${nextNum}/${total}`.trim();
+					} else {
+						nextProgress = `${single[1]}${nextNum}${single[3]}`.trim();
+					}
+				} else {
+					nextNum = Math.max(0, delta);
+					nextProgress = total && total > 0 ? `${defPrefix}${Math.min(nextNum, total)}/${total}`.trim() : `${defPrefix}${nextNum}`.trim();
+				}
+			}
+			const updated = { ...target, progress: nextProgress, updatedAt: new Date().toISOString() };
+			if (total && total > 0 && nextNum >= total && updated.status === 'Reading/Watching') {
+				updated.status = 'Completed';
+				if (!updated.completedAt) updated.completedAt = new Date().toISOString().slice(0, 10);
+			}
+			const overlay = loadOverlay();
+			overlay.items.upserted[id] = updated;
+			saveOverlay(overlay);
+			return jsonResponse({ status: 'success', item: updated });
+		}
+
 		if (path.startsWith('/api/items/') && method === 'DELETE') {
 			const id = decodeURIComponent(path.slice('/api/items/'.length));
 			const overlay = loadOverlay();
