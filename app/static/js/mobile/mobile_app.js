@@ -58,7 +58,7 @@ function setActiveTab(tab) {
 
 async function reloadAllMobileData() {
 	try {
-		await refreshTopDbPill();
+		const dbStatus = await refreshTopDbPill();
 		const [itemsResp, tagsResp] = await Promise.all([
 			fetch('/api/items'),
 			fetch('/api/tags')
@@ -83,6 +83,15 @@ async function reloadAllMobileData() {
 		if (activeTab === 'library') renderLibraryTab(openMobileEditor);
 		else if (activeTab === 'calendar') renderCalendarTab();
 		else if (activeTab === 'stats') renderStatsTab();
+
+		if (
+			dbStatus &&
+			dbStatus.hasConfig === false &&
+			((dbStatus.available && dbStatus.available.length > 1) ||
+				(dbStatus.remoteServers && dbStatus.remoteServers.length > 0))
+		) {
+			openQuickDbSwitcherSheet();
+		}
 	} catch (err) {
 		console.error('Mobile reload failed:', err);
 		mobileToast('Failed to load library data', 'error');

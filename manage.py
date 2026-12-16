@@ -167,6 +167,11 @@ def main() -> None:
         "--minimized", action="store_true", help="Start with window minimized to tray"
     )
     run_parser.add_argument(
+        "--mobile",
+        action="store_true",
+        help="Serve the touch-native /mobile UI by default (great for touchscreen testing)",
+    )
+    run_parser.add_argument(
         "--host",
         type=str,
         default=None,
@@ -201,6 +206,8 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.command == "run":
+        if args.mobile:
+            os.environ["UPNEXT_ANDROID"] = "1"
         is_headless = args.headless or os.environ.get("UPNEXT_HEADLESS") == "1"
         host = resolve_runtime_host(args.host)
         port = resolve_runtime_port(host, cli_port=args.port)

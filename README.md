@@ -219,13 +219,14 @@ Launches the Flask backend and native `pywebview` GUI window (unless `--headless
 
 *   **Usage**:
     ```bash
-    python manage.py run [--headless] [--minimized] [--host HOST] [--port PORT]
+    python manage.py run [--headless] [--minimized] [--mobile] [--host HOST] [--port PORT]
     ```
 *   **Parameters**:
     | Parameter | Type | Default | Description |
     | :--- | :--- | :--- | :--- |
     | `--headless` | Flag | `False` | Run in headless mode (server only, no GUI window). |
     | `--minimized` | Flag | `False` | Start with the application window minimized to the system tray. |
+| `--mobile` | Flag | `False` | Serve the touch-native `/mobile` UI by default (for touchscreen testing). |
     | `--host` | `str` | `127.0.0.1` (or `UPNEXT_HOST`) | Host interface to bind (e.g. `0.0.0.0` or Tailscale `100.x.y.z` IP). |
     | `--port` | `int` | `5000` (or `UPNEXT_PORT`) | Explicit TCP port to bind. |
 

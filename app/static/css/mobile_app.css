@@ -28,10 +28,10 @@
 }
 
 html.dark {
-	--m-bg: #09090b;
-	--m-bg-elevated: rgba(15, 15, 19, 0.92);
-	--m-surface: #141418;
-	--m-surface-2: #1c1c22;
+	--m-bg: #050507;
+	--m-bg-elevated: rgba(12, 12, 16, 0.88);
+	--m-surface: #111116;
+	--m-surface-2: #181820;
 	--m-surface-3: #272730;
 	--m-border: rgba(255, 255, 255, 0.085);
 	--m-text: #f4f4f5;
@@ -47,6 +47,26 @@ html.dark {
 	--m-warn: #fbbf24;
 	--m-warn-soft: rgba(251, 191, 36, 0.16);
 	--m-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+:root {
+	--col-anime: #8b5cf6;
+	--col-manga: #ec4899;
+	--col-book: #3b82f6;
+	--col-movie: #ef4444;
+	--col-series: #f59e0b;
+}
+
+.media-Anime { --theme-col: var(--col-anime); }
+.media-Manga { --theme-col: var(--col-manga); }
+.media-Book { --theme-col: var(--col-book); }
+.media-Movie { --theme-col: var(--col-movie); }
+.media-Series { --theme-col: var(--col-series); }
+
+html.dark body {
+	background-color: #050507;
+	background-image: radial-gradient(circle at 50% 0%, #13131f 0%, #050507 55%);
+	background-attachment: fixed;
 }
 
 *,
@@ -335,12 +355,27 @@ textarea {
 .m-card {
 	background: var(--m-surface);
 	border: 1px solid var(--m-border);
-	border-radius: 16px;
+	border-radius: 14px;
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
 	position: relative;
-	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+}
+
+.m-card.media-card::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: 14px;
+	padding: 3px;
+	background: linear-gradient(135deg, var(--theme-col, var(--m-accent)), transparent 65%);
+	-webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+	mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+	-webkit-mask-composite: xor;
+	mask-composite: exclude;
+	pointer-events: none;
+	z-index: 4;
 }
 
 .m-card-poster {

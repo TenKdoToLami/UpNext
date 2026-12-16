@@ -11,7 +11,7 @@ import {
 	RATING_LABELS,
 	ICON_MAP
 } from '../constants.js';
-import { filterAndSortItems, groupFilteredItems } from '../filter_engine.js';
+import { filterAndSortItems, groupItems } from '../filter_engine.js';
 import { escapeHtml, escapeAttr, sanitizeUrl } from '../dom_utils.js';
 import { saveItem } from '../api_service.js';
 import {
@@ -175,7 +175,10 @@ export function renderLibraryTab(onEditItem) {
 	}
 
 	if (groupBy && groupBy !== 'none') {
-		const { groups, ungrouped } = groupFilteredItems(filtered, groupBy);
+		const prevGroupTypes = state.filterGroupTypes;
+		state.filterGroupTypes = groupBy === 'all' ? ['All'] : [groupBy];
+		const groups = groupItems(filtered, state, searchQuery);
+		state.filterGroupTypes = prevGroupTypes;
 		const groupsHtml = groups.map((g, gIdx) => `
 			<div class="m-group-card">
 				<button type="button" class="m-group-header" data-group-toggle="${gIdx}">
@@ -187,10 +190,7 @@ export function renderLibraryTab(onEditItem) {
 				</div>
 			</div>
 		`).join('');
-		const ungroupedHtml = ungrouped.length
-			? `<div style="margin-top:12px;"><div class="m-section-title">Ungrouped (${ungrouped.length})</div>${renderItemsCollection(ungrouped, density)}</div>`
-			: '';
-		container.innerHTML = toolbarHtml + groupsHtml + ungroupedHtml;
+		container.innerHTML = toolbarHtml + (groupsHtml || '<div class="m-empty">No groups match the current filters.</div>');
 	} else {
 		container.innerHTML = toolbarHtml + renderItemsCollection(filtered, density);
 	}
@@ -214,7 +214,7 @@ function renderPosterCard(item, density) {
 	const showQuickPlus = item.status === 'Reading/Watching';
 	const iconName = ICON_MAP[item.type] || 'film';
 	return `
-		<article class="m-card" data-item-id="${escapeAttr(item.id)}">
+		<article class="m-card media-card media-${escapeAttr(item.type)}" data-item-id="${escapeAttr(item.id)}">
 			<div class="m-card-poster">
 				${coverSrc
 					? `<img src="${escapeAttr(coverSrc)}" alt="${escapeAttr(item.title)}" loading="lazy">`
@@ -327,8 +327,8 @@ function openSortAndViewSheet(editHandler) {
 				<div class="m-section">
 					<div class="m-section-title">Group By</div>
 					<div class="m-chip-row">
-						${[['none', 'None'], ['series', 'Series'], ['universe', 'Universe'], ['author', 'Author'], ['tags', 'Tag']].map(([val, lbl]) => `
-							<button type="button" class="m-chip ${groupBy === val ? 'is-active' : ''}" data-group="${val}">${lbl}</button>
+						${[['none', 'None'], ['all', 'All Groups'], ['Series', 'Series'], ['Universe', 'Universe'], ['Author/Studio', 'Author'], ['Tag', 'Tag']].map(([val, lbl]) => `
+							<button type="button" class="m-chip ${(groupBy || 'none') === val ? 'is-active' : ''}" data-group="${val}">${lbl}</button>
 						`).join('')}
 					</div>
 				</div>
