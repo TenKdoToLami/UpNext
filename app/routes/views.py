@@ -1,7 +1,6 @@
 """HTML view routes and binary cover image delivery for UpNext."""
 
 import io
-import os
 
 from flask import (
     Blueprint,
@@ -28,11 +27,9 @@ def _render_page_with_asset_sync(template_name: str):
 
 @bp.route("/")
 def index():
-    """Serve the main single-page application shell (or touch shell on Android/mobile override)."""
+    """Serve the main single-page application shell (or touch shell when ?view=mobile)."""
     view_override = (request.args.get("view") or "").strip().lower()
-    if view_override != "desktop" and (
-        view_override == "mobile" or os.environ.get("UPNEXT_ANDROID") == "1"
-    ):
+    if view_override == "mobile":
         return _render_page_with_asset_sync("mobile.html")
     return _render_page_with_asset_sync("index.html")
 

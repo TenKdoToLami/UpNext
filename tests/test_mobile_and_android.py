@@ -27,8 +27,8 @@ def test_mobile_route_and_android_env_routing(client, monkeypatch):
     monkeypatch.setenv("UPNEXT_ANDROID", "1")
     android_root = client.get("/")
     assert android_root.status_code == 200
-    assert b"/static/js/mobile/mobile_app.js" in android_root.data
-    assert b"window.UPNEXT_IS_ANDROID = true" in android_root.data
+    assert b"/static/js/main.js" in android_root.data
+    assert b"window.upnextHandleBack" in android_root.data
 
     desktop_escape = client.get("/?view=desktop")
     assert desktop_escape.status_code == 200

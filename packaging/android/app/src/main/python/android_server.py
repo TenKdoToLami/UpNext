@@ -45,5 +45,5 @@ def start_server(data_dir: str) -> str:
             raise RuntimeError("Local UpNext backend failed to start within 15 seconds")
 
         _SERVER_REF = server_ref
-        _ACTIVE_URL = f"http://{host}:{port}/mobile"
+        _ACTIVE_URL = f"http://{host}:{port}/"
         return _ACTIVE_URL
