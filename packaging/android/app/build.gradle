@@ -16,13 +16,19 @@ tasks.register("syncUpNextPythonSources", Sync) {
 }
 
 tasks.register("syncUpNextIcons", Sync) {
-    from("../../../app/static/img/icon.png") {
-        into("mipmap-xxxhdpi")
-        rename { "ic_launcher.png" }
+    ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"].each { density ->
+        from("../../../app/static/img/icon.png") {
+            into(density)
+            rename { "ic_launcher.png" }
+        }
+        from("../../../app/static/img/icon.png") {
+            into(density)
+            rename { "ic_launcher_round.png" }
+        }
     }
     from("../../../app/static/img/icon.png") {
-        into("mipmap-xxxhdpi")
-        rename { "ic_launcher_round.png" }
+        into("drawable-xxxhdpi")
+        rename { "ic_launcher_foreground.png" }
     }
     into(stagedResDir)
 }
