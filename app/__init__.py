@@ -109,6 +109,11 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
     @app.after_request
     def compress_api_json(response):
         if (
+            request.path.startswith(("/static/js/", "/static/css/"))
+            and not request.args.get("v")
+        ):
+            response.headers["Cache-Control"] = "no-cache"
+        if (
             request.path.startswith("/api/")
             and response.status_code == 200
             and not response.direct_passthrough
