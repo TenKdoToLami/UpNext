@@ -342,10 +342,10 @@ export function generateCardHtml(item) {
 		const completedDisplay = formatDisplayDate(item.completedAt);
 
 		return `
-			 <div data-item-id="${safeItemId}" role="button" tabindex="0" class="group bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden media-card list-card-mode ${mediaClass} hover:border-[var(--theme-col)] transition-all shadow-lg p-3 sm:p-5 md:p-6 cursor-pointer outline-none focus:ring-4 focus:ring-indigo-500/50 min-w-0">
-					  <div class="flex flex-row gap-3 sm:gap-6 md:gap-8 items-start min-w-0">
+			 <div data-item-id="${safeItemId}" role="button" tabindex="0" class="group bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden media-card list-card-mode ${mediaClass} hover:border-[var(--theme-col)] transition-all shadow-lg p-6 cursor-pointer outline-none focus:ring-4 focus:ring-indigo-500/50">
+					  <div class="flex flex-col md:flex-row gap-8">
 
-						   <div class="w-20 sm:w-36 md:w-52 shrink-0 flex flex-col">
+						   <div class="w-full md:w-52 shrink-0 flex flex-col">
 							   <div class="w-full aspect-[2/3] bg-zinc-100 dark:bg-zinc-950 rounded-lg border border-zinc-200 dark:border-white/5 relative flex items-center justify-center overflow-hidden">
 								   ${detailCover}
 									<div class="absolute top-2 left-2 z-20 p-1.5 rounded-md border shadow-lg ${iconColorClass}">
@@ -356,11 +356,11 @@ export function generateCardHtml(item) {
 								${detailedLinksHtml}
 						   </div>
 
-						   <div class="flex-1 min-w-0 flex flex-col gap-3 sm:gap-5">
-							   <div class="flex flex-col gap-1 border-b border-zinc-200 dark:border-zinc-800 pb-3 sm:pb-4 min-w-0">
-								   <div class="flex flex-col sm:flex-row justify-between items-start gap-2 sm:gap-3 min-w-0">
-									  <h3 class="text-xl sm:text-3xl font-heading font-black text-zinc-800 dark:text-[var(--theme-col)] transition-colors break-words max-w-full">${safeTitle}</h3>
-									   <div class="flex flex-wrap gap-1.5 sm:gap-2 shrink-0">${statusBadge} ${hiddenBadge}</div>
+						   <div class="flex-1 flex flex-col gap-5">
+							   <div class="flex flex-col gap-1 border-b border-zinc-200 dark:border-zinc-800 pb-4">
+								   <div class="flex justify-between items-start gap-3">
+									  <h3 class="text-3xl font-heading font-black text-zinc-800 dark:text-[var(--theme-col)] transition-colors">${safeTitle}</h3>
+									   <div class="flex gap-2 shrink-0">${statusBadge} ${hiddenBadge}</div>
 								   </div>
 
 								   <div class="flex flex-wrap gap-4 text-sm font-medium text-zinc-500 dark:text-zinc-400 mt-1">
@@ -374,14 +374,14 @@ export function generateCardHtml(item) {
 								   ${isFieldVisible('description') && item.description ? `
 								   <div class="text-zinc-600 dark:text-zinc-400 text-sm mt-3 leading-relaxed group/desc relative" data-stop-prop="true">
 										<div class="text-[10px] font-bold text-zinc-800 dark:text-[var(--theme-col)] uppercase tracking-wider mb-1 opacity-70">Synopsis</div>
-									   <div id="desc-${safeItemId}" class="line-clamp-3 whitespace-pre-wrap break-words">${escapeHtml(item.description)}</div>
+									   <div id="desc-${safeItemId}" class="line-clamp-3 whitespace-pre-wrap">${escapeHtml(item.description)}</div>
 										<button type="button" id="btn-desc-${safeItemId}" data-toggle-expand-id="${safeItemId}" data-toggle-expand-type="desc" class="text-xs text-[var(--theme-col)] font-bold mt-1 hover:underline relative z-50 hidden">Read More</button>
 								   </div>` : ''}
 
 								   ${isFieldVisible('notes') && item.notes ? `
 								   <div class="text-zinc-600 dark:text-zinc-400 text-sm mt-3 leading-relaxed group/notes relative" data-stop-prop="true">
 									   <div class="text-[10px] font-bold text-zinc-800 dark:text-[var(--theme-col)] uppercase tracking-wider mb-1 opacity-70">Notes</div>
-										<div id="list-notes-${safeItemId}" class="line-clamp-3 whitespace-pre-wrap break-words">${escapeHtml(item.notes)}</div>
+										<div id="list-notes-${safeItemId}" class="line-clamp-3 whitespace-pre-wrap">${escapeHtml(item.notes)}</div>
 										<button type="button" id="btn-list-notes-${safeItemId}" data-toggle-expand-id="${safeItemId}" data-toggle-expand-type="list-notes" class="text-xs text-[var(--theme-col)] font-bold mt-1 hover:underline relative z-50 hidden">Read More</button>
 									</div>` : ''}
 
@@ -402,7 +402,7 @@ export function generateCardHtml(item) {
 									${isFieldVisible('completed_at') && completedDisplay ? `<div class="text-xs text-zinc-500 mb-2 flex items-center gap-1"><i data-lucide="calendar-check" class="w-3.5 h-3.5"></i> Completed ${completedDisplay}</div>` : ''}
 									${isFieldVisible('review') && item.review ? `
 									<div class="text-zinc-700 dark:text-zinc-300 italic text-xs leading-relaxed relative" data-stop-prop="true">
-									   <div id="review-${safeItemId}" class="line-clamp-3 whitespace-pre-wrap break-words"><i data-lucide="quote" class="inline w-3 h-3 text-zinc-400 dark:text-zinc-600 mr-1 align-top"></i>${escapeHtml(item.review)}</div>
+									   <div id="review-${safeItemId}" class="line-clamp-3 whitespace-pre-wrap"><i data-lucide="quote" class="inline w-3 h-3 text-zinc-400 dark:text-zinc-600 mr-1 align-top"></i>${escapeHtml(item.review)}</div>
 										<button type="button" id="btn-review-${safeItemId}" data-toggle-expand-id="${safeItemId}" data-toggle-expand-type="review" class="text-xs text-[var(--theme-col)] font-bold ml-1 hover:underline relative z-50 hidden">Read More</button>
 									</div>` : ''}
 								</div>` : ''}

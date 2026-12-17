@@ -549,4 +549,34 @@ a {
 	textarea {
 		font-size: 16px !important;
 	}
+
+	/* Phone-only List+Details card ergonomics without affecting desktop or condensed list */
+	.list-card-mode:has(> div.flex-col) {
+		padding: 0.75rem !important;
+		min-width: 0;
+	}
+
+	.list-card-mode > div.flex-col {
+		flex-direction: row !important;
+		gap: 0.875rem !important;
+		align-items: flex-start !important;
+		min-width: 0;
+	}
+
+	.list-card-mode > div.flex-col > div:first-child {
+		width: 5.5rem !important;
+		flex-shrink: 0 !important;
+	}
+
+	.list-card-mode > div.flex-col > div:last-child {
+		min-width: 0 !important;
+		flex: 1 1 0%;
+		overflow-wrap: anywhere;
+	}
+
+	.list-card-mode > div.flex-col h3 {
+		font-size: 1.2rem !important;
+		line-height: 1.2 !important;
+		overflow-wrap: anywhere;
+	}
 }

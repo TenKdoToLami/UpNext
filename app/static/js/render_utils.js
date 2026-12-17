@@ -1189,7 +1189,8 @@ export function goToPage(page) {
  */
 export function getBatchSize() {
 	const s = state.appSettings;
-	if (!s || !s.itemsPerPage) return state.BATCH_SIZE || 60;
+	const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+	if (!s || !s.itemsPerPage) return isMobile ? 24 : (state.BATCH_SIZE || 60);
 
 	let key = 'grid';
 	if (state.viewMode === 'list') {
@@ -1198,7 +1199,11 @@ export function getBatchSize() {
 		key = state.showDetails ? 'grid_details' : 'grid';
 	}
 
-	return parseInt(s.itemsPerPage[key], 10) || 60;
+	const configured = parseInt(s.itemsPerPage[key], 10) || 60;
+	if (isMobile) {
+		return state.showDetails ? Math.min(configured, 18) : Math.min(configured, 42);
+	}
+	return configured;
 }
 
 /**
