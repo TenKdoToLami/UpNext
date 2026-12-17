@@ -76,7 +76,11 @@
 			</div>
 		</div>
 
-		<div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-800">
+		<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-800">
+			<button type="button" id="mobileDockMultiBtn" onclick="toggleMultiSelect()" aria-label="Multi-Select Mode"
+				class="multiSelect-btn flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all">
+				<i data-lucide="list-checks" class="w-3.5 h-3.5"></i> Multi
+			</button>
 			<button type="button" id="mobileDockHiddenBtn" onclick="toggleHidden()" aria-label="Show Hidden Items"
 				class="hidden-btn flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all">
 				<i data-lucide="shield-off" class="w-3.5 h-3.5"></i> Hidden
@@ -120,19 +124,12 @@
 	<div
 		class="pointer-events-auto bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-xl border-t border-zinc-200 dark:border-zinc-800 px-1.5 pt-1 pb-safe shadow-[0_-8px_30px_rgba(0,0,0,0.22)]">
 		<div class="flex items-center justify-between gap-1 w-full">
-			<!-- Left Controls -->
+			<!-- Left Controls (2) -->
 			<div class="flex items-center gap-1 flex-1 justify-stretch min-w-0">
 				<button type="button" id="mobileDockDetailsBtn" onclick="toggleDetails()" aria-label="Toggle Details"
 					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
 					<i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
-					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Details</span>
-				</button>
-
-				<button type="button" id="mobileDockMultiBtn" onclick="toggleMultiSelect()"
-					aria-label="Multi-Select Mode"
-					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
-					<i data-lucide="list-checks" class="w-4 h-4 shrink-0"></i>
-					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Multi</span>
+					<span class="text-[8.5px] font-bold tracking-tight leading-none truncate max-w-full">Details</span>
 				</button>
 
 				<button type="button" id="mobileDockViewBtn" onclick="window.toggleViewMode()"
@@ -140,25 +137,25 @@
 					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
 					<i id="mobileDockViewIcon" data-lucide="layout-grid" class="w-4 h-4 shrink-0"></i>
 					<span id="mobileDockViewLabel"
-						class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Grid</span>
+						class="text-[8.5px] font-bold tracking-tight leading-none truncate max-w-full">Grid</span>
 				</button>
 			</div>
 
-			<!-- Center Primary Actions (Search & Add) -->
-			<div class="flex items-center gap-1.5 shrink-0 px-0.5">
+			<!-- Center Primary Actions (2 Dominant Buttons: Search & Add) -->
+			<div class="flex items-center gap-2 shrink-0 px-1">
 				<button type="button" id="mobileSearchToggleBtn" onclick="window.toggleMobileSearchDrawer()"
 					aria-label="Search"
-					class="w-[13vw] min-w-[58px] max-w-[78px] min-h-[48px] px-2 flex flex-col items-center justify-center gap-0.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-md active:scale-95 transition-all font-black relative">
-					<i data-lucide="search" class="w-[18px] h-[18px] shrink-0"></i>
-					<span class="text-[8.5px] uppercase tracking-tight leading-none">Search</span>
+					class="w-[17vw] min-w-[68px] max-w-[92px] min-h-[54px] px-3 flex flex-col items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black relative">
+					<i data-lucide="search" class="w-5 h-5 shrink-0"></i>
+					<span class="text-[9.5px] uppercase tracking-wide leading-none">Search</span>
 					<span id="mobileSearchActiveDot"
-						class="hidden absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+						class="hidden absolute top-1.5 right-2 w-2 h-2 rounded-full bg-indigo-500"></span>
 				</button>
 
 				<button type="button" onclick="window.openModal()" aria-label="Add Entry"
-					class="w-[13vw] min-w-[58px] max-w-[78px] min-h-[48px] px-2 flex flex-col items-center justify-center gap-0.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-md active:scale-95 transition-all font-black">
-					<i data-lucide="plus" class="w-[18px] h-[18px] shrink-0"></i>
-					<span class="text-[8.5px] uppercase tracking-tight leading-none">Add</span>
+					class="w-[17vw] min-w-[68px] max-w-[92px] min-h-[54px] px-3 flex flex-col items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black">
+					<i data-lucide="plus" class="w-5 h-5 shrink-0"></i>
+					<span class="text-[9.5px] uppercase tracking-wide leading-none">Add</span>
 				</button>
 			</div>
 

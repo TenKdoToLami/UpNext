@@ -635,14 +635,6 @@ function syncMultiSelectUI() {
 			btn.classList.add('text-zinc-600', 'dark:text-zinc-400', 'bg-zinc-200/50', 'dark:bg-zinc-800', 'border-zinc-200', 'dark:border-zinc-700', 'hover:text-white');
 		}
 	});
-	const dockBtn = document.getElementById('mobileDockMultiBtn');
-	if (dockBtn) {
-		dockBtn.className = `flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl active:scale-95 transition-all ${
-			state.isMultiSelect
-				? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/25 font-black'
-				: 'text-zinc-500 dark:text-zinc-400'
-		}`;
-	}
 }
 
 function syncHiddenUI() {
