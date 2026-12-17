@@ -27,17 +27,8 @@ def _render_page_with_asset_sync(template_name: str):
 
 @bp.route("/")
 def index():
-    """Serve the main single-page application shell (or touch shell when ?view=mobile)."""
-    view_override = (request.args.get("view") or "").strip().lower()
-    if view_override == "mobile":
-        return _render_page_with_asset_sync("mobile.html")
+    """Serve the main single-page application shell."""
     return _render_page_with_asset_sync("index.html")
-
-
-@bp.route("/mobile")
-def mobile_app():
-    """Serve the dedicated touchscreen-first mobile application shell."""
-    return _render_page_with_asset_sync("mobile.html")
 
 
 @bp.route("/quick_add")

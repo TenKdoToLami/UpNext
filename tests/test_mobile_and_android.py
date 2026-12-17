@@ -1,4 +1,4 @@
-"""Tests for the dedicated mobile/Android touch shell, UPNEXT_DATA_DIR, quick progress, and DB import."""
+"""Tests for Android mode routing, UPNEXT_DATA_DIR, quick progress, and DB import."""
 
 import io
 import json
@@ -9,30 +9,16 @@ from app.config import get_data_dir
 
 
 def test_mobile_route_and_android_env_routing(client, monkeypatch):
-    """/mobile and UPNEXT_ANDROID=1 should serve mobile.html while preserving desktop /."""
+    """/ should serve index.html with Android Back support when UPNEXT_ANDROID=1."""
     desktop_resp = client.get("/")
     assert desktop_resp.status_code == 200
     assert b"/static/js/main.js" in desktop_resp.data
-
-    mobile_resp = client.get("/mobile")
-    assert mobile_resp.status_code == 200
-    assert mobile_resp.headers.get("Cache-Control") == "no-cache"
-    assert b"/static/js/mobile/mobile_app.js" in mobile_resp.data
-    assert b"/static/css/mobile_app.css" in mobile_resp.data
-
-    query_mobile = client.get("/?view=mobile")
-    assert query_mobile.status_code == 200
-    assert b"/static/js/mobile/mobile_app.js" in query_mobile.data
 
     monkeypatch.setenv("UPNEXT_ANDROID", "1")
     android_root = client.get("/")
     assert android_root.status_code == 200
     assert b"/static/js/main.js" in android_root.data
     assert b"window.upnextHandleBack" in android_root.data
-
-    desktop_escape = client.get("/?view=desktop")
-    assert desktop_escape.status_code == 200
-    assert b"/static/js/main.js" in desktop_escape.data
 
 
 def test_upnext_data_dir_env_override(tmp_path, monkeypatch):
