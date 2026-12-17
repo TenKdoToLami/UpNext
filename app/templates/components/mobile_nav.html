@@ -43,7 +43,7 @@
 				class="text-[9px] font-black uppercase tracking-widest text-zinc-400 dark:text-zinc-500 mb-1.5 px-1 flex items-center gap-1.5">
 				<i data-lucide="layout" class="w-3 h-3"></i> View &amp; Tools
 			</div>
-			<div class="grid grid-cols-5 gap-1.5">
+			<div class="gap-1.5" style="display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;">
 				<button type="button" onclick="setViewMode('grid')" aria-label="Grid View" title="Grid View"
 					class="view-grid-btn py-2 rounded-xl text-zinc-400 flex flex-col items-center justify-center gap-0.5 transition-all bg-zinc-200/50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
 					<i data-lucide="layout-grid" class="w-4 h-4"></i>
@@ -73,10 +73,9 @@
 					<i data-lucide="pie-chart" class="w-4 h-4"></i>
 					<span class="text-[8px] font-bold uppercase">Stats</span>
 				</button>
-			</div>
 		</div>
 
-		<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-800">
+		<div class="gap-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-800" style="display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;">
 			<button type="button" id="mobileDockMultiBtn" onclick="toggleMultiSelect()" aria-label="Multi-Select Mode"
 				class="multiSelect-btn flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all">
 				<i data-lucide="list-checks" class="w-3.5 h-3.5"></i> Multi
@@ -123,44 +122,37 @@
 	<!-- Main Condensed Bottom Bar: Left (Details, Multi, Hidden, Only, View) | Center (Search, Add) | Right (Filters, Groups, Menu) -->
 	<div
 		class="pointer-events-auto bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-xl border-t border-zinc-200 dark:border-zinc-800 px-1.5 pt-1.5 pb-safe shadow-[0_-8px_30px_rgba(0,0,0,0.22)]">
-		<div class="w-full items-center gap-1" style="display: grid; grid-template-columns: 1fr auto 1fr;">
-			<!-- Left Controls (2) -->
-			<div class="flex items-center gap-1 min-w-0">
-				<button type="button" id="mobileDockDetailsBtn" onclick="toggleDetails()" aria-label="Toggle Details"
-					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
-					<i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
-					<span class="text-[8.5px] font-bold tracking-tight leading-none truncate max-w-full">Details</span>
-				</button>
+		<div class="w-full items-center gap-1" style="display: grid; grid-template-columns: 1fr 1fr 1.15fr 1.15fr 1fr 1fr;">
+			<button type="button" id="mobileDockDetailsBtn" onclick="toggleDetails()" aria-label="Toggle Details"
+				class="min-w-0 min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+				<i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
+				<span class="text-[8.5px] font-bold tracking-tight leading-none truncate max-w-full">Details</span>
+			</button>
 
-				<button type="button" id="mobileDockViewBtn" onclick="window.toggleViewMode()"
-					aria-label="Toggle Grid or List View"
-					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
-					<i id="mobileDockViewIcon" data-lucide="layout-grid" class="w-4 h-4 shrink-0"></i>
-					<span id="mobileDockViewLabel"
-						class="text-[8.5px] font-bold tracking-tight leading-none truncate max-w-full">Grid</span>
-				</button>
-			</div>
+			<button type="button" id="mobileDockViewBtn" onclick="window.toggleViewMode()"
+				aria-label="Toggle Grid or List View"
+				class="min-w-0 min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
+				<i id="mobileDockViewIcon" data-lucide="layout-grid" class="w-4 h-4 shrink-0"></i>
+				<span id="mobileDockViewLabel"
+					class="text-[8.5px] font-bold tracking-tight leading-none truncate max-w-full">Grid</span>
+			</button>
 
-			<!-- Center Primary Actions (Symmetrical equal-width Search & Add centered at 50%) -->
-			<div class="gap-1.5 px-1" style="display: grid; grid-template-columns: 1fr 1fr; width: 148px;">
-				<button type="button" id="mobileSearchToggleBtn" onclick="window.toggleMobileSearchDrawer()"
-					aria-label="Search"
-					class="w-full min-h-[52px] px-2 flex flex-col items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black relative">
-					<i data-lucide="search" class="w-5 h-5 shrink-0"></i>
-					<span class="text-[9px] uppercase tracking-wide leading-none">Search</span>
-					<span id="mobileSearchActiveDot"
-						class="hidden absolute top-1.5 right-2 w-2 h-2 rounded-full bg-indigo-500"></span>
-				</button>
+			<button type="button" id="mobileSearchToggleBtn" onclick="window.toggleMobileSearchDrawer()"
+				aria-label="Search"
+				class="w-full min-w-0 min-h-[52px] px-2 flex flex-col items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black relative">
+				<i data-lucide="search" class="w-5 h-5 shrink-0"></i>
+				<span class="text-[9px] uppercase tracking-wide leading-none">Search</span>
+				<span id="mobileSearchActiveDot"
+					class="hidden absolute top-1.5 right-2 w-2 h-2 rounded-full bg-indigo-500"></span>
+			</button>
 
-				<button type="button" onclick="window.openModal()" aria-label="Add Entry"
-					class="w-full min-h-[52px] px-2 flex flex-col items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black">
-					<i data-lucide="plus" class="w-5 h-5 shrink-0"></i>
-					<span class="text-[9px] uppercase tracking-wide leading-none">Add</span>
-				</button>
-			</div>
+			<button type="button" onclick="window.openModal()" aria-label="Add Entry"
+				class="w-full min-w-0 min-h-[52px] px-2 flex flex-col items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black">
+				<i data-lucide="plus" class="w-5 h-5 shrink-0"></i>
+				<span class="text-[9px] uppercase tracking-wide leading-none">Add</span>
+			</button>
 
-			<!-- Right Controls -->
-			<div class="flex items-center gap-1 flex-1 justify-stretch min-w-0">
+
 				<button type="button" id="mobileFilterToggleBtn" onclick="window.toggleMobileFilterStrip()"
 					aria-label="Toggle Filter Bar"
 					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all relative">
@@ -176,7 +168,6 @@
 					<i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0"></i>
 					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Menu</span>
 				</button>
-			</div>
 		</div>
 	</div>
 </nav>
