@@ -925,10 +925,10 @@ function updateHeaderAggregationButtons() {
 		mobile.className = `p-2.5 rounded-lg flex items-center justify-center transition-all border ${isGroups ? activeClassMobile : inactiveClassMobile}`;
 	}
 	if (bottom) {
-		bottom.className = `flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl active:scale-95 transition-all ${
+		bottom.className = `flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[10px] font-bold border active:scale-95 transition-all ${
 			isGroups
-				? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 font-black'
-				: 'text-zinc-500 dark:text-zinc-400'
+				? 'bg-indigo-500 text-white border-indigo-500 shadow-md shadow-indigo-500/20'
+				: 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
 		}`;
 	}
 }

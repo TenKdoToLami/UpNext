@@ -24,8 +24,9 @@
 			</div>
 
 			<div id="formScrollWrapper"
-				class="p-4 sm:p-8 overflow-y-auto custom-scrollbar flex-1 bg-zinc-50 dark:bg-zinc-950/30 scroll-smooth">
-				<form id="entryForm" class="h-full relative overflow-hidden" onsubmit="return false;">
+				class="p-3 sm:p-8 overflow-y-auto overflow-x-hidden min-w-0 custom-scrollbar flex-1 bg-zinc-50 dark:bg-zinc-950/30 scroll-smooth">
+				<form id="entryForm" class="h-full relative overflow-hidden min-w-0 break-words"
+					onsubmit="return false;">
 
 					<!-- Step 1: Media Type -->
 					<div id="step-1"
@@ -52,7 +53,7 @@
 
 					<!-- Step 3: Basic Info -->
 					<div id="step-3"
-						class="wizard-step absolute inset-0 p-8 flex flex-col hidden overflow-y-auto custom-scrollbar">
+						class="wizard-step absolute inset-0 p-4 sm:p-8 flex flex-col hidden overflow-y-auto overflow-x-hidden custom-scrollbar">
 						<div class="space-y-6">
 							<div class="space-y-2" id="titleContainer">
 								<div class="flex items-center justify-between">
@@ -195,7 +196,7 @@
 
 					<!-- Step 4: Cover Image -->
 					<div id="step-4"
-						class="wizard-step absolute inset-0 p-8 flex flex-col items-center justify-center text-center space-y-6 hidden">
+						class="wizard-step absolute inset-0 p-4 sm:p-8 flex flex-col items-center justify-center text-center space-y-6 hidden overflow-y-auto overflow-x-hidden">
 
 						<div id="imageUploadArea" class="w-full max-w-md space-y-4 animate-enter px-4">
 							<div id="dropZone"
@@ -223,7 +224,9 @@
 								</div>
 
 								<!-- Existing Preview (If re-editing) -->
-								<img id="previewImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Cover preview"
+								<img id="previewImg"
+									src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+									alt="Cover preview"
 									class="absolute inset-0 w-full h-full object-contain p-4 hidden rounded-3xl">
 							</div>
 
@@ -324,7 +327,8 @@
 					</div>
 
 					<!-- Step 5: Description -->
-					<div id="step-5" class="wizard-step absolute inset-0 p-8 flex flex-col hidden">
+					<div id="step-5"
+						class="wizard-step absolute inset-0 p-4 sm:p-8 flex flex-col hidden overflow-y-auto overflow-x-hidden">
 						<h3
 							class="edit-only-header hidden text-lg font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest mb-4">
 							Description</h3>
@@ -335,7 +339,7 @@
 
 					<!-- Step 6: External Links -->
 					<div id="step-6"
-						class="wizard-step absolute inset-0 p-8 flex flex-col hidden overflow-y-auto custom-scrollbar">
+						class="wizard-step absolute inset-0 p-4 sm:p-8 flex flex-col hidden overflow-y-auto overflow-x-hidden custom-scrollbar">
 						<h3
 							class="edit-only-header hidden text-lg font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest mb-4">
 							External Links</h3>
@@ -381,7 +385,7 @@
 
 					<!-- Step 8: Review & Rating -->
 					<div id="step-8"
-						class="wizard-step absolute inset-0 p-8 flex flex-col hidden overflow-y-auto custom-scrollbar">
+						class="wizard-step absolute inset-0 p-4 sm:p-8 flex flex-col hidden overflow-y-auto overflow-x-hidden custom-scrollbar">
 						<div id="reviewWrapper" class="flex-1 flex flex-col w-full mb-8">
 							<label
 								class="text-xs font-bold text-indigo-500 dark:text-indigo-400 uppercase tracking-wider mb-2">Personal
@@ -484,7 +488,8 @@
 					</div>
 
 					<!-- Step 9: Notes -->
-					<div id="step-9" class="wizard-step absolute inset-0 p-8 flex flex-col hidden">
+					<div id="step-9"
+						class="wizard-step absolute inset-0 p-4 sm:p-8 flex flex-col hidden overflow-y-auto overflow-x-hidden">
 						<h3
 							class="edit-only-header hidden text-lg font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest mb-4">
 							Notes</h3>
@@ -495,7 +500,7 @@
 
 					<!-- Step 10: Seasons/Volumes/Stats -->
 					<div id="step-10"
-						class="wizard-step absolute inset-0 p-8 flex flex-col hidden overflow-y-auto custom-scrollbar">
+						class="wizard-step absolute inset-0 p-4 sm:p-8 flex flex-col hidden overflow-y-auto overflow-x-hidden custom-scrollbar">
 						<div class="flex justify-between items-center mb-6">
 							<h3
 								class="text-2xl font-heading font-bold text-zinc-900 dark:text-white flex items-center gap-3">
@@ -720,7 +725,9 @@
 			</div>
 
 			<!-- Centered Dots Container -->
-			<div id="wizardDots" class="sm:absolute sm:left-1/2 sm:-translate-x-1/2 flex gap-2 sm:gap-3 overflow-x-auto no-scrollbar max-w-[45vw] sm:max-w-none"></div>
+			<div id="wizardDots"
+				class="sm:absolute sm:left-1/2 sm:-translate-x-1/2 flex gap-2 sm:gap-3 overflow-x-auto no-scrollbar max-w-[45vw] sm:max-w-none">
+			</div>
 
 			<div class="flex gap-2 sm:gap-3 ml-auto sm:ml-0">
 				<button type="button" id="prevBtn" onclick="prevStep()"

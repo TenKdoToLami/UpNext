@@ -5,6 +5,7 @@ plugins {
 }
 
 def stagedPythonDir = layout.buildDirectory.dir("python-src")
+def stagedResDir = layout.buildDirectory.dir("generated-res")
 
 tasks.register("syncUpNextPythonSources", Sync) {
     from("../../../app") {
@@ -12,6 +13,18 @@ tasks.register("syncUpNextPythonSources", Sync) {
         exclude("**/__pycache__/**", "**/*.pyc", "**/*.pyo")
     }
     into(stagedPythonDir)
+}
+
+tasks.register("syncUpNextIcons", Sync) {
+    from("../../../app/static/img/icon.png") {
+        into("mipmap-xxxhdpi")
+        rename { "ic_launcher.png" }
+    }
+    from("../../../app/static/img/icon.png") {
+        into("mipmap-xxxhdpi")
+        rename { "ic_launcher_round.png" }
+    }
+    into(stagedResDir)
 }
 
 android {
@@ -66,6 +79,12 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
+
+    sourceSets {
+        main {
+            res.srcDirs += stagedResDir
+        }
+    }
 }
 
 chaquopy {
@@ -101,6 +120,9 @@ chaquopy {
 tasks.configureEach { task ->
     if (task.name != "syncUpNextPythonSources" && (task.name == "preBuild" || task.name.contains("Python"))) {
         task.dependsOn("syncUpNextPythonSources")
+    }
+    if (task.name == "preBuild" || task.name.contains("Resources")) {
+        task.dependsOn("syncUpNextIcons")
     }
 }
 
