@@ -49,7 +49,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
     """
     app = Flask(__name__, template_folder=TEMPLATE_DIR, static_folder=STATIC_DIR)
     app.config.from_object("app.config")
-    app.config["APP_VERSION"] = "2.0.0"
+    app.config["APP_VERSION"] = "2.0.1"
     app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 86400
     app.config["ASSET_VERSION"] = _compute_asset_version(STATIC_DIR)
@@ -86,7 +86,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
         asset_v = _compute_asset_version(STATIC_DIR)
         app.config["ASSET_VERSION"] = asset_v
         return dict(
-            APP_VERSION=app.config.get("APP_VERSION", "2.0.0"),
+            APP_VERSION=app.config.get("APP_VERSION", "2.0.1"),
             ASSET_VERSION=asset_v,
             ENABLE_TRAY=ENABLE_TRAY,
             IS_HEADLESS=os.environ.get("UPNEXT_HEADLESS") == "1",
@@ -108,10 +108,9 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
 
     @app.after_request
     def compress_api_json(response):
-        if (
-            request.path.startswith(("/static/js/", "/static/css/"))
-            and not request.args.get("v")
-        ):
+        if request.path.startswith(
+            ("/static/js/", "/static/css/")
+        ) and not request.args.get("v"):
             response.headers["Cache-Control"] = "no-cache"
         if (
             request.path.startswith("/api/")
