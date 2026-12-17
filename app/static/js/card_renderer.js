@@ -10,7 +10,7 @@ import {
 	ICON_MAP, STATUS_ICON_MAP, STATUS_COLOR_MAP, TYPE_COLOR_MAP,
 	RATING_LABELS, TEXT_COLORS, STAR_FILLS
 } from './constants.js';
-import { escapeHtml, escapeAttr, resolveCoverUrl, toggleExpand } from './dom_utils.js';
+import { escapeHtml, escapeAttr, resolveCoverUrl, sanitizeUrl, toggleExpand } from './dom_utils.js';
 import { formatDuration, parseLocalDate } from './format_utils.js';
 
 let interactionsBound = false;
