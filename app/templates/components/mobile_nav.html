@@ -122,10 +122,10 @@
 
 	<!-- Main Condensed Bottom Bar: Left (Details, Multi, Hidden, Only, View) | Center (Search, Add) | Right (Filters, Groups, Menu) -->
 	<div
-		class="pointer-events-auto bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-xl border-t border-zinc-200 dark:border-zinc-800 px-1.5 pt-1 pb-safe shadow-[0_-8px_30px_rgba(0,0,0,0.22)]">
-		<div class="flex items-center justify-between gap-1 w-full">
+		class="pointer-events-auto bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-xl border-t border-zinc-200 dark:border-zinc-800 px-1.5 pt-1.5 pb-safe shadow-[0_-8px_30px_rgba(0,0,0,0.22)]">
+		<div class="w-full items-center gap-1" style="display: grid; grid-template-columns: 1fr auto 1fr;">
 			<!-- Left Controls (2) -->
-			<div class="flex items-center gap-1 flex-1 justify-stretch min-w-0">
+			<div class="flex items-center gap-1 min-w-0">
 				<button type="button" id="mobileDockDetailsBtn" onclick="toggleDetails()" aria-label="Toggle Details"
 					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
 					<i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
@@ -141,21 +141,21 @@
 				</button>
 			</div>
 
-			<!-- Center Primary Actions (2 Dominant Buttons: Search & Add) -->
-			<div class="flex items-center gap-2 shrink-0 px-1">
+			<!-- Center Primary Actions (Symmetrical equal-width Search & Add centered at 50%) -->
+			<div class="gap-1.5 px-1" style="display: grid; grid-template-columns: 1fr 1fr; width: 148px;">
 				<button type="button" id="mobileSearchToggleBtn" onclick="window.toggleMobileSearchDrawer()"
 					aria-label="Search"
-					class="w-[17vw] min-w-[68px] max-w-[92px] min-h-[54px] px-3 flex flex-col items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black relative">
+					class="w-full min-h-[52px] px-2 flex flex-col items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black relative">
 					<i data-lucide="search" class="w-5 h-5 shrink-0"></i>
-					<span class="text-[9.5px] uppercase tracking-wide leading-none">Search</span>
+					<span class="text-[9px] uppercase tracking-wide leading-none">Search</span>
 					<span id="mobileSearchActiveDot"
 						class="hidden absolute top-1.5 right-2 w-2 h-2 rounded-full bg-indigo-500"></span>
 				</button>
 
 				<button type="button" onclick="window.openModal()" aria-label="Add Entry"
-					class="w-[17vw] min-w-[68px] max-w-[92px] min-h-[54px] px-3 flex flex-col items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black">
+					class="w-full min-h-[52px] px-2 flex flex-col items-center justify-center gap-1 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg active:scale-95 transition-all font-black">
 					<i data-lucide="plus" class="w-5 h-5 shrink-0"></i>
-					<span class="text-[9.5px] uppercase tracking-wide leading-none">Add</span>
+					<span class="text-[9px] uppercase tracking-wide leading-none">Add</span>
 				</button>
 			</div>
 
