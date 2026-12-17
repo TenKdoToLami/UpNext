@@ -659,15 +659,6 @@ function syncHiddenUI() {
 	document.querySelectorAll('.hiddenOnly-btn').forEach((btn) => {
 		btn.classList.toggle('hidden', !state.isHidden);
 	});
-
-	const dockBtn = document.getElementById('mobileDockHiddenBtn');
-	if (dockBtn) {
-		dockBtn.className = `flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl active:scale-95 transition-all ${
-			state.isHidden
-				? 'bg-red-500 text-white shadow-md shadow-red-500/25 font-black'
-				: 'text-zinc-500 dark:text-zinc-400'
-		}`;
-	}
 }
 
 function syncDetailsUI() {

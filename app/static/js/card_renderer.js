@@ -342,10 +342,10 @@ export function generateCardHtml(item) {
 		const completedDisplay = formatDisplayDate(item.completedAt);
 
 		return `
-			 <div data-item-id="${safeItemId}" role="button" tabindex="0" class="group bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden media-card list-card-mode ${mediaClass} hover:border-[var(--theme-col)] transition-all shadow-lg p-6 cursor-pointer outline-none focus:ring-4 focus:ring-indigo-500/50">
-					  <div class="flex flex-col md:flex-row gap-8">
+			 <div data-item-id="${safeItemId}" role="button" tabindex="0" class="group bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden media-card list-card-mode ${mediaClass} hover:border-[var(--theme-col)] transition-all shadow-lg p-3 sm:p-5 md:p-6 cursor-pointer outline-none focus:ring-4 focus:ring-indigo-500/50">
+					  <div class="flex flex-row gap-3.5 sm:gap-6 md:gap-8 items-start">
 
-						   <div class="w-full md:w-52 shrink-0 flex flex-col">
+						   <div class="w-24 sm:w-36 md:w-52 shrink-0 flex flex-col">
 							   <div class="w-full aspect-[2/3] bg-zinc-100 dark:bg-zinc-950 rounded-lg border border-zinc-200 dark:border-white/5 relative flex items-center justify-center overflow-hidden">
 								   ${detailCover}
 									<div class="absolute top-2 left-2 z-20 p-1.5 rounded-md border shadow-lg ${iconColorClass}">

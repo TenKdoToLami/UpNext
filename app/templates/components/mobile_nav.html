@@ -77,6 +77,21 @@
 		</div>
 
 		<div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-800">
+			<button type="button" id="mobileDockHiddenBtn" onclick="toggleHidden()" aria-label="Show Hidden Items"
+				class="hidden-btn flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all">
+				<i data-lucide="shield-off" class="w-3.5 h-3.5"></i> Hidden
+			</button>
+			<button type="button" id="mobileDockHiddenOnlyBtn" onclick="toggleHiddenOnly()" aria-label="Show Only Hidden"
+				class="hiddenOnly-btn hidden flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all">
+				<i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> Only Hidden
+			</button>
+			<button type="button" id="bottomAggModeBtn" onclick="window.toggleAggregationMode(); window.closeMobileMoreSheet?.();" aria-label="Group By Commonalities"
+				class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all">
+				<i data-lucide="folder-tree" class="w-3.5 h-3.5"></i> Groups
+			</button>
+		</div>
+
+		<div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-800">
 			<button type="button" onclick="window.closeMobileMoreSheet?.(); window.openSettingsModal?.();"
 				class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all">
 				<i data-lucide="settings" class="w-3.5 h-3.5"></i> Settings
@@ -120,19 +135,6 @@
 					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Multi</span>
 				</button>
 
-				<button type="button" id="mobileDockHiddenBtn" onclick="toggleHidden()" aria-label="Show Hidden Items"
-					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
-					<i data-lucide="shield-off" class="w-4 h-4 shrink-0"></i>
-					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Hidden</span>
-				</button>
-
-				<button type="button" id="mobileDockHiddenOnlyBtn" onclick="toggleHiddenOnly()"
-					aria-label="Show Only Hidden"
-					class="hiddenOnly-btn hidden flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all border border-transparent">
-					<i data-lucide="shield-alert" class="w-4 h-4 shrink-0"></i>
-					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Only</span>
-				</button>
-
 				<button type="button" id="mobileDockViewBtn" onclick="window.toggleViewMode()"
 					aria-label="Toggle Grid or List View"
 					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
@@ -169,13 +171,6 @@
 					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Filters</span>
 					<span id="mobileFilterActiveDot"
 						class="hidden absolute top-1 right-2 w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-				</button>
-
-				<button type="button" id="bottomAggModeBtn" onclick="window.toggleAggregationMode()"
-					aria-label="Group By Commonalities"
-					class="flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-zinc-500 dark:text-zinc-400 active:scale-95 transition-all">
-					<i data-lucide="folder-tree" class="w-4 h-4 shrink-0"></i>
-					<span class="text-[8px] font-bold tracking-tight leading-none truncate max-w-full">Groups</span>
 				</button>
 
 				<button type="button" id="mobileMoreToggleBtn"
