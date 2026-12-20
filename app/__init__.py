@@ -183,8 +183,17 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
         app.config["ACTIVE_REMOTE_DB"] = resolved_remote["remote_db"]
 
     if os.environ.get("UPNEXT_PUBLIC_DEMO") != "1":
+        from app.services.migrations import ensure_schema_current
+
         with app.app_context():
-            db.create_all()
+            active_uri = str(app.config.get("SQLALCHEMY_DATABASE_URI", ""))
+            active_path = (
+                extract_sqlite_path_from_uri(active_uri)
+                if active_uri.startswith("sqlite:///")
+                and not active_uri.endswith(":memory:")
+                else ":memory:"
+            )
+            ensure_schema_current(db.engine, db_path=active_path, data_dir=data_dir)
 
     if not app.config.get("TESTING") and os.environ.get("UPNEXT_PUBLIC_DEMO") != "1":
         _start_auto_backup_scheduler(app)

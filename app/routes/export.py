@@ -71,6 +71,7 @@ DEFAULT_CSV_FIELDS = [
     "wordCount",
     "pageCount",
     "avgDurationMinutes",
+    "extraMetadata",
     "completedAt",
     "rereadCount",
     "externalLinks",

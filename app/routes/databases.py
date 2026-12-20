@@ -22,6 +22,7 @@ from app.services.db_lifecycle import (
     has_db_config,
     import_database_file,
 )
+from app.services.migrations import SchemaVersionError
 from app.services.remote_db import (
     inspect_local_db_health,
     normalize_remote_url,
@@ -242,6 +243,9 @@ def select_database():
 
         logger.info("Database switched to: %s", db_name)
         return jsonify({"status": "success", "message": f"Switched to {db_name}"})
+    except SchemaVersionError as exc:
+        logger.warning("Refused incompatible database %s: %s", db_name, exc)
+        return jsonify({"status": "error", "message": str(exc)}), 409
     except Exception:
         logger.exception("Failed to switch database")
         return jsonify({"status": "error", "message": "Failed to switch database"}), 500
@@ -368,6 +372,8 @@ def import_database():
             data_dir,
             allow_overwrite=request.form.get("overwrite") == "1",
         )
+    except SchemaVersionError as exc:
+        return jsonify({"status": "error", "message": str(exc)}), 409
     except FileExistsError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 409
     except ValueError as exc:
@@ -377,7 +383,10 @@ def import_database():
         return jsonify({"status": "error", "message": "Database import failed"}), 500
 
     if request.form.get("select", "1") != "0":
-        activate_local_database(current_app, imported_name, data_dir)
+        try:
+            activate_local_database(current_app, imported_name, data_dir)
+        except SchemaVersionError as exc:
+            return jsonify({"status": "error", "message": str(exc)}), 409
         save_config(
             {
                 "last_db": imported_name,

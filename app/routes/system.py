@@ -21,8 +21,19 @@ from app.config import get_active_db_path, get_data_dir
 from app.models import utc_now_naive
 from app.services.db_lifecycle import dispose_active_engine, get_switch_lock
 from app.services.lifecycle.shutdown import shutdown_runtime_resources
+from app.services.migrations import LATEST_SCHEMA_VERSION
 from app.services.updater import get_latest_release
 from app.utils.config_manager import RESTRICTED_CONFIG_KEYS, load_config, save_config
+from app.utils.constants import (
+    DEFAULT_SEARCH_PRIORITIES,
+    MEDIA_COLOR_MAP,
+    MEDIA_TYPE_REGISTRY,
+    MEDIA_TYPES,
+    RATING_CLASS_MAP,
+    RATING_MAP,
+    STATUS_TEXT_MAP,
+    STATUS_TYPES,
+)
 from app.utils.image_processor import (
     MAX_IMAGE_QUALITY,
     MAX_IMAGE_WIDTH,
@@ -58,6 +69,15 @@ def get_config():
         sanitized["apiKeys"] = {k: bool(v) for k, v in raw_keys.items()}
     else:
         sanitized["apiKeys"] = {}
+    sanitized["schemaVersion"] = LATEST_SCHEMA_VERSION
+    sanitized["mediaTypes"] = list(MEDIA_TYPES)
+    sanitized["mediaTypeRegistry"] = MEDIA_TYPE_REGISTRY
+    sanitized["statusTypes"] = list(STATUS_TYPES)
+    sanitized["ratingMap"] = RATING_MAP
+    sanitized["ratingClassMap"] = RATING_CLASS_MAP
+    sanitized["mediaColorMap"] = MEDIA_COLOR_MAP
+    sanitized["statusTextMap"] = STATUS_TEXT_MAP
+    sanitized["defaultSearchPriorities"] = DEFAULT_SEARCH_PRIORITIES
     return jsonify(sanitized)
 
 
@@ -69,7 +89,22 @@ def update_config():
     if not isinstance(data, dict) or not data:
         return jsonify({"status": "error", "message": "No data provided"}), 400
 
-    sanitized = {k: v for k, v in data.items() if k not in RESTRICTED_CONFIG_KEYS}
+    readonly_keys = {
+        "schemaVersion",
+        "mediaTypes",
+        "mediaTypeRegistry",
+        "statusTypes",
+        "ratingMap",
+        "ratingClassMap",
+        "mediaColorMap",
+        "statusTextMap",
+        "defaultSearchPriorities",
+    }
+    sanitized = {
+        k: v
+        for k, v in data.items()
+        if k not in RESTRICTED_CONFIG_KEYS and k not in readonly_keys
+    }
 
     if "last_db" in sanitized:
         try:

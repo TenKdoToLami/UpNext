@@ -21,6 +21,74 @@ export const STATUS_TYPES = [
 	'Completed'
 ];
 
+/** Default fallback media type metadata (hydrated from /api/config at runtime). */
+export const MEDIA_TYPE_REGISTRY = {
+	Anime: {
+		color: '#8b5cf6',
+		defaultProvider: 'anilist',
+		providers: ['anilist', 'tmdb'],
+		unitPrefix: 'Ep ',
+		childLabel: 'Seasons',
+		statusLabels: { 'Reading/Watching': 'Watching' },
+		rereadLabel: 'Rewatched'
+	},
+	Manga: {
+		color: '#ec4899',
+		defaultProvider: 'mangadex',
+		providers: ['mangadex', 'anilist', 'comicvine'],
+		unitPrefix: 'Ch ',
+		childLabel: 'Volumes',
+		statusLabels: { 'Reading/Watching': 'Reading' },
+		rereadLabel: 'Reread'
+	},
+	Book: {
+		color: '#3b82f6',
+		defaultProvider: 'openlibrary',
+		providers: ['openlibrary', 'googlebooks', 'comicvine'],
+		unitPrefix: 'Pg ',
+		childLabel: 'Volumes',
+		statusLabels: { 'Reading/Watching': 'Reading' },
+		rereadLabel: 'Reread'
+	},
+	Movie: {
+		color: '#ef4444',
+		defaultProvider: 'tmdb',
+		providers: ['tmdb'],
+		unitPrefix: '',
+		childLabel: 'Parts',
+		statusLabels: { 'Reading/Watching': 'Watching' },
+		rereadLabel: 'Rewatched'
+	},
+	Series: {
+		color: '#f59e0b',
+		defaultProvider: 'tmdb',
+		providers: ['tmdb', 'tvmaze'],
+		unitPrefix: 'Ep ',
+		childLabel: 'Seasons',
+		statusLabels: { 'Reading/Watching': 'Watching' },
+		rereadLabel: 'Rewatched'
+	}
+};
+
+/** Return the localized/per-type display label for an internal status key. */
+export function getStatusLabel(status, mediaType, registry = MEDIA_TYPE_REGISTRY) {
+	if (!status) return '';
+	const entry = registry?.[mediaType] || MEDIA_TYPE_REGISTRY[mediaType];
+	return entry?.statusLabels?.[status] || status;
+}
+
+/** Return the per-type label for repeat consumption counts (e.g. Reread / Rewatched). */
+export function getRereadLabel(mediaType, registry = MEDIA_TYPE_REGISTRY) {
+	const entry = registry?.[mediaType] || MEDIA_TYPE_REGISTRY[mediaType];
+	return entry?.rereadLabel || 'Revisited';
+}
+
+/** Return the per-type label for child breakdown items (e.g. Volumes / Seasons). */
+export function getChildLabel(mediaType, registry = MEDIA_TYPE_REGISTRY) {
+	const entry = registry?.[mediaType] || MEDIA_TYPE_REGISTRY[mediaType];
+	return entry?.childLabel || 'Parts';
+}
+
 // ============================================================================
 // DATE & TIME
 // ============================================================================
@@ -198,6 +266,7 @@ export const ALL_EXPORT_FIELDS = [
 	{ id: 'pageCount', label: 'Page Count', default: false, backendField: 'pageCount' },
 	{ id: 'wordCount', label: 'Word Count', default: false, backendField: 'wordCount' },
 	{ id: 'avgDurationMinutes', label: 'Avg Duration', default: false, backendField: 'avgDurationMinutes' },
+	{ id: 'extraMetadata', label: 'Extra Metadata', default: false, backendField: 'extraMetadata' },
 	{ id: 'completedAt', label: 'Completed Date', default: false, backendField: 'completedAt' },
 	{ id: 'rereadCount', label: 'Reread Count', default: false, backendField: 'rereadCount' },
 	{ id: 'externalLinks', label: 'External Links', default: false, backendField: 'externalLinks' },

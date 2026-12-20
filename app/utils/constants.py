@@ -56,3 +56,51 @@ DEFAULT_SEARCH_PRIORITIES = {
     "Movie": "tmdb",
     "Series": "tmdb",
 }
+
+MEDIA_TYPE_REGISTRY = {
+    "Anime": {
+        "color": MEDIA_COLOR_MAP["Anime"],
+        "defaultProvider": "anilist",
+        "providers": ["anilist", "tmdb"],
+        "unitPrefix": "Ep ",
+        "childLabel": "Seasons",
+        "statusLabels": {"Reading/Watching": "Watching"},
+        "rereadLabel": "Rewatched",
+    },
+    "Manga": {
+        "color": MEDIA_COLOR_MAP["Manga"],
+        "defaultProvider": "mangadex",
+        "providers": ["mangadex", "anilist", "comicvine"],
+        "unitPrefix": "Ch ",
+        "childLabel": "Volumes",
+        "statusLabels": {"Reading/Watching": "Reading"},
+        "rereadLabel": "Reread",
+    },
+    "Book": {
+        "color": MEDIA_COLOR_MAP["Book"],
+        "defaultProvider": "openlibrary",
+        "providers": ["openlibrary", "googlebooks", "comicvine"],
+        "unitPrefix": "Pg ",
+        "childLabel": "Volumes",
+        "statusLabels": {"Reading/Watching": "Reading"},
+        "rereadLabel": "Reread",
+    },
+    "Movie": {
+        "color": MEDIA_COLOR_MAP["Movie"],
+        "defaultProvider": "tmdb",
+        "providers": ["tmdb"],
+        "unitPrefix": "",
+        "childLabel": "Parts",
+        "statusLabels": {"Reading/Watching": "Watching"},
+        "rereadLabel": "Rewatched",
+    },
+    "Series": {
+        "color": MEDIA_COLOR_MAP["Series"],
+        "defaultProvider": "tmdb",
+        "providers": ["tmdb", "tvmaze"],
+        "unitPrefix": "Ep ",
+        "childLabel": "Seasons",
+        "statusLabels": {"Reading/Watching": "Watching"},
+        "rereadLabel": "Rewatched",
+    },
+}

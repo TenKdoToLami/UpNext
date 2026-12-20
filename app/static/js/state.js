@@ -3,7 +3,7 @@
  * @module state
  */
 
-import { DEFAULT_HIDDEN_FIELDS, FEATURE_GROUPS } from './constants.js';
+import { DEFAULT_HIDDEN_FIELDS, FEATURE_GROUPS, MEDIA_TYPE_REGISTRY } from './constants.js';
 
 /**
  * Global application state store.
@@ -64,6 +64,7 @@ export const state = {
 	statsStrictTrackingSpread: false,
 
 	calendarView: 'month',
+	mediaTypeRegistry: { ...MEDIA_TYPE_REGISTRY },
 
 	appSettings: {
 		hiddenFields: [...DEFAULT_HIDDEN_FIELDS],
@@ -179,6 +180,13 @@ export async function loadUIState() {
 		} catch {
 			// Use defaults
 		}
+	}
+
+	if (data.mediaTypeRegistry && typeof data.mediaTypeRegistry === 'object') {
+		state.mediaTypeRegistry = {
+			...MEDIA_TYPE_REGISTRY,
+			...data.mediaTypeRegistry
+		};
 	}
 
 	PERSISTED_KEYS.forEach((key) => {

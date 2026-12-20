@@ -57,7 +57,7 @@ def _item_load_options(include_rating: bool = False):
 
 def _tracked_filter():
     """Return SQLAlchemy predicate matching tracked releases."""
-    return or_(MediaRelease.is_tracked.is_(True), MediaRelease.is_tracked.is_(None))
+    return MediaRelease.is_tracked.is_(True)
 
 
 def _overdue_predicate(today: date, now_time):
@@ -336,7 +336,6 @@ def create_release() -> Tuple[Response, int]:
                     content=final_content,
                     item_id=item_id,
                     is_tracked=is_tracked,
-                    notification_sent=False,
                 )
                 db.session.add(new_release)
                 created_releases.append(new_release)
@@ -368,7 +367,6 @@ def create_release() -> Tuple[Response, int]:
             content=content_base or "New Release",
             item_id=item_id,
             is_tracked=is_tracked,
-            notification_sent=False,
         )
         db.session.add(new_release)
         db.session.commit()

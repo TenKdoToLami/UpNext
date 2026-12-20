@@ -7,10 +7,12 @@ import uuid
 from datetime import date
 from typing import Any, Dict, Optional, Tuple
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 
+from app.config import get_active_db_path
 from app.models import utc_now_naive
 from app.services.data_manager import get_data_manager
+from app.services.remote_db import compute_local_revision
 from app.utils.config_manager import load_config
 from app.utils.constants import MAX_RATING, MEDIA_TYPES, MIN_RATING, STATUS_TYPES
 from app.utils.image_processor import get_default_image_settings, process_image
@@ -23,8 +25,21 @@ logger = logging.getLogger(__name__)
 
 @bp.route("/items", methods=["GET"])
 def get_items():
-    """Retrieve all library items sorted by most recently updated."""
-    return jsonify(data_manager.get_items(sort_by_updated=True))
+    """Retrieve all library items sorted by most recently updated, with ETag support."""
+    db_path = get_active_db_path()
+    revision = compute_local_revision(db_path, db_path == ":memory:")
+    etag = f'"{revision}"'
+    if_none_match = request.headers.get("If-None-Match", "")
+    if if_none_match and etag in {tag.strip() for tag in if_none_match.split(",")}:
+        resp = Response(status=304)
+        resp.headers["ETag"] = etag
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    resp = jsonify(data_manager.get_items(sort_by_updated=True))
+    resp.headers["ETag"] = etag
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @bp.route("/items/check", methods=["GET"])
@@ -292,3 +307,7 @@ def _validate_item(data: Dict[str, Any], is_update: bool = False) -> None:
             raise ValueError("Rating must be an integer") from exc
         if rating < MIN_RATING or rating > MAX_RATING:
             raise ValueError(f"Rating must be between {MIN_RATING} and {MAX_RATING}")
+
+    if "extraMetadata" in data and data.get("extraMetadata") is not None:
+        if not isinstance(data.get("extraMetadata"), dict):
+            raise ValueError("extraMetadata must be a JSON object")

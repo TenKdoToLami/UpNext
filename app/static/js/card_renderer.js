@@ -8,7 +8,8 @@
 import { state, isFieldVisible } from './state.js';
 import {
 	ICON_MAP, STATUS_ICON_MAP, STATUS_COLOR_MAP, TYPE_COLOR_MAP,
-	RATING_LABELS, TEXT_COLORS, STAR_FILLS
+	RATING_LABELS, TEXT_COLORS, STAR_FILLS,
+	getStatusLabel, getRereadLabel, getChildLabel
 } from './constants.js';
 import { escapeHtml, escapeAttr, resolveCoverUrl, sanitizeUrl, toggleExpand } from './dom_utils.js';
 import { formatDisplayDate, formatDuration } from './format_utils.js';
@@ -221,10 +222,7 @@ export function generateCardHtml(item) {
 		: '';
 
 	const statusIcon = STATUS_ICON_MAP[item.status] || 'circle';
-	let displayStatus = item.status || '';
-	if (item.status === 'Reading/Watching') {
-		displayStatus = ['Anime', 'Movie', 'Series'].includes(safeType) ? 'Watching' : 'Reading';
-	}
+	const displayStatus = getStatusLabel(item.status, safeType, state.mediaTypeRegistry);
 	const statusColorCls = STATUS_COLOR_MAP[item.status] || 'text-zinc-400';
 	const statusBadge = `<span class="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider ${statusColorCls} !bg-transparent !border-none backdrop-blur-md whitespace-nowrap px-2.5 py-1 rounded-md"><i data-lucide="${statusIcon}" class="w-3 h-3"></i> ${escapeHtml(displayStatus)}</span>`;
 
@@ -382,7 +380,7 @@ export function generateCardHtml(item) {
 									   <div class="flex gap-1 mt-1">
 											${[1, 2, 3, 4].map((i) => starSvg('w-4 h-4', item.rating >= i ? (STAR_FILLS[item.rating] || 'text-amber-400') : 'text-zinc-300 dark:text-zinc-800')).join('')}
 									   </div>
-									   ${isFieldVisible('reread_count') && item.rereadCount ? `<div class="text-[10px] text-zinc-500 mt-1">${['Book', 'Manga'].includes(safeType) ? 'Reread' : 'Rewatched'} ${escapeHtml(item.rereadCount)}x</div>` : ''}
+									   ${isFieldVisible('reread_count') && item.rereadCount ? `<div class="text-[10px] text-zinc-500 mt-1">${escapeHtml(getRereadLabel(safeType, state.mediaTypeRegistry))} ${escapeHtml(item.rereadCount)}x</div>` : ''}
 								   </div>` : ''}
 
 									${isFieldVisible('completed_at') && completedDisplay ? `<div class="text-xs text-zinc-500 mb-2 flex items-center gap-1"><i data-lucide="calendar-check" class="w-3.5 h-3.5"></i> Completed ${completedDisplay}</div>` : ''}
@@ -395,7 +393,7 @@ export function generateCardHtml(item) {
 
 								${childrenListHtml ? `
 								<div data-stop-prop="true">
-								   <h4 class="text-xs font-bold text-zinc-800 dark:text-[var(--theme-col)] uppercase tracking-widest mb-3 flex items-center gap-2"><i data-lucide="layers" class="w-4 h-4"></i> ${['Book', 'Manga'].includes(safeType) ? 'Volumes' : 'Seasons'}</h4>
+								   <h4 class="text-xs font-bold text-zinc-800 dark:text-[var(--theme-col)] uppercase tracking-widest mb-3 flex items-center gap-2"><i data-lucide="layers" class="w-4 h-4"></i> ${escapeHtml(getChildLabel(safeType, state.mediaTypeRegistry))}</h4>
 								   ${childrenListHtml}
 								</div>` : ''}
 

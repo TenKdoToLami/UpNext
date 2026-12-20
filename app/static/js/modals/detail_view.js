@@ -6,7 +6,8 @@
 import { state, isFieldVisible } from '../state.js';
 import {
 	ICON_MAP, STATUS_ICON_MAP, STATUS_COLOR_MAP,
-	RATING_LABELS, TEXT_COLORS, STAR_FILLS
+	RATING_LABELS, TEXT_COLORS, STAR_FILLS,
+	getStatusLabel, getRereadLabel, getChildLabel
 } from '../constants.js';
 import {
 	escapeHtml, escapeAttr, sanitizeUrl, resolveCoverUrl, safeCreateIcons, checkOverflow
@@ -68,7 +69,8 @@ export function renderDetailView(item, content) {
 
 	const coverUrl = resolveCoverUrl(item.coverUrl) || null;
 	const seriesText = item.seriesNumber ? `${item.series} #${item.seriesNumber}` : (item.series || '');
-	const childLabel = ['Book', 'Manga'].includes(safeType) ? 'Volumes' : 'Seasons';
+	const childLabel = getChildLabel(safeType, state.mediaTypeRegistry);
+	const displayStatus = getStatusLabel(item.status, safeType, state.mediaTypeRegistry);
 	const isBookType = ['Book', 'Manga'].includes(safeType);
 	const showChildStats = isFieldVisible('technical_stats');
 
@@ -178,7 +180,7 @@ export function renderDetailView(item, content) {
 					${isFieldVisible('external_links') && linksHtml ? `<div class="sm:absolute sm:top-8 sm:right-16 sm:mr-6 flex flex-wrap gap-2 mb-4 sm:mb-0 z-20">${linksHtml}</div>` : ''}
 					<div class="flex flex-wrap gap-2 mb-4 sm:mt-12">
 						<span class="media-badge px-3 sm:px-4 py-1.5 rounded text-xs font-black uppercase tracking-widest flex items-center gap-1.5 transition-colors"><i data-lucide="${ICON_MAP[safeType] || 'book'}" class="w-3.5 h-3.5"></i> ${escapeHtml(safeType)}</span>
-						<span class="${STATUS_COLOR_MAP[item.status] || 'text-zinc-400'} px-3 sm:px-4 py-1.5 rounded text-xs font-black uppercase tracking-widest border border-current/20 flex items-center gap-1.5"><i data-lucide="${STATUS_ICON_MAP[item.status] || 'circle'}" class="w-3.5 h-3.5"></i> ${escapeHtml(item.status || '')}</span>
+						<span class="${STATUS_COLOR_MAP[item.status] || 'text-zinc-400'} px-3 sm:px-4 py-1.5 rounded text-xs font-black uppercase tracking-widest border border-current/20 flex items-center gap-1.5"><i data-lucide="${STATUS_ICON_MAP[item.status] || 'circle'}" class="w-3.5 h-3.5"></i> ${escapeHtml(displayStatus)}</span>
 						${isFieldVisible('progress') && item.progress ? `<span class="px-3 sm:px-4 py-1.5 rounded text-xs font-black font-mono uppercase tracking-widest border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-500 flex items-center gap-1.5">Progress: ${escapeHtml(item.progress)}</span>` : ''}
 					</div>
 					${isFieldVisible('tags') && tagsHtml ? `<div class="flex flex-wrap gap-1.5 mb-4">${tagsHtml}</div>` : ''}
@@ -203,7 +205,7 @@ export function renderDetailView(item, content) {
 							<div class="flex gap-1 mt-1">
 								${[1, 2, 3, 4].map((i) => `<i data-lucide="star" class="w-4 h-4 ${item.rating >= i ? (STAR_FILLS[item.rating] || 'text-amber-400') : 'text-zinc-300 dark:text-zinc-800'} fill-current"></i>`).join('')}
 							</div>
-							${isFieldVisible('reread_count') && item.rereadCount ? `<span class="text-[10px] text-zinc-500 mt-1">${['Book', 'Manga'].includes(safeType) ? 'Reread' : 'Rewatched'} ${escapeHtml(item.rereadCount)}x</span>` : ''}
+							${isFieldVisible('reread_count') && item.rereadCount ? `<span class="text-[10px] text-zinc-500 mt-1">${escapeHtml(getRereadLabel(safeType, state.mediaTypeRegistry))} ${escapeHtml(item.rereadCount)}x</span>` : ''}
 						 </div>` : ''}
 						 
 						 ${isFieldVisible('completed_at') && completedDisplay ? `<div class="text-sm text-zinc-500 mb-3 flex items-center gap-1.5"><i data-lucide="calendar-check" class="w-4 h-4"></i> Completed ${completedDisplay}</div>` : ''}

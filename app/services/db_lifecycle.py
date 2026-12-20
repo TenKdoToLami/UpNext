@@ -10,6 +10,12 @@ from sqlalchemy import create_engine, text
 
 from app.config import build_sqlite_uri, get_sqlite_db_path, list_available_databases
 from app.database import Base, db
+from app.services.migrations import (
+    LATEST_SCHEMA_VERSION,
+    apply_schema_extras,
+    check_schema_version_compatible,
+    ensure_schema_current,
+)
 from app.utils.backup_manager import remove_sqlite_sidecars, verify_sqlite_file
 from app.utils.security import ensure_within_directory, sanitize_db_filename
 
@@ -66,6 +72,8 @@ def dispose_active_engine(app: Flask, close_proxy: bool = True) -> None:
 def activate_local_database(app: Flask, db_name: str, data_dir: str) -> None:
     """Switch the Flask SQLAlchemy engine to the specified local ``.db`` file."""
     new_path = get_sqlite_db_path(db_name, data_dir=data_dir)
+    if os.path.isfile(new_path) and os.path.getsize(new_path) > 0:
+        check_schema_version_compatible(new_path)
     new_uri = build_sqlite_uri(new_path)
 
     with _DB_SWITCH_LOCK:
@@ -84,7 +92,7 @@ def activate_local_database(app: Flask, db_name: str, data_dir: str) -> None:
             db.engines[None] = new_engine
 
         app.config["ACTIVE_DB"] = db_name
-        db.create_all()
+        ensure_schema_current(new_engine, db_path=new_path, data_dir=data_dir)
 
 
 def activate_remote_database(
@@ -126,6 +134,17 @@ def create_database_file(db_name: str, data_dir: str) -> str:
     temp_engine = create_engine(f"sqlite:///{new_path}")
     try:
         Base.metadata.create_all(temp_engine)
+        raw_conn = temp_engine.raw_connection()
+        try:
+            cursor = raw_conn.cursor()
+            try:
+                apply_schema_extras(cursor)
+                cursor.execute(f"PRAGMA user_version = {int(LATEST_SCHEMA_VERSION)}")
+                raw_conn.commit()
+            finally:
+                cursor.close()
+        finally:
+            raw_conn.close()
     except Exception:
         temp_engine.dispose()
         if os.path.exists(new_path):
@@ -179,6 +198,7 @@ def import_database_file(
             raise ValueError("Uploaded file is not a valid SQLite 3 database")
 
         verify_sqlite_file(tmp_path, required_table="media_items")
+        check_schema_version_compatible(tmp_path)
         remove_sqlite_sidecars(target_path)
         os.replace(tmp_path, target_path)
         return safe_name

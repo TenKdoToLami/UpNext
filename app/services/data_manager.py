@@ -71,6 +71,14 @@ def _coalesce_list(val: Any, fallback: Optional[List[Any]] = None) -> List[Any]:
     return list(fallback) if fallback is not None else []
 
 
+def _coalesce_dict(
+    val: Any, fallback: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    if isinstance(val, dict):
+        return dict(val)
+    return dict(fallback) if fallback is not None else {}
+
+
 def _to_optional_int(val: Any) -> Optional[int]:
     if val is None or val == "":
         return None
@@ -209,6 +217,7 @@ class DataManager:
                 word_count=_to_optional_int(data.get("wordCount")),
                 page_count=_to_optional_int(data.get("pageCount")),
                 avg_duration_minutes=_to_optional_int(data.get("avgDurationMinutes")),
+                extra_metadata=_coalesce_dict(data.get("extraMetadata")),
             )
 
             db.session.add(new_item)
@@ -323,6 +332,10 @@ class DataManager:
             if "avgDurationMinutes" in data:
                 item.metadata_info.avg_duration_minutes = _to_optional_int(
                     data["avgDurationMinutes"]
+                )
+            if "extraMetadata" in data:
+                item.metadata_info.extra_metadata = _coalesce_dict(
+                    data.get("extraMetadata")
                 )
 
             item.updated_at = _parse_datetime_safe(data.get("updatedAt"))

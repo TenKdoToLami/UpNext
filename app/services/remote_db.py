@@ -23,6 +23,7 @@ from app.config import (
     list_available_databases,
 )
 from app.database import Base, db
+from app.services.migrations import LATEST_SCHEMA_VERSION
 from app.utils.constants import APP_VERSION
 from app.utils.security import sanitize_db_filename
 
@@ -133,13 +134,18 @@ def normalize_remote_url(raw_url: str, local_host_header: Optional[str] = None) 
     return cleaned
 
 
-def _compute_local_revision(db_path: str, is_memory: bool) -> str:
-    """Compute a lightweight revision hash for the active SQLite database."""
-    parts = []
+def compute_local_revision(db_path: str, is_memory: bool) -> str:
+    """Compute a deterministic revision hash for the active SQLite database.
+
+    Covers item count/updated_at (bumped by child-table triggers), exact tag
+    metadata (name/color/description), and exact release state
+    (id/item_id/date/release_time/content/is_tracked).
+    """
+    hasher = hashlib.sha256()
     if not is_memory and os.path.isfile(db_path):
         try:
             st = os.stat(db_path)
-            parts.append(f"f:{st.st_mtime_ns}:{st.st_size}")
+            hasher.update(f"f:{st.st_mtime_ns}:{st.st_size}|".encode("utf-8"))
         except OSError:
             pass
 
@@ -148,26 +154,38 @@ def _compute_local_revision(db_path: str, is_memory: bool) -> str:
             items_row = conn.execute(
                 text("SELECT COUNT(*), COALESCE(MAX(updated_at), '') FROM media_items")
             ).first()
-            tags_row = conn.execute(
-                text(
-                    "SELECT COUNT(*), COALESCE(MAX(name), ''), "
-                    "COALESCE(MAX(color), '') FROM tag_meta"
-                )
-            ).first()
-            rel_row = conn.execute(
-                text(
-                    "SELECT COUNT(*), COALESCE(MAX(id), 0), "
-                    "COALESCE(SUM(CASE WHEN notification_sent THEN 1 ELSE 0 END), 0) "
-                    "FROM media_releases"
-                )
-            ).first()
-            parts.append(f"i:{tuple(items_row or ())}")
-            parts.append(f"t:{tuple(tags_row or ())}")
-            parts.append(f"r:{tuple(rel_row or ())}")
-    except Exception:
-        parts.append("q:err")
+            hasher.update(f"i:{tuple(items_row or ())}|".encode("utf-8"))
 
-    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:16]
+            tag_rows = conn.execute(
+                text(
+                    "SELECT name, color, COALESCE(description, '') "
+                    "FROM tag_meta ORDER BY name"
+                )
+            ).all()
+            hasher.update(f"t:{len(tag_rows)}|".encode("utf-8"))
+            for row in tag_rows:
+                hasher.update(f"{row[0]}\x1f{row[1]}\x1f{row[2]}\x1e".encode("utf-8"))
+
+            rel_rows = conn.execute(
+                text(
+                    "SELECT id, COALESCE(item_id, ''), date, "
+                    "COALESCE(release_time, ''), content, COALESCE(is_tracked, 1) "
+                    "FROM media_releases ORDER BY id"
+                )
+            ).all()
+            hasher.update(f"r:{len(rel_rows)}|".encode("utf-8"))
+            for row in rel_rows:
+                hasher.update(
+                    f"{row[0]}\x1f{row[1]}\x1f{row[2]}\x1f{row[3]}\x1f"
+                    f"{row[4]}\x1f{row[5]}\x1e".encode("utf-8")
+                )
+    except Exception:
+        hasher.update(b"q:err")
+
+    return hasher.hexdigest()[:16]
+
+
+_compute_local_revision = compute_local_revision
 
 
 def inspect_local_db_health(app: Flask) -> Dict[str, Any]:
@@ -206,12 +224,13 @@ def inspect_local_db_health(app: Flask) -> Dict[str, Any]:
                     except Exception:
                         pass
 
-    revision = _compute_local_revision(db_path, is_memory) if readable else ""
+    revision = compute_local_revision(db_path, is_memory) if readable else ""
 
     return {
         "service": "UpNext",
         "appVersion": str(app.config.get("APP_VERSION", APP_VERSION)),
         "schemaSignature": compute_schema_signature(),
+        "schemaVersion": LATEST_SCHEMA_VERSION,
         "activeDb": app.config.get("ACTIVE_DB"),
         "availableDbs": list_available_databases(data_dir=get_data_dir()),
         "exists": exists,
@@ -301,6 +320,7 @@ def probe_remote_server(
     writable = bool(data.get("writable"))
     remote_schema = str(data.get("schemaSignature") or "")
     remote_version = str(data.get("appVersion") or "")
+    remote_schema_ver = data.get("schemaVersion")
     schema_ok = bool(remote_schema and remote_schema == local_schema)
     ready = exists and readable and writable and schema_ok
 
@@ -311,9 +331,15 @@ def probe_remote_server(
     elif not writable:
         message = "Remote database is read-only"
     elif not schema_ok:
+        ver_detail = (
+            f"schema v{LATEST_SCHEMA_VERSION} vs remote v{remote_schema_ver}"
+            if remote_schema_ver is not None
+            else f"schema v{LATEST_SCHEMA_VERSION} vs legacy remote"
+        )
         message = (
-            f"Database schema/version mismatch (local {local_app_version}, "
-            f"remote {remote_version or 'unknown'})"
+            f"Database schema/version mismatch ({ver_detail}; "
+            f"app local {local_app_version}, remote {remote_version or 'unknown'}). "
+            f"Please update both apps to match."
         )
     else:
         message = "Connected: database exists, read/write verified, schema compatible"
@@ -328,6 +354,8 @@ def probe_remote_server(
         "localAppVersion": local_app_version,
         "remoteSchemaSignature": remote_schema,
         "localSchemaSignature": local_schema,
+        "remoteSchemaVersion": remote_schema_ver,
+        "localSchemaVersion": LATEST_SCHEMA_VERSION,
         "activeDb": str(data.get("activeDb") or ""),
         "availableDbs": list(data.get("availableDbs") or []),
         "revision": str(data.get("revision") or ""),
