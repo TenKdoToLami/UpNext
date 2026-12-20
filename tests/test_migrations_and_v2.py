@@ -123,7 +123,9 @@ def test_legacy_v0_auto_migrates_to_v2_with_backup_and_constraints(tmp_path: Pat
     app = create_app(test_config={"TESTING": True, "DATA_DIR": str(data_dir)})
     try:
         # Automatic pre-migration backup created.
-        backups = list((data_dir / "backups").rglob("*_pre_v2_*.db"))
+        backups = list(
+            (data_dir / "backups").rglob(f"*_pre_v{LATEST_SCHEMA_VERSION}_*.db")
+        )
         assert len(backups) == 1
 
         conn = sqlite3.connect(str(db_path))

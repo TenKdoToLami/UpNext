@@ -130,7 +130,8 @@ export function renderDetailView(item, content) {
 	const showRatingBlock = isFieldVisible('rating') && item.rating;
 	const showReviewBlock = isFieldVisible('review') && item.review;
 	const safeItemId = escapeAttr(item.id);
-	const releaseDisplay = formatDisplayDate(item.releaseDate);
+	const releaseDisplay = formatDisplayDate(item.releaseDate, undefined, item.releaseDatePrecision);
+	const startedDisplay = formatDisplayDate(item.startedAt);
 	const completedDisplay = formatDisplayDate(item.completedAt);
 
 	content.innerHTML = `
@@ -208,6 +209,7 @@ export function renderDetailView(item, content) {
 							${isFieldVisible('reread_count') && item.rereadCount ? `<span class="text-[10px] text-zinc-500 mt-1">${escapeHtml(getRereadLabel(safeType, state.mediaTypeRegistry))} ${escapeHtml(item.rereadCount)}x</span>` : ''}
 						 </div>` : ''}
 						 
+						 ${startedDisplay ? `<div class="text-sm text-zinc-500 mb-1 flex items-center gap-1.5"><i data-lucide="play" class="w-4 h-4"></i> Started ${startedDisplay}</div>` : ''}
 						 ${isFieldVisible('completed_at') && completedDisplay ? `<div class="text-sm text-zinc-500 mb-3 flex items-center gap-1.5"><i data-lucide="calendar-check" class="w-4 h-4"></i> Completed ${completedDisplay}</div>` : ''}
 						 ${showReviewBlock ? `
 						 <div class="relative z-10 group/rev">

@@ -8,7 +8,12 @@ from xml.etree import ElementTree as ET
 import pytest
 from PIL import Image
 
-from app.utils.image_processor import get_default_image_settings, process_image
+from app.utils.image_processor import (
+    generate_thumbnail,
+    get_default_image_settings,
+    get_image_dimensions,
+    process_image,
+)
 
 
 def _make_rgba_png(size=(120, 180)) -> bytes:
@@ -49,6 +54,10 @@ def test_image_processor_resizes_and_validates():
         }
     )
     assert (width, fmt, qual) == (600, "image/webp", 90)
+
+    thumb_bytes, thumb_mime = generate_thumbnail(webp_bytes, max_width=120)
+    assert thumb_mime == "image/webp"
+    assert get_image_dimensions(thumb_bytes) == (120, 180)
 
 
 def test_export_formats_json_csv_xml_html_and_db(client, sample_item_payload):
@@ -143,3 +152,9 @@ def test_optimize_images_sse_stream(client, sample_item_payload):
     assert events
     assert events[-1].get("done") is True
     assert events[-1]["stats"]["processed"] == 1
+
+    items = client.get("/api/items").get_json()
+    assert len(items) == 1
+    assert "thumb=1" in items[0]["coverThumbUrl"]
+    assert items[0]["coverWidth"] == 150
+    assert items[0]["coverHeight"] == 225

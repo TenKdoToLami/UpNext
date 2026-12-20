@@ -287,11 +287,13 @@ export function populateFormFromItem(id) {
 	safeVal('series', item.series || '');
 	safeVal('seriesNumber', item.seriesNumber || '');
 	safeVal('releaseDate', item.releaseDate ? item.releaseDate.split('T')[0] : '');
+	safeVal('releaseDatePrecision', item.releaseDatePrecision || 'day');
 	safeVal('description', item.description || '');
 	safeVal('notes', item.notes || '');
 	safeVal('review', item.review || '');
 	safeVal('progress', item.progress || '');
 	safeVal('rereadCount', item.rereadCount || 0);
+	safeVal('startedAt', item.startedAt ? item.startedAt.split('T')[0] : '');
 	safeVal('completedAt', item.completedAt ? item.completedAt.split('T')[0] : '');
 
 	// Counters & Technical Stats

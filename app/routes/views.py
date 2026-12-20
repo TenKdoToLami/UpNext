@@ -39,25 +39,35 @@ def quick_add():
 
 @bp.route("/images/<item_id>")
 def serve_image(item_id: str):
-    """Serve a stored binary cover image with strict MIME allowlisting and cache headers."""
+    """Serve a stored binary cover (or thumbnail with ``?thumb=1``) with safe headers."""
     lookup_id = item_id
     inline_v = None
+    inline_thumb = False
     if "?" in item_id:
         lookup_id, query_tail = item_id.split("?", 1)
         if "v=" in query_tail:
             inline_v = query_tail
+        if "thumb=1" in query_tail.split("&"):
+            inline_thumb = True
 
     item = db.session.get(MediaItem, lookup_id)
-    if not item or not item.cover or not item.cover.cover_image:
+    if not item or not item.cover:
         abort(404)
 
-    mime = (item.cover.cover_mime or "image/jpeg").lower()
+    want_thumb = request.args.get("thumb") == "1" or inline_thumb
+    if want_thumb and item.cover.cover_thumb:
+        blob = item.cover.cover_thumb
+        mime = (item.cover.cover_thumb_mime or "image/webp").lower()
+    elif item.cover.cover_image:
+        blob = item.cover.cover_image
+        mime = (item.cover.cover_mime or "image/jpeg").lower()
+    else:
+        abort(404)
+
     if mime not in ALLOWED_IMAGE_MIMES:
         mime = "application/octet-stream"
 
-    response = make_response(
-        send_file(io.BytesIO(item.cover.cover_image), mimetype=mime)
-    )
+    response = make_response(send_file(io.BytesIO(blob), mimetype=mime))
     if request.args.get("v") or inline_v:
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     else:

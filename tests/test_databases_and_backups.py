@@ -118,3 +118,131 @@ def test_backup_create_list_restore_and_delete(client, sample_item_payload):
     del_bk = client.delete(f"/api/backups/library.db/{backup_info['filename']}")
     assert del_bk.status_code == 200
     assert client.get("/api/backups/library.db").get_json()["backups"] == []
+
+
+def test_migrate_v2_to_v3_adds_columns_and_preserves_data(tmp_path):
+    """Schema v2 databases should migrate smoothly to v3 with pre-migration backup."""
+    import sqlite3
+
+    from sqlalchemy import create_engine
+
+    from app.services.migrations import (
+        LATEST_SCHEMA_VERSION,
+        ensure_schema_current,
+        get_sqlite_user_version,
+    )
+
+    db_path = tmp_path / "legacy_v2.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE media_items (
+            id VARCHAR(36) PRIMARY KEY,
+            title VARCHAR(255) NOT NULL,
+            type VARCHAR(50) NOT NULL,
+            universe VARCHAR(100) DEFAULT '',
+            series VARCHAR(100) DEFAULT '',
+            series_number VARCHAR(50) DEFAULT '',
+            release_date DATE,
+            description TEXT DEFAULT '',
+            authors JSON DEFAULT '[]',
+            tags JSON DEFAULT '[]',
+            abbreviations JSON DEFAULT '[]',
+            alternate_titles JSON DEFAULT '[]',
+            external_links JSON DEFAULT '[]',
+            children JSON DEFAULT '[]',
+            created_at DATETIME,
+            updated_at DATETIME
+        );
+        CREATE TABLE media_covers (
+            item_id VARCHAR(36) PRIMARY KEY,
+            cover_image BLOB,
+            cover_mime VARCHAR(50) NOT NULL DEFAULT '',
+            cover_url VARCHAR(255) NOT NULL DEFAULT '',
+            FOREIGN KEY(item_id) REFERENCES media_items (id) ON DELETE CASCADE
+        );
+        CREATE TABLE media_user_data (
+            item_id VARCHAR(36) PRIMARY KEY,
+            status VARCHAR(50) NOT NULL DEFAULT 'Planning',
+            rating INTEGER NOT NULL DEFAULT 0,
+            progress VARCHAR(100) NOT NULL DEFAULT '',
+            completed_at DATE,
+            reread_count INTEGER NOT NULL DEFAULT 0,
+            review TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            is_hidden BOOLEAN NOT NULL DEFAULT 0,
+            FOREIGN KEY(item_id) REFERENCES media_items (id) ON DELETE CASCADE
+        );
+        CREATE TABLE media_metadata (
+            item_id VARCHAR(36) PRIMARY KEY,
+            episode_count INTEGER,
+            volume_count INTEGER,
+            chapter_count INTEGER,
+            word_count INTEGER,
+            page_count INTEGER,
+            avg_duration_minutes INTEGER,
+            extra_metadata JSON NOT NULL DEFAULT '{}',
+            FOREIGN KEY(item_id) REFERENCES media_items (id) ON DELETE CASCADE
+        );
+        CREATE TABLE media_releases (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_id VARCHAR(36),
+            date DATE NOT NULL,
+            release_time TIME,
+            content VARCHAR(255) NOT NULL,
+            is_tracked BOOLEAN NOT NULL DEFAULT 1,
+            FOREIGN KEY(item_id) REFERENCES media_items (id) ON DELETE CASCADE
+        );
+        CREATE TABLE tag_meta (
+            name VARCHAR(100) PRIMARY KEY,
+            color VARCHAR(7) NOT NULL,
+            description VARCHAR(255) DEFAULT ''
+        );
+        INSERT INTO media_items (id, title, type, release_date)
+        VALUES ('item-1', 'Dune', 'Book', '1965-08-01');
+        INSERT INTO media_user_data (item_id, status, rating)
+        VALUES ('item-1', 'Completed', 4);
+        INSERT INTO media_covers (item_id, cover_url)
+        VALUES ('item-1', 'https://example.com/dune.jpg');
+        PRAGMA user_version = 2;
+        """
+    )
+    conn.close()
+
+    engine = create_engine(f"sqlite:///{db_path}")
+    try:
+        final_ver = ensure_schema_current(
+            engine, db_path=str(db_path), data_dir=str(tmp_path)
+        )
+        assert final_ver == LATEST_SCHEMA_VERSION == 3
+        assert get_sqlite_user_version(str(db_path)) == 3
+    finally:
+        engine.dispose()
+
+    verify_conn = sqlite3.connect(db_path)
+    try:
+        row = verify_conn.execute(
+            "SELECT title, release_date_precision FROM media_items WHERE id='item-1'"
+        ).fetchone()
+        assert row == ("Dune", "day")
+
+        ud_cols = {
+            r[1]
+            for r in verify_conn.execute(
+                "PRAGMA table_info(media_user_data)"
+            ).fetchall()
+        }
+        assert {"started_at", "last_activity_at"}.issubset(ud_cols)
+
+        cov_cols = {
+            r[1]
+            for r in verify_conn.execute("PRAGMA table_info(media_covers)").fetchall()
+        }
+        assert {
+            "cover_thumb",
+            "cover_thumb_mime",
+            "cover_width",
+            "cover_height",
+        }.issubset(cov_cols)
+    finally:
+        verify_conn.close()

@@ -2,7 +2,7 @@
 
 import io
 import logging
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from PIL import Image, ImageOps
 
@@ -19,6 +19,8 @@ MIN_IMAGE_WIDTH = 100
 MAX_IMAGE_WIDTH = 4000
 MIN_IMAGE_QUALITY = 10
 MAX_IMAGE_QUALITY = 100
+THUMB_MAX_WIDTH = 320
+THUMB_QUALITY = 78
 _MAX_IMAGE_PIXELS = 40_000_000
 Image.init()
 _AVIF_SUPPORTED = "AVIF" in Image.SAVE
@@ -85,6 +87,31 @@ def process_image(
         img.save(out, format=pil_format, quality=clamped_quality, optimize=True)
 
     return out.getvalue(), target_format
+
+
+def get_image_dimensions(image_data: bytes) -> Tuple[Optional[int], Optional[int]]:
+    """Return ``(width, height)`` of an encoded image, or ``(None, None)`` on error."""
+    if not image_data:
+        return None, None
+    try:
+        with Image.open(io.BytesIO(image_data)) as img:
+            return int(img.width), int(img.height)
+    except Exception:
+        return None, None
+
+
+def generate_thumbnail(
+    image_data: bytes,
+    max_width: int = THUMB_MAX_WIDTH,
+    quality: int = THUMB_QUALITY,
+) -> Tuple[bytes, str]:
+    """Generate a compact WebP thumbnail (max ``max_width`` px wide) from cover bytes."""
+    return process_image(
+        image_data,
+        target_width=max_width,
+        target_format="image/webp",
+        quality=quality,
+    )
 
 
 def get_default_image_settings(config: Dict[str, Any]) -> Tuple[int, str, int]:

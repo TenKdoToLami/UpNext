@@ -504,6 +504,13 @@ export function selectStatus(s) {
 	if (statusInput) statusInput.value = s;
 	selectStatusVisuals(s);
 
+	if (s === 'Reading/Watching' && !state.isEditMode) {
+		const startedAtInput = document.getElementById('startedAt');
+		if (startedAtInput && !startedAtInput.value) {
+			startedAtInput.value = formatLocalIsoDate(new Date());
+		}
+	}
+
 	if (s === 'Completed' && !state.isEditMode) {
 		const completedAtInput = document.getElementById('completedAt');
 		if (completedAtInput && !completedAtInput.value) {
@@ -666,6 +673,7 @@ export function resetWizardFields(startStep = 1) {
 		safeVal('series', '');
 		safeVal('seriesNumber', '');
 		safeVal('releaseDate', '');
+		safeVal('releaseDatePrecision', 'day');
 		safeCheck('autoGenAbbr', true);
 
 		['authorTagsContainer', 'tagTagsContainer', 'altTitleTagsContainer', 'abbrTagsContainer'].forEach((id) => {
@@ -717,6 +725,7 @@ export function resetWizardFields(startStep = 1) {
 		safeVal('review', '');
 		safeVal('rating', 2);
 		safeVal('rereadCount', 0);
+		safeVal('startedAt', '');
 		safeVal('completedAt', '');
 		window.updateRatingVisuals?.(2);
 	}

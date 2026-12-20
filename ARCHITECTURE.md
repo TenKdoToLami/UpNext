@@ -7,7 +7,7 @@
 ## Technology Stack
 
 - **Backend**: Python 3.11+, Flask application factory (`create_app`), 9 focused API blueprints (`app/routes/`), automatic asset cache-busting (`_compute_asset_version`), JSON gzip compression (>1 KB), and background auto-backup scheduling.
-- **Data Layer**: SQLite with SQLAlchemy 2.x ORM (`MediaItem`, `MediaCover`, `MediaUserData`, `MediaMetadata`, `MediaRelease`, `TagMeta`), online `sqlite3` backup snapshots, and read-only `immutable=1` URI support for public demo mode.
+- **Data Layer**: SQLite with SQLAlchemy 2.x ORM (`MediaItem`, `MediaCover`, `MediaUserData`, `MediaMetadata`, `MediaRelease`, `TagMeta`), schema v3 `PRAGMA user_version` migrations (`started_at`, `last_activity_at`, `release_date_precision`, cover thumbnails/dimensions), online `sqlite3` backup snapshots, and read-only `immutable=1` URI support for public demo mode.
 - **Remote Sync & Proxying**: `RemoteProxyManager` (`app/services/remote_db.py`) with revision-based smart caching, immediate write-through, LRU image caching, and remote backup management.
 - **Security**: Localhost CSRF `Origin`/`Referer` enforcement, response security headers, SSRF-safe remote image fetching, and path/filename sanitization (`app/utils/security.py`).
 - **External Discovery**: 7 provider clients (`AniList`, `TMDB`, `TVMaze`, `MangaDex`, `OpenLibrary`, `GoogleBooks`, `ComicVine`) under `app/services/external_api/`.
@@ -72,7 +72,7 @@ flowchart TD
 - Opens SQLite in read-only `mode=ro&immutable=1&uri=true` mode when `UPNEXT_PUBLIC_DEMO=1` and exposes `DEMO_BANNER` / `IS_PUBLIC_DEMO` / `IS_ANDROID` globals to templates.
 
 ### 2. Backend Blueprints (`app/routes/`)
-- `views.py`: Unified SPA HTML shells (`/`, `/quick_add`) with `Cache-Control: no-cache`, and strict cover image serving (`/images/<item_id>`) supporting immutable caching with `?v=` tokens.
+- `views.py`: Unified SPA HTML shells (`/`, `/quick_add`) with `Cache-Control: no-cache`, and strict cover image serving (`/images/<item_id>`, optional `?thumb=1` WebP thumbnail fallback) supporting immutable caching with `?v=` tokens.
 - `items.py`: Media item CRUD, validation, duplicate checking, cover upload/fetch & Pillow normalization.
 - `databases.py`: Multi-database creation, switching, schema inspection, safe deletion, and remote server handshake/test/add/remove/status endpoints.
 - `backups.py`: Scheduled and manual online SQLite backups, restore with force confirmation, retention pruning, and remote backup proxying.

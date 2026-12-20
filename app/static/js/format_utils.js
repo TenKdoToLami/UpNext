@@ -47,14 +47,23 @@ export function formatLocalIsoDate(dateObj = new Date()) {
 
 /**
  * Formats an ISO date string or Date object into a localized string without UTC shift.
+ * Respects optional ``precision`` (``"year"``, ``"month"``, ``"day"``) so partial dates
+ * do not display synthetic Jan 1 / 1st-of-month days.
  * @param {string|Date} dateOrStr
  * @param {Intl.DateTimeFormatOptions} [options]
+ * @param {string} [precision]
  * @returns {string}
  */
-export function formatDisplayDate(dateOrStr, options) {
+export function formatDisplayDate(dateOrStr, options, precision = '') {
 	if (!dateOrStr) return '';
 	const parsed = typeof dateOrStr === 'string' ? parseLocalDate(dateOrStr) : dateOrStr;
 	if (parsed && !Number.isNaN(parsed.getTime())) {
+		if (precision === 'year') {
+			return String(parsed.getFullYear());
+		}
+		if (precision === 'month') {
+			return parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'short' });
+		}
 		return parsed.toLocaleDateString(options ? 'en-US' : undefined, options);
 	}
 	return escapeHtml(String(dateOrStr));

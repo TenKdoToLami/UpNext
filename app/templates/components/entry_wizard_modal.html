@@ -161,16 +161,18 @@
 								<label class="text-xs font-bold text-zinc-500 uppercase tracking-wider ml-1">Release
 									Date <span
 										class="text-zinc-400 dark:text-zinc-600 font-normal normal-case">(Optional)</span></label>
-								<div class="relative">
+								<div class="flex gap-2">
 									<input type="date" id="releaseDate"
-										class="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-zinc-700 dark:text-zinc-200 outline-none focus:border-zinc-400 dark:focus:border-zinc-600 focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600 transition-all placeholder-zinc-400 dark:[color-scheme:dark]"
+										class="flex-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-zinc-700 dark:text-zinc-200 outline-none focus:border-zinc-400 dark:focus:border-zinc-600 focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600 transition-all placeholder-zinc-400 dark:[color-scheme:dark]"
 										placeholder="Select date...">
+									<select id="releaseDatePrecision" aria-label="Release Date Precision"
+										class="shrink-0 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-3 text-xs font-bold text-zinc-700 dark:text-zinc-200 outline-none focus:border-zinc-400 dark:focus:border-zinc-600">
+										<option value="day">Exact Day</option>
+										<option value="month">Month Only</option>
+										<option value="year">Year Only</option>
+									</select>
 								</div>
-								<div class="flex flex-col gap-0.5 ml-1">
-									<p class="text-[10px] text-zinc-400">When this media was first released</p>
-									<p class="text-[10px] text-zinc-400 italic">Defaults to Jan 1st if only year is
-										known</p>
-								</div>
+								<p class="text-[10px] text-zinc-400 ml-1">When this media was first released</p>
 							</div>
 
 
@@ -471,6 +473,16 @@
 										</button>
 									</div>
 									<p class="text-[10px] text-zinc-400 text-center">Times re-consumed</p>
+								</div>
+								<div class="flex-1 space-y-2" id="startedAtContainer">
+									<label
+										class="text-xs font-bold text-zinc-500 uppercase tracking-wider ml-1 block text-center">Started
+										Date</label>
+									<div class="flex justify-center">
+										<input type="date" id="startedAt"
+											class="w-full max-w-[200px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-zinc-700 dark:text-zinc-200 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all dark:[color-scheme:dark] text-center">
+									</div>
+									<p class="text-[10px] text-zinc-400 text-center">When you started it</p>
 								</div>
 								<div class="flex-1 space-y-2" id="completedAtContainer">
 									<label

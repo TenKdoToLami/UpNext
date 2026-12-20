@@ -1002,6 +1002,9 @@ window.saveEntry = async () => {
 			abbreviations: [...state.currentAbbreviations],
 			tags: [...state.currentTags],
 			releaseDate: document.getElementById('releaseDate')?.value || null,
+			releaseDatePrecision: document.getElementById('releaseDate')?.value
+				? (document.getElementById('releaseDatePrecision')?.value || 'day')
+				: '',
 			episodeCount: parseInt(document.getElementById('episodeCount')?.value, 10) || null,
 			volumeCount: parseInt(document.getElementById('volumeCount')?.value, 10) || null,
 			chapterCount: parseInt(document.getElementById('chapterCount')?.value, 10) || null,
@@ -1009,6 +1012,7 @@ window.saveEntry = async () => {
 			wordCount: parseInt(document.getElementById('wordCount')?.value, 10) || null,
 			avgDurationMinutes: parseInt(document.getElementById('avgDurationMinutes')?.value, 10) || null,
 			rereadCount: parseInt(document.getElementById('rereadCount')?.value, 10) || 0,
+			startedAt: document.getElementById('startedAt')?.value || null,
 			completedAt: document.getElementById('completedAt')?.value || null
 		};
 

@@ -17,36 +17,67 @@ from app.models import (
 logger = logging.getLogger(__name__)
 
 
+VALID_DATE_PRECISIONS = frozenset({"", "year", "month", "day"})
+
+
+def parse_flexible_date_with_precision(raw: Any) -> Tuple[Optional[date], str]:
+    """
+    Parse a date string supporting ``YYYY-MM-DD``, ``YYYY-MM``, and ``YYYY``.
+
+    Returns ``(date, precision)`` where ``precision`` is ``"day"``, ``"month"``,
+    ``"year"``, or ``""`` when empty/invalid.
+    """
+    if isinstance(raw, date) and not isinstance(raw, datetime):
+        return raw, "day"
+    if isinstance(raw, datetime):
+        return raw.date(), "day"
+    if not isinstance(raw, str):
+        return None, ""
+    cleaned = raw.strip()
+    if not cleaned:
+        return None, ""
+    try:
+        return datetime.fromisoformat(cleaned).date(), "day"
+    except ValueError:
+        pass
+    for fmt, precision in (("%Y-%m-%d", "day"), ("%Y-%m", "month"), ("%Y", "year")):
+        try:
+            parsed = datetime.strptime(cleaned, fmt)
+            return (
+                date(
+                    parsed.year,
+                    parsed.month if fmt != "%Y" else 1,
+                    parsed.day if fmt == "%Y-%m-%d" else 1,
+                ),
+                precision,
+            )
+        except ValueError:
+            continue
+    return None, ""
+
+
 def parse_flexible_date(raw: Any) -> Optional[date]:
     """
     Parse a date string supporting ``YYYY-MM-DD``, ``YYYY-MM``, and ``YYYY``.
 
     Returns ``None`` if the input is empty or invalid.
     """
-    if isinstance(raw, date) and not isinstance(raw, datetime):
-        return raw
-    if isinstance(raw, datetime):
-        return raw.date()
-    if not isinstance(raw, str):
-        return None
-    cleaned = raw.strip()
-    if not cleaned:
-        return None
-    try:
-        return datetime.fromisoformat(cleaned).date()
-    except ValueError:
-        pass
-    for fmt in ("%Y-%m-%d", "%Y-%m", "%Y"):
-        try:
-            parsed = datetime.strptime(cleaned, fmt)
-            return date(
-                parsed.year,
-                parsed.month if fmt != "%Y" else 1,
-                parsed.day if fmt == "%Y-%m-%d" else 1,
-            )
-        except ValueError:
-            continue
-    return None
+    parsed, _ = parse_flexible_date_with_precision(raw)
+    return parsed
+
+
+def _resolve_release_date_and_precision(
+    raw_date: Any, explicit_precision: Any = None
+) -> Tuple[Optional[date], str]:
+    """Parse ``raw_date`` and apply an optional valid explicit precision override."""
+    parsed, inferred = parse_flexible_date_with_precision(raw_date)
+    if parsed is None:
+        return None, ""
+    if isinstance(explicit_precision, str):
+        cleaned_prec = explicit_precision.strip().lower()
+        if cleaned_prec in ("year", "month", "day"):
+            return parsed, cleaned_prec
+    return parsed, inferred
 
 
 def _parse_datetime_safe(raw: Any) -> datetime:
@@ -164,6 +195,9 @@ class DataManager:
     def add_item(self, data: Dict[str, Any]) -> bool:
         """Create a new media record and its relational cover/user/metadata rows."""
         try:
+            release_date, release_date_precision = _resolve_release_date_and_precision(
+                data.get("releaseDate"), data.get("releaseDatePrecision")
+            )
             new_item = MediaItem(
                 id=data["id"],
                 title=str(data["title"]).strip(),
@@ -172,7 +206,8 @@ class DataManager:
                 series=_coalesce_str(data.get("series")),
                 series_number=_coalesce_str(data.get("seriesNumber")),
                 description=_coalesce_str(data.get("description")),
-                release_date=parse_flexible_date(data.get("releaseDate")),
+                release_date=release_date,
+                release_date_precision=release_date_precision,
                 authors=_coalesce_list(data.get("authors")),
                 tags=_coalesce_list(data.get("tags")),
                 abbreviations=_coalesce_list(data.get("abbreviations")),
@@ -188,22 +223,44 @@ class DataManager:
                 cover_image=data.get("cover_image"),
                 cover_mime=_coalesce_str(data.get("cover_mime")),
                 cover_url=_coalesce_str(data.get("coverUrl")),
+                cover_thumb=data.get("cover_thumb"),
+                cover_thumb_mime=_coalesce_str(data.get("cover_thumb_mime")),
+                cover_width=_to_optional_int(data.get("cover_width")),
+                cover_height=_to_optional_int(data.get("cover_height")),
             )
 
+            now_dt = utc_now_naive()
             status = _coalesce_str(data.get("status"), "Planning") or "Planning"
+            started_at = parse_flexible_date(data.get("startedAt"))
+            if not started_at and status == "Reading/Watching":
+                started_at = now_dt.date()
             completed_at = parse_flexible_date(data.get("completedAt"))
             if not completed_at and status == "Completed":
-                completed_at = utc_now_naive().date()
+                completed_at = now_dt.date()
 
             rating_val = data.get("rating")
             reread_val = data.get("rereadCount")
+            progress_str = _coalesce_str(data.get("progress"))
+            reread_int = int(reread_val) if reread_val is not None else 0
+            raw_last_activity = data.get("lastActivityAt")
+            if raw_last_activity:
+                last_activity_at: Optional[datetime] = _parse_datetime_safe(
+                    raw_last_activity
+                )
+            elif status != "Planning" or progress_str or reread_int > 0:
+                last_activity_at = now_dt
+            else:
+                last_activity_at = None
+
             new_item.user_data = MediaUserData(
                 item_id=new_item.id,
                 status=status,
                 rating=int(rating_val) if rating_val is not None else 0,
-                progress=_coalesce_str(data.get("progress")),
+                progress=progress_str,
+                started_at=started_at,
                 completed_at=completed_at,
-                reread_count=int(reread_val) if reread_val is not None else 0,
+                last_activity_at=last_activity_at,
+                reread_count=reread_int,
                 review=_coalesce_str(data.get("review")),
                 notes=_coalesce_str(data.get("notes")),
                 is_hidden=bool(data.get("isHidden", False)),
@@ -248,7 +305,17 @@ class DataManager:
             if "description" in data:
                 item.description = _coalesce_str(data.get("description"))
             if "releaseDate" in data:
-                item.release_date = parse_flexible_date(data.get("releaseDate"))
+                parsed_rel, rel_prec = _resolve_release_date_and_precision(
+                    data.get("releaseDate"), data.get("releaseDatePrecision")
+                )
+                item.release_date = parsed_rel
+                item.release_date_precision = rel_prec
+            elif "releaseDatePrecision" in data and item.release_date is not None:
+                raw_prec = data.get("releaseDatePrecision")
+                if isinstance(raw_prec, str):
+                    cleaned_prec = raw_prec.strip().lower()
+                    if cleaned_prec in ("year", "month", "day"):
+                        item.release_date_precision = cleaned_prec
 
             if "authors" in data:
                 item.authors = _coalesce_list(data.get("authors"))
@@ -267,6 +334,8 @@ class DataManager:
                 item.user_data = MediaUserData(item_id=item.id)
 
             old_status = item.user_data.status
+            old_progress = item.user_data.progress or ""
+            old_reread = item.user_data.reread_count or 0
             new_status = (
                 _coalesce_str(data.get("status"), old_status) or old_status
                 if "status" in data
@@ -278,8 +347,27 @@ class DataManager:
                 item.user_data.rating = (
                     int(data["rating"]) if data["rating"] is not None else 0
                 )
+            new_progress = old_progress
             if "progress" in data:
-                item.user_data.progress = _coalesce_str(data.get("progress"))
+                new_progress = _coalesce_str(data.get("progress"))
+                item.user_data.progress = new_progress
+
+            now_dt = utc_now_naive()
+            if "startedAt" in data:
+                parsed_started = parse_flexible_date(data.get("startedAt"))
+                if (
+                    parsed_started is None
+                    and new_status != old_status
+                    and new_status == "Reading/Watching"
+                ):
+                    parsed_started = now_dt.date()
+                item.user_data.started_at = parsed_started
+            elif (
+                new_status != old_status
+                and new_status == "Reading/Watching"
+                and item.user_data.started_at is None
+            ):
+                item.user_data.started_at = now_dt.date()
 
             if "completedAt" in data:
                 parsed_completed = parse_flexible_date(data.get("completedAt"))
@@ -288,15 +376,30 @@ class DataManager:
                     and new_status != old_status
                     and new_status == "Completed"
                 ):
-                    parsed_completed = utc_now_naive().date()
+                    parsed_completed = now_dt.date()
                 item.user_data.completed_at = parsed_completed
             elif new_status != old_status and new_status == "Completed":
-                item.user_data.completed_at = utc_now_naive().date()
+                item.user_data.completed_at = now_dt.date()
 
+            new_reread = old_reread
             if "rereadCount" in data:
-                item.user_data.reread_count = (
+                new_reread = (
                     int(data["rereadCount"]) if data["rereadCount"] is not None else 0
                 )
+                item.user_data.reread_count = new_reread
+
+            activity_changed = (
+                new_status != old_status
+                or new_progress != old_progress
+                or new_reread != old_reread
+            )
+            if data.get("lastActivityAt"):
+                item.user_data.last_activity_at = _parse_datetime_safe(
+                    data.get("lastActivityAt")
+                )
+            elif activity_changed:
+                item.user_data.last_activity_at = now_dt
+
             if "review" in data:
                 item.user_data.review = _coalesce_str(data.get("review"))
             if "notes" in data:
@@ -308,10 +411,25 @@ class DataManager:
                 item.cover = MediaCover(item_id=item.id)
             if "cover_image" in data:
                 item.cover.cover_image = data["cover_image"]
+                if data["cover_image"] is None and "cover_thumb" not in data:
+                    item.cover.cover_thumb = None
+                    item.cover.cover_thumb_mime = ""
+                    item.cover.cover_width = None
+                    item.cover.cover_height = None
             if "cover_mime" in data:
                 item.cover.cover_mime = _coalesce_str(data.get("cover_mime"))
             if "coverUrl" in data:
                 item.cover.cover_url = _coalesce_str(data.get("coverUrl"))
+            if "cover_thumb" in data:
+                item.cover.cover_thumb = data["cover_thumb"]
+            if "cover_thumb_mime" in data:
+                item.cover.cover_thumb_mime = _coalesce_str(
+                    data.get("cover_thumb_mime")
+                )
+            if "cover_width" in data:
+                item.cover.cover_width = _to_optional_int(data.get("cover_width"))
+            if "cover_height" in data:
+                item.cover.cover_height = _to_optional_int(data.get("cover_height"))
 
             if not item.metadata_info:
                 item.metadata_info = MediaMetadata(item_id=item.id)

@@ -52,6 +52,13 @@ class MediaCover(db.Model):
     has_image: Mapped[bool] = column_property(cover_image.is_not(None))
     cover_mime: Mapped[str] = mapped_column(String(50), default="")
     cover_url: Mapped[str] = mapped_column(String(255), default="")
+    cover_thumb: Mapped[Optional[bytes]] = mapped_column(
+        LargeBinary, nullable=True, deferred=True
+    )
+    has_thumb: Mapped[bool] = column_property(cover_thumb.is_not(None))
+    cover_thumb_mime: Mapped[str] = mapped_column(String(50), default="")
+    cover_width: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    cover_height: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     item: Mapped["MediaItem"] = relationship("MediaItem", back_populates="cover")
 
@@ -74,8 +81,12 @@ class MediaUserData(db.Model):
     rating: Mapped[int] = mapped_column(Integer, default=0)
     progress: Mapped[str] = mapped_column(String(100), default="")
 
+    started_at: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     completed_at: Mapped[Optional[date]] = mapped_column(
         Date, nullable=True, index=True
+    )
+    last_activity_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime, nullable=True, index=True
     )
     reread_count: Mapped[int] = mapped_column(Integer, default=0)
 
@@ -134,6 +145,9 @@ class MediaItem(db.Model):
     series_number: Mapped[str] = mapped_column(String(50), default="")
     release_date: Mapped[Optional[date]] = mapped_column(
         Date, nullable=True, index=True
+    )
+    release_date_precision: Mapped[str] = mapped_column(
+        String(10), default="", server_default="", nullable=False
     )
 
     description: Mapped[str] = mapped_column(Text, default="")
@@ -204,6 +218,18 @@ class MediaItem(db.Model):
             return f"{self.id}?v={ts}"
         return self.cover.cover_url or ""
 
+    @property
+    def cover_thumb_url(self) -> str:
+        """Return internal thumbnail URL when present, otherwise fall back to ``cover_url``."""
+        if self.cover and self.cover.has_thumb:
+            ts = (
+                int(self.updated_at.replace(tzinfo=timezone.utc).timestamp())
+                if self.updated_at
+                else 0
+            )
+            return f"{self.id}?v={ts}&thumb=1"
+        return self.cover_url
+
     def to_dict(self) -> dict:
         """Serialize the media item and related tables into a flat JSON-friendly dict."""
         data = {
@@ -215,6 +241,7 @@ class MediaItem(db.Model):
             "series": self.series,
             "seriesNumber": self.series_number,
             "releaseDate": self.release_date.isoformat() if self.release_date else None,
+            "releaseDatePrecision": self.release_date_precision or "",
             "authors": list(self.authors or []),
             "tags": list(self.tags or []),
             "abbreviations": list(self.abbreviations or []),
@@ -224,6 +251,9 @@ class MediaItem(db.Model):
             "createdAt": self.created_at.isoformat() if self.created_at else None,
             "updatedAt": self.updated_at.isoformat() if self.updated_at else None,
             "coverUrl": self.cover_url,
+            "coverThumbUrl": self.cover_thumb_url,
+            "coverWidth": self.cover.cover_width if self.cover else None,
+            "coverHeight": self.cover.cover_height if self.cover else None,
         }
 
         if self.user_data:
@@ -232,9 +262,19 @@ class MediaItem(db.Model):
                     "status": self.user_data.status,
                     "rating": self.user_data.rating,
                     "progress": self.user_data.progress,
+                    "startedAt": (
+                        self.user_data.started_at.isoformat()
+                        if self.user_data.started_at
+                        else None
+                    ),
                     "completedAt": (
                         self.user_data.completed_at.isoformat()
                         if self.user_data.completed_at
+                        else None
+                    ),
+                    "lastActivityAt": (
+                        self.user_data.last_activity_at.isoformat()
+                        if self.user_data.last_activity_at
                         else None
                     ),
                     "rereadCount": self.user_data.reread_count,
@@ -249,7 +289,9 @@ class MediaItem(db.Model):
                     "status": "Planning",
                     "rating": 0,
                     "progress": "",
+                    "startedAt": None,
                     "completedAt": None,
+                    "lastActivityAt": None,
                     "rereadCount": 0,
                     "review": "",
                     "notes": "",

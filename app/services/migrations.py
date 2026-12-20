@@ -23,7 +23,7 @@ from app.utils.backup_manager import get_backup_dir, sqlite_backup_file
 
 logger = logging.getLogger(__name__)
 
-LATEST_SCHEMA_VERSION = 2
+LATEST_SCHEMA_VERSION = 3
 
 
 class SchemaVersionError(RuntimeError):
@@ -44,7 +44,7 @@ def _get_table_columns(cursor: sqlite3.Cursor, table_name: str) -> Set[str]:
 
 
 def _create_indexes(cursor: sqlite3.Cursor) -> None:
-    """Create all v2 performance and lookup indexes idempotently."""
+    """Create all schema performance and lookup indexes idempotently."""
     statements = (
         "CREATE INDEX IF NOT EXISTS ix_media_items_title ON media_items (title)",
         "CREATE INDEX IF NOT EXISTS ix_media_items_type ON media_items (type)",
@@ -63,6 +63,13 @@ def _create_indexes(cursor: sqlite3.Cursor) -> None:
     )
     for sql in statements:
         cursor.execute(sql)
+    if _table_exists(
+        cursor, "media_user_data"
+    ) and "last_activity_at" in _get_table_columns(cursor, "media_user_data"):
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS ix_media_user_data_last_activity_at "
+            "ON media_user_data (last_activity_at)"
+        )
 
 
 def _create_triggers(cursor: sqlite3.Cursor) -> None:
@@ -364,9 +371,51 @@ def _migrate_to_v2(cursor: sqlite3.Cursor) -> None:
     apply_schema_extras(cursor)
 
 
+def _migrate_to_v3(cursor: sqlite3.Cursor) -> None:
+    """v2 -> v3: add release_date_precision, lifecycle timestamps, and cover thumbnails."""
+    if _table_exists(cursor, "media_items"):
+        cols = _get_table_columns(cursor, "media_items")
+        if "release_date_precision" not in cols:
+            cursor.execute(
+                "ALTER TABLE media_items "
+                "ADD COLUMN release_date_precision VARCHAR(10) NOT NULL DEFAULT ''"
+            )
+        cursor.execute(
+            "UPDATE media_items SET release_date_precision = 'day' "
+            "WHERE release_date IS NOT NULL "
+            "AND (release_date_precision IS NULL OR release_date_precision = '')"
+        )
+
+    if _table_exists(cursor, "media_user_data"):
+        cols = _get_table_columns(cursor, "media_user_data")
+        if "started_at" not in cols:
+            cursor.execute("ALTER TABLE media_user_data ADD COLUMN started_at DATE")
+        if "last_activity_at" not in cols:
+            cursor.execute(
+                "ALTER TABLE media_user_data ADD COLUMN last_activity_at DATETIME"
+            )
+
+    if _table_exists(cursor, "media_covers"):
+        cols = _get_table_columns(cursor, "media_covers")
+        if "cover_thumb" not in cols:
+            cursor.execute("ALTER TABLE media_covers ADD COLUMN cover_thumb BLOB")
+        if "cover_thumb_mime" not in cols:
+            cursor.execute(
+                "ALTER TABLE media_covers "
+                "ADD COLUMN cover_thumb_mime VARCHAR(50) NOT NULL DEFAULT ''"
+            )
+        if "cover_width" not in cols:
+            cursor.execute("ALTER TABLE media_covers ADD COLUMN cover_width INTEGER")
+        if "cover_height" not in cols:
+            cursor.execute("ALTER TABLE media_covers ADD COLUMN cover_height INTEGER")
+
+    apply_schema_extras(cursor)
+
+
 _MIGRATIONS: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (1, _migrate_to_v1),
     (2, _migrate_to_v2),
+    (3, _migrate_to_v3),
 ]
 
 

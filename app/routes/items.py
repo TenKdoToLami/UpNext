@@ -15,7 +15,12 @@ from app.services.data_manager import get_data_manager
 from app.services.remote_db import compute_local_revision
 from app.utils.config_manager import load_config
 from app.utils.constants import MAX_RATING, MEDIA_TYPES, MIN_RATING, STATUS_TYPES
-from app.utils.image_processor import get_default_image_settings, process_image
+from app.utils.image_processor import (
+    generate_thumbnail,
+    get_default_image_settings,
+    get_image_dimensions,
+    process_image,
+)
 from app.utils.security import fetch_safe_external_image
 
 bp = Blueprint("items", __name__, url_prefix="/api")
@@ -84,8 +89,14 @@ def save_item():
                 target_format=target_format,
                 quality=target_quality,
             )
+            thumb_blob, thumb_mime = generate_thumbnail(processed_blob)
+            cover_w, cover_h = get_image_dimensions(processed_blob)
             form_data["cover_image"] = processed_blob
             form_data["cover_mime"] = actual_mime
+            form_data["cover_thumb"] = thumb_blob
+            form_data["cover_thumb_mime"] = thumb_mime
+            form_data["cover_width"] = cover_w
+            form_data["cover_height"] = cover_h
             form_data["coverUrl"] = ""
             logger.info("Processed uploaded image as %s", actual_mime)
         else:
@@ -99,8 +110,14 @@ def save_item():
                         target_format=target_format,
                         quality=target_quality,
                     )
+                    thumb_blob, thumb_mime = generate_thumbnail(processed_blob)
+                    cover_w, cover_h = get_image_dimensions(processed_blob)
                     form_data["cover_image"] = processed_blob
                     form_data["cover_mime"] = actual_mime
+                    form_data["cover_thumb"] = thumb_blob
+                    form_data["cover_thumb_mime"] = thumb_mime
+                    form_data["cover_width"] = cover_w
+                    form_data["cover_height"] = cover_h
                     form_data["coverUrl"] = cover_url
                     logger.info("Processed external cover image as %s", actual_mime)
                 except ValueError as exc:
@@ -181,6 +198,7 @@ def update_item_progress(item_id: str):
 
         updated["progress"] = new_progress
         updated["updatedAt"] = utc_now_naive().isoformat()
+        updated.pop("lastActivityAt", None)
 
         if (
             total is not None
@@ -311,3 +329,10 @@ def _validate_item(data: Dict[str, Any], is_update: bool = False) -> None:
     if "extraMetadata" in data and data.get("extraMetadata") is not None:
         if not isinstance(data.get("extraMetadata"), dict):
             raise ValueError("extraMetadata must be a JSON object")
+
+    if "releaseDatePrecision" in data and data.get("releaseDatePrecision") is not None:
+        prec = str(data.get("releaseDatePrecision")).strip().lower()
+        if prec not in ("", "year", "month", "day"):
+            raise ValueError(
+                "releaseDatePrecision must be 'year', 'month', 'day', or empty"
+            )

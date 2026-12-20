@@ -205,8 +205,12 @@ export function generateCardHtml(item) {
 	}
 
 	const coverSrc = resolveCoverSrc(item.coverUrl);
-	const coverHtml = coverSrc
-		? `<img src="${escapeAttr(coverSrc)}" loading="lazy" alt="${escapeAttr(item.title || 'Cover')}" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105">`
+	const thumbSrc = resolveCoverSrc(item.coverThumbUrl || item.coverUrl);
+	const coverDimAttrs = (item.coverWidth && item.coverHeight)
+		? ` width="${escapeAttr(item.coverWidth)}" height="${escapeAttr(item.coverHeight)}"`
+		: '';
+	const coverHtml = thumbSrc
+		? `<img src="${escapeAttr(thumbSrc)}" loading="lazy"${coverDimAttrs} alt="${escapeAttr(item.title || 'Cover')}" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105">`
 		: `<div class="w-full h-full flex items-center justify-center text-zinc-400 dark:text-zinc-700 bg-zinc-100 dark:bg-zinc-900"><i data-lucide="image" class="w-10 h-10 opacity-30"></i></div>`;
 
 	let progressHtml = '';
@@ -319,10 +323,11 @@ export function generateCardHtml(item) {
 			: '';
 
 		const detailCover = coverSrc
-			? `<img src="${escapeAttr(coverSrc)}" loading="lazy" alt="${escapeAttr(item.title || 'Cover')}" class="w-full h-full object-contain rounded-lg shadow-xl">`
+			? `<img src="${escapeAttr(coverSrc)}" loading="lazy"${coverDimAttrs} alt="${escapeAttr(item.title || 'Cover')}" class="w-full h-full object-contain rounded-lg shadow-xl">`
 			: `<div class="w-full h-full flex items-center justify-center text-zinc-500 dark:text-zinc-700 bg-zinc-100 dark:bg-zinc-800 rounded-lg"><i data-lucide="image" class="w-12 h-12 opacity-30"></i></div>`;
 
-		const releaseDisplay = formatDisplayDate(item.releaseDate);
+		const releaseDisplay = formatDisplayDate(item.releaseDate, undefined, item.releaseDatePrecision);
+		const startedDisplay = formatDisplayDate(item.startedAt);
 		const completedDisplay = formatDisplayDate(item.completedAt);
 
 		return `
@@ -383,6 +388,7 @@ export function generateCardHtml(item) {
 									   ${isFieldVisible('reread_count') && item.rereadCount ? `<div class="text-[10px] text-zinc-500 mt-1">${escapeHtml(getRereadLabel(safeType, state.mediaTypeRegistry))} ${escapeHtml(item.rereadCount)}x</div>` : ''}
 								   </div>` : ''}
 
+									${startedDisplay ? `<div class="text-xs text-zinc-500 mb-1 flex items-center gap-1"><i data-lucide="play" class="w-3.5 h-3.5"></i> Started ${startedDisplay}</div>` : ''}
 									${isFieldVisible('completed_at') && completedDisplay ? `<div class="text-xs text-zinc-500 mb-2 flex items-center gap-1"><i data-lucide="calendar-check" class="w-3.5 h-3.5"></i> Completed ${completedDisplay}</div>` : ''}
 									${isFieldVisible('review') && item.review ? `
 									<div class="text-zinc-700 dark:text-zinc-300 italic text-xs leading-relaxed relative" data-stop-prop="true">

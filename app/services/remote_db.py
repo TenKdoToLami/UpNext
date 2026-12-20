@@ -570,7 +570,11 @@ class RemoteProxyManager:
     def _handle_image_get(self, remote_url: str, path: str) -> Response:
         """Serve /images/<id> from LRU RAM cache when versioned, or fetch upstream."""
         version_token = self._extract_image_version(path)
-        cache_key = (path, version_token)
+        is_thumb = request.args.get("thumb") == "1"
+        if not is_thumb and "?" in path:
+            _, tail = path.split("?", 1)
+            is_thumb = "thumb=1" in tail.split("&")
+        cache_key = (path, version_token, is_thumb)
 
         if version_token:
             with self._lock:

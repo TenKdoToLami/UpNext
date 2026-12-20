@@ -10,7 +10,11 @@ from PIL import Image
 
 from app.database import db
 from app.models import MediaItem
-from app.services.data_manager import DataManager, parse_flexible_date
+from app.services.data_manager import (
+    DataManager,
+    parse_flexible_date,
+    parse_flexible_date_with_precision,
+)
 
 
 def _make_png_bytes(color=(120, 40, 200), size=(64, 96)) -> bytes:
@@ -30,6 +34,14 @@ def test_parse_flexible_date_variants():
     assert parse_flexible_date("") is None
     assert parse_flexible_date("not-a-date") is None
 
+    assert parse_flexible_date_with_precision("2024-05-19") == (
+        date(2024, 5, 19),
+        "day",
+    )
+    assert parse_flexible_date_with_precision("2024-05") == (date(2024, 5, 1), "month")
+    assert parse_flexible_date_with_precision("2024") == (date(2024, 1, 1), "year")
+    assert parse_flexible_date_with_precision("") == (None, "")
+
 
 def test_data_manager_crud_lifecycle(app, sample_item_payload):
     """DataManager should create, retrieve, update, and delete normalized MediaItems."""
@@ -47,6 +59,39 @@ def test_data_manager_crud_lifecycle(app, sample_item_payload):
         assert fetched["tags"] == ["Sci-Fi", "Thriller"]
         assert fetched["episodeCount"] == 24
         assert fetched["completedAt"] is None
+        assert fetched["startedAt"] is not None
+        assert fetched["lastActivityAt"] is not None
+        assert fetched["releaseDatePrecision"] == "day"
+
+        prev_activity = fetched["lastActivityAt"]
+
+        # Editing non-activity fields (notes/tags) must NOT bump lastActivityAt
+        assert (
+            dm.update_item(
+                item_id,
+                {"notes": "Minor note edit", "tags": ["Sci-Fi", "Time Travel"]},
+            )
+            is True
+        )
+        after_note = dm.get_item(item_id)
+        assert after_note["lastActivityAt"] == prev_activity
+
+        # Updating progress bumps lastActivityAt
+        assert dm.update_item(item_id, {"progress": "14"}) is True
+        after_prog = dm.get_item(item_id)
+        assert after_prog["lastActivityAt"] >= prev_activity
+
+        # Explicit release date precision override persists
+        assert (
+            dm.update_item(
+                item_id,
+                {"releaseDate": "2011-01-01", "releaseDatePrecision": "year"},
+            )
+            is True
+        )
+        after_rel = dm.get_item(item_id)
+        assert after_rel["releaseDate"] == "2011-01-01"
+        assert after_rel["releaseDatePrecision"] == "year"
 
         all_items = dm.get_items()
         assert len(all_items) == 1
@@ -105,6 +150,15 @@ def test_items_api_crud_and_duplicate_check(client, sample_item_payload):
     created = body["item"]
     item_id = created["id"]
     assert created["coverUrl"].startswith(f"{item_id}?v=")
+    assert created["coverThumbUrl"].startswith(f"{item_id}?v=")
+    assert "thumb=1" in created["coverThumbUrl"]
+    assert (created["coverWidth"], created["coverHeight"]) == (64, 96)
+
+    # Thumbnail endpoint serves WebP thumbnail cleanly
+    thumb_resp = client.get(f"/images/{created['coverThumbUrl']}")
+    assert thumb_resp.status_code == 200
+    assert thumb_resp.mimetype == "image/webp"
+    thumb_resp.close()
 
     # Duplicate detection by title and alternate title (case-insensitive)
     dup_title = client.get("/api/items/check?title=steins;gate&type=Anime")

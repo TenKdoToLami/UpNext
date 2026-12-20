@@ -40,6 +40,8 @@ from app.utils.image_processor import (
     MIN_IMAGE_QUALITY,
     MIN_IMAGE_WIDTH,
     SUPPORTED_IMAGE_FORMATS,
+    generate_thumbnail,
+    get_image_dimensions,
     process_image,
 )
 from app.utils.security import require_local_client, sanitize_db_filename
@@ -254,9 +256,21 @@ def optimize_images():
                         target_format=target_format,
                         quality=target_quality,
                     )
+                    thumb_blob, thumb_mime = generate_thumbnail(new_blob)
+                    cover_w, cover_h = get_image_dimensions(new_blob)
                     cursor.execute(
-                        "UPDATE media_covers SET cover_image = ?, cover_mime = ? WHERE item_id = ?",
-                        (new_blob, actual_mime, item_id),
+                        "UPDATE media_covers SET cover_image = ?, cover_mime = ?, "
+                        "cover_thumb = ?, cover_thumb_mime = ?, "
+                        "cover_width = ?, cover_height = ? WHERE item_id = ?",
+                        (
+                            new_blob,
+                            actual_mime,
+                            thumb_blob,
+                            thumb_mime,
+                            cover_w,
+                            cover_h,
+                            item_id,
+                        ),
                     )
                     timestamp_str = utc_now_naive().strftime("%Y-%m-%d %H:%M:%S.%f")
                     cursor.execute(
