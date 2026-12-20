@@ -28,7 +28,7 @@ tasks.register("syncUpNextIcons", Sync) {
     }
     from("../../../app/static/img/icon.png") {
         into("drawable-xxxhdpi")
-        rename { "ic_launcher_foreground.png" }
+        rename { "ic_launcher_foreground_img.png" }
     }
     into(stagedResDir)
 }
@@ -41,8 +41,8 @@ android {
         applicationId "io.upnext.mobile"
         minSdk 26
         targetSdk 35
-        versionCode 20001
-        versionName "2.0.1"
+        versionCode 20002
+        versionName "2.0.2"
 
         ndk {
             if (project.hasProperty("includeEmulatorAbi")) {

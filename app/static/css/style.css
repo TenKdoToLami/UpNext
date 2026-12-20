@@ -579,4 +579,36 @@ a {
 		line-height: 1.2 !important;
 		overflow-wrap: anywhere;
 	}
+
+	/* Eliminate WebView/mobile GPU compositor lag from full-screen backdrop-blur & offscreen cards */
+	.backdrop-blur-sm,
+	.backdrop-blur-md,
+	.backdrop-blur-xl,
+	.backdrop-blur-2xl {
+		-webkit-backdrop-filter: none !important;
+		backdrop-filter: none !important;
+	}
+
+	#gridContainer > div {
+		content-visibility: auto;
+		contain-intrinsic-size: auto 260px;
+	}
+
+	#gridContainer > .list-card-mode {
+		contain-intrinsic-size: auto 88px;
+	}
+
+	#mobileSearchDrawer {
+		padding-top: max(0.625rem, env(safe-area-inset-top));
+	}
+
+	main.mobile-search-open {
+		padding-top: calc(3.5rem + env(safe-area-inset-top));
+	}
+}
+
+@media (hover: none) and (pointer: coarse) {
+	#gridContainer > div {
+		transition: none !important;
+	}
 }

@@ -136,6 +136,7 @@ cython_debug/
 # OS specific
 .DS_Store
 Thumbs.db
+*.lnk
 
 # Project specific
 /UpNext
@@ -159,6 +160,9 @@ scripts/deploy_demo.ps1
 
 # Local agent codebase map (never commit)
 AGENTS.md
+
+# Local release note drafts (never commit)
+RELEASE_v*.md
 
 # Android packaging build artifacts
 packaging/android/.gradle/

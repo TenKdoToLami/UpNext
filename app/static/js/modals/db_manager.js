@@ -277,6 +277,12 @@ export async function checkDatabaseSelection(forceRender = false) {
 		container.innerHTML = alertBannerHtml + localHtml + remoteHtml + linkedServersBar;
 
 		footer.innerHTML = `
+			<button type="button" onclick="window.refreshDatabaseSelection(this)"
+				class="w-full py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 text-zinc-600 dark:text-zinc-300 font-semibold text-xs hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors flex items-center justify-center gap-2 border border-zinc-200 dark:border-zinc-700">
+				<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+				<span>Refresh Libraries &amp; Remote Hosts</span>
+			</button>
+
 			${canManageRemote ? `
 				<button onclick="window.openRemoteDbModal()"
 					class="w-full py-3.5 rounded-2xl border-2 border-dashed border-indigo-300/70 dark:border-indigo-500/40 text-indigo-600 dark:text-indigo-400 font-bold hover:border-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all flex items-center justify-center gap-2 group">
@@ -597,6 +603,27 @@ export async function handleRemoveRemoteDb(remoteId, label) {
 	);
 }
 
+/**
+ * Re-probes local libraries and linked remote hosts inside the DB selection modal.
+ * @param {HTMLButtonElement | null} btnElement
+ */
+export async function refreshDatabaseSelection(btnElement = null) {
+	const icon = btnElement?.querySelector('svg, i');
+	const label = btnElement?.querySelector('span');
+	if (btnElement) btnElement.disabled = true;
+	if (icon) icon.classList.add('animate-spin');
+	if (label) label.textContent = 'Checking hosts...';
+	try {
+		await checkDatabaseSelection(true);
+	} finally {
+		if (btnElement && document.body.contains(btnElement)) {
+			btnElement.disabled = false;
+			if (icon) icon.classList.remove('animate-spin');
+			if (label) label.textContent = 'Refresh Libraries & Remote Hosts';
+		}
+	}
+}
+
 window.openCreateDbModal = openCreateDbModal;
 window.closeCreateDbModal = closeCreateDbModal;
 window.submitCreateDb = submitCreateDb;
@@ -610,3 +637,4 @@ window.handleDeleteDb = handleDeleteDb;
 window.handleRemoveRemoteDb = handleRemoveRemoteDb;
 window.restartToDbSelect = restartToDbSelect;
 window.toggleAutoLaunch = toggleAutoLaunch;
+window.refreshDatabaseSelection = refreshDatabaseSelection;

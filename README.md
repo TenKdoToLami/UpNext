@@ -29,8 +29,10 @@
 -   **Release Calendar**: A dedicated calendar view to track upcoming releases with support for recurring events (weekly/daily) and overdue notifications with a "Catch-up" workflow.
 -   **Library Statistics**: Visualize your consumption habits with interactive Chart.js graphs (Rating distribution, Type breakdown, and Growth over time).
 -   **Privacy & Privacy Mode**: Mark sensitive entries as "Hidden" and use the global "Privacy Mode" toggle (Shield icon) to instantly conceal them.
--   **Multi-Database & Remote Server Linking**: Easily switch between local libraries (e.g., "Main", "Vault") or link a remote UpNext server. Remote databases appear as uniform library cards with `Remote • <server>` badges, revision-based smart caching, immediate write-through, and remote backup management.
--   **Mobile-First Responsive UI**: Phone-optimized bottom navigation bar, floating search bar, sticky parallax detail covers, and touch-friendly filter/group tags.
+-   **Multi-Database & Remote Server Linking**: Easily switch between local libraries (e.g., "Main", "Vault") or link a remote UpNext server. Remote databases appear as uniform library cards with `Remote • <server>` badges, revision-based smart caching, immediate write-through, remote backup management, and a manual refresh button to re-probe local libraries and remote hosts.
+-   **Automatic Backups**: Runs a background auto-backup scheduler respecting your configured retention and interval settings, alongside manual online SQLite backups and restore.
+-   **Mobile-First Responsive UI & Android APK**: Unified responsive interface with a condensed 6-button bottom dock, full-width top search bar with safe-area padding, touch-friendly menu/filter sheets, sticky parallax detail covers, and hardware Back navigation in the standalone Android APK.
+-   **Browser-Local Demo Mode**: Public demo deployments run read-only against a showcase SQLite database (`immutable=1`), with browser-local mutations and a **Reset Demo** control leaving server data untouched.
 -   **Headless Server Mode**: Run `UpNext` as a standalone headless server (`--server`) for NAS/VPS hosting alongside the native desktop window.
 -   **Dynamic Export & Clipboard**: 
     -   **Visual Export**: Generate beautiful HTML card grids or lists.
@@ -58,7 +60,8 @@ Speed up your workflow with global shortcuts:
 -   **[C]**: Open Release Calendar
 -   **[O]**: System Menu / Controls
 -   **[W/S]**: Scroll library up/down
--   **[ESC]**: Close Modals / Clear Search
+-   **[ESC]**: Close Modals / Menus / Clear Search
+-   **[Mouse Back Button]**: Close the topmost open modal, menu, or search bar (falls back to normal browser back when none are open)
 
 ---
 
@@ -177,6 +180,9 @@ Accessibility and configuration are key components of the UpNext experience.
     | `UPNEXT_PORT` | `int` (`1`–`65535`) | `5000` (auto-fallback) | Overrides the preferred HTTP port checked before falling back to open ports. |
     | `UPNEXT_DISABLE_TRAY` | `int` (`0` or `1`) | `0` | If set to `1`, disables system tray icon integration at runtime. |
     | `UPNEXT_DATA_DIR` | `str` | `./data` | Overrides the directory used for SQLite `.db` files, backups, and `config.json`. |
+    | `UPNEXT_ANDROID` | `int` (`0` or `1`) | `0` | Enables Android-specific WebView flags (`IS_ANDROID`) on the unified `/` interface. |
+    | `UPNEXT_PUBLIC_DEMO` | `int` (`0` or `1`) | `0` | Opens SQLite read-only (`mode=ro&immutable=1`), skips auto-backups, and enables browser-local demo state (`demo_overlay.js`). |
+    | `UPNEXT_DEMO_BANNER` | `str` | `""` | Displays a top demo notice banner with a **Reset Demo** button when set. |
     | `UPNEXT_BUILD_SERVER` | `int` (`0` or `1`) | `0` | Instructs `scripts/UpNext.spec` to compile the headless `UpNext-server` executable (`--server` sets this automatically). |
 
 4.  **Run Application**:
@@ -185,13 +191,13 @@ Accessibility and configuration are key components of the UpNext experience.
     ```
 
 5.  **Remote & Mobile Access (Tailscale & Standalone Android APK)**:
-    - **Standalone Android APK (`packaging/android/`)**: Download `UpNext-android-arm64.apk` from the **Build Android APK** GitHub Actions workflow (or build locally via [packaging/android/README.md](packaging/android/README.md)). Runs the full UpNext engine locally on-device **and** supports linking remote `UpNext-server` databases with a dedicated touch-first UI.
+    - **Standalone Android APK (`packaging/android/`)**: Download `UpNext-android-arm64.apk` from **GitHub Releases** (or the **Build Android APK** GitHub Actions workflow), or build locally via [packaging/android/README.md](packaging/android/README.md). Runs the full UpNext engine locally on-device **and** supports linking remote `UpNext-server` databases using the unified responsive interface with hardware Back navigation.
     - **Mobile Browser / Tailscale**: Run headless bound to all interfaces (or your Tailscale `100.x.y.z` IP):
       ```bash
       python manage.py run --headless --host 0.0.0.0
       ```
       *(Note: compiled `UpNext-server` / `UpNext-server.exe` binds `0.0.0.0` automatically.)*
-    - Open `http://100.x.y.z:5000/mobile` for the dedicated touch-native shell (or `/` for the classic responsive view) and use **Add to Home Screen**.
+    - Open `http://100.x.y.z:5000/` in your mobile browser and use **Add to Home Screen** — the interface automatically adapts with the condensed mobile dock and full-width top search bar.
 
 ---
 
@@ -226,7 +232,7 @@ Launches the Flask backend and native `pywebview` GUI window (unless `--headless
     | :--- | :--- | :--- | :--- |
     | `--headless` | Flag | `False` | Run in headless mode (server only, no GUI window). |
     | `--minimized` | Flag | `False` | Start with the application window minimized to the system tray. |
-| `--mobile` | Flag | `False` | Serve the touch-native `/mobile` UI by default (for touchscreen testing). |
+    | `--mobile` | Flag | `False` | Sets `UPNEXT_ANDROID=1` when serving the unified responsive UI at `/` (for Android/touch testing). |
     | `--host` | `str` | `127.0.0.1` (or `UPNEXT_HOST`) | Host interface to bind (e.g. `0.0.0.0` or Tailscale `100.x.y.z` IP). |
     | `--port` | `int` | `5000` (or `UPNEXT_PORT`) | Explicit TCP port to bind. |
 

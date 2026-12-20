@@ -811,14 +811,14 @@ window.toggleMobileSearchDrawer = (forceState) => {
 		drawer.classList.remove('hidden');
 		drawer.classList.add('flex');
 		btn?.classList.add('ring-2', 'ring-indigo-500');
-		document.querySelector('main')?.classList.add('pt-16');
+		document.querySelector('main')?.classList.add('mobile-search-open');
 		window.scrollTo({ top: 0, behavior: 'instant' });
 		input?.focus({ preventScroll: true });
 	} else {
 		drawer.classList.add('hidden');
 		drawer.classList.remove('flex');
 		btn?.classList.remove('ring-2', 'ring-indigo-500');
-		document.querySelector('main')?.classList.remove('pt-16');
+		document.querySelector('main')?.classList.remove('mobile-search-open');
 		document.getElementById('mobileBottomNav')?.classList.remove('hidden');
 		input?.blur();
 	}
@@ -1357,15 +1357,29 @@ async function checkOverdueReleases() {
 	}
 }
 
+const CLOSABLE_OVERLAY_IDS = [
+	'confirmationModal', 'createDbModal', 'remoteDbModal', 'optimizationModal',
+	'externalSearchModal', 'addEventModal', 'monthYearPicker', 'calendarDayDetail',
+	'calendarModal', 'backupModal', 'updateGuideModal', 'detailModal', 'modal',
+	'settingsModal', 'statsModal', 'exportModal', 'infoModal',
+	'sortMenuContainer', 'mobileMoreSheet', 'mobileSearchDrawer'
+];
+
+function isElementVisible(id) {
+	const el = document.getElementById(id);
+	return Boolean(el && !el.classList.contains('hidden'));
+}
+
+function hasOpenOverlay() {
+	return CLOSABLE_OVERLAY_IDS.some(isElementVisible);
+}
+
 /**
- * Closes only the topmost visible modal when Escape is pressed.
- * @returns {boolean} True if a modal/overlay handled Escape
+ * Closes only the topmost visible modal or overlay.
+ * @returns {boolean} True if a modal/overlay handled the close action
  */
 function closeTopmostModal(activeEl) {
-	const isVisible = (id) => {
-		const el = document.getElementById(id);
-		return el && !el.classList.contains('hidden');
-	};
+	const isVisible = isElementVisible;
 
 	if (isVisible('confirmationModal')) {
 		closeConfirmationModal();
@@ -1439,6 +1453,10 @@ function closeTopmostModal(activeEl) {
 	}
 	if (isVisible('infoModal')) {
 		window.closeInfoModal?.();
+		return true;
+	}
+	if (isVisible('sortMenuContainer')) {
+		closeSortMenu();
 		return true;
 	}
 	if (isVisible('mobileMoreSheet')) {
@@ -1647,6 +1665,51 @@ async function initApp() {
 			e.preventDefault();
 			window.scrollBy({ top: scrollAmount, behavior: scrollBehavior });
 		}
+	});
+
+	// Mouse side Back button (button 3) closes the topmost overlay instead of leaving the app
+	let suppressBackMouseUp = false;
+	let suppressBackAuxClick = false;
+	let backSuppressTimer = null;
+
+	const clearBackSuppress = () => {
+		if (backSuppressTimer) {
+			clearTimeout(backSuppressTimer);
+			backSuppressTimer = null;
+		}
+		suppressBackMouseUp = false;
+		suppressBackAuxClick = false;
+	};
+
+	const scheduleClearBackAuxClick = () => {
+		if (backSuppressTimer) clearTimeout(backSuppressTimer);
+		backSuppressTimer = setTimeout(() => {
+			suppressBackAuxClick = false;
+			backSuppressTimer = null;
+		}, 100);
+	};
+
+	document.addEventListener('mousedown', (e) => {
+		if (e.button !== 3 || !hasOpenOverlay()) return;
+		e.preventDefault();
+		suppressBackMouseUp = true;
+		suppressBackAuxClick = true;
+	});
+
+	document.addEventListener('mouseup', (e) => {
+		if (e.button !== 3) return;
+		if (!suppressBackMouseUp && !hasOpenOverlay()) return;
+		e.preventDefault();
+		suppressBackMouseUp = false;
+		suppressBackAuxClick = true;
+		scheduleClearBackAuxClick();
+		closeTopmostModal(null);
+	});
+
+	document.addEventListener('auxclick', (e) => {
+		if (e.button !== 3 || !suppressBackAuxClick) return;
+		e.preventDefault();
+		clearBackSuppress();
 	});
 
 	const entryForm = document.getElementById('entryForm');

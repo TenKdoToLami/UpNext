@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -73,6 +74,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        )
         window.statusBarColor = Color.parseColor("#09090B")
         window.navigationBarColor = Color.parseColor("#09090B")
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -90,6 +95,7 @@ class MainActivity : ComponentActivity() {
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#09090B"))
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             visibility = View.INVISIBLE
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -125,6 +131,7 @@ class MainActivity : ComponentActivity() {
             allowContentAccess = true
             textZoom = 100
             mediaPlaybackRequiresUserGesture = false
+            offscreenPreRaster = true
             cacheMode = WebSettings.LOAD_DEFAULT
         }
 
