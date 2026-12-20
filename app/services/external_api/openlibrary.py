@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
-from app.config import APP_VERSION
+from app.utils.constants import APP_VERSION
 from app.utils.security import sanitize_external_id
 
 from .base import BaseAPIClient

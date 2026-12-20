@@ -12,7 +12,7 @@ import {
 	getBackupSettings, saveBackupSettings, checkSystemUpdate
 } from './api_service.js';
 import { renderFilters, renderGrid, updateGridTruncation } from './render_utils.js';
-import { filterAndSortItems, getEnabledTypes, getEnabledStatuses } from './filter_engine.js';
+import { filterAndSortItems, getEnabledTypes, getEnabledStatuses, extractFilterPrefixes } from './filter_engine.js';
 import { escapeHtml, escapeAttr, sanitizeUrl, safeCreateIcons, toggleExpand, debounce, getRandomPastelHex } from './dom_utils.js';
 import {
 	openModal, closeModal, nextStep, prevStep, jumpToStep,
@@ -130,14 +130,10 @@ function createUpdateToast(version, url, currentVersion) {
 }
 
 // =============================================================================
-// GLOBAL WINDOW BINDINGS
+// GLOBAL WINDOW BINDINGS (only bindings not already owned by their modules)
 // =============================================================================
 
-window.state = state;
-window.appState = state;
-window.setState = setState;
 window.toggleExpand = toggleExpand;
-window.loadItems = loadItems;
 window.refreshLibraryUI = () => {
 	populateAutocomplete();
 	renderFilters();
@@ -157,26 +153,19 @@ window.updateSidebarVisibility = updateSidebarVisibility;
 window.populateAutocomplete = populateAutocomplete;
 window.addSpecificLink = addSpecificLink;
 window.addLink = addLink;
-window.removeLink = removeLink;
-window.updateLink = updateLink;
-window.pasteLink = pasteLink;
-window.removeAuthor = removeAuthor;
 window.addChild = addChild;
 window.removeChildIdx = removeChildIdx;
 window.updateChild = updateChild;
 window.updateChildRating = updateChildRating;
 window.renderChildren = renderChildren;
-window.removeAltTitle = removeAltTitle;
 window.checkEnterKey = checkEnterKey;
 window.renderDetailView = renderDetailView;
 window.updateDetailTruncation = updateDetailTruncation;
 window.updateRatingVisuals = updateRatingVisuals;
 window.renderAbbrTags = renderAbbrTags;
-window.removeAbbreviation = removeAbbreviation;
 window.toggleAutoAbbrevs = toggleAutoAbbrevs;
 window.generateAbbreviation = generateAbbreviation;
 window.renderGenericTags = renderGenericTags;
-window.removeTag = removeTag;
 window.incrementRereadCount = incrementRereadCount;
 window.decrementRereadCount = decrementRereadCount;
 window.toggleChildDetails = toggleChildDetails;
@@ -202,28 +191,13 @@ window.toggleExportTypeFilter = toggleExportTypeFilter;
 window.toggleExportStatusFilter = toggleExportStatusFilter;
 window.toggleExportRatingFilter = toggleExportRatingFilter;
 
-window.openSettingsModal = openSettingsModal;
-window.closeSettingsModal = closeSettingsModal;
-window.saveSettingsAndClose = saveSettingsAndClose;
-window.switchSettingsTab = switchSettingsTab;
-window.toggleFeature = toggleFeature;
-window.toggleHiddenField = toggleHiddenField;
-window.toggleGroupCollapse = toggleGroupCollapse;
-window.toggleMediaType = toggleMediaType;
-window.toggleStatus = toggleStatus;
-window.toggleAutoLaunchSetting = toggleAutoLaunchSetting;
-window.toggleOpenWindowOnStart = toggleOpenWindowOnStart;
-window.setTrayClickAction = setTrayClickAction;
-window.setCloseBehavior = setCloseBehavior;
-window.toggleDormantMode = toggleDormantMode;
 window.saveTagColor = saveTagColor;
 window.saveTagDesc = saveTagDesc;
 window.addNewTagHandler = addNewTagHandler;
 window.renameTagHandler = renameTagHandler;
 window.deleteTagHandler = deleteTagHandler;
-window.openExternalSearchModal = openExternalSearchModal;
-window.closeExternalSearchModal = closeExternalSearchModal;
 window.saveTmdbApiKey = saveTmdbApiKey;
+window.upnextHandleBack = () => closeTopmostModal(document.activeElement);
 
 window.openUpdateGuideWithState = () => {
 	if (window.latestUpdateData) {
@@ -1769,8 +1743,7 @@ window.syncSidebarTitleSearch = (value) => {
 	const searchInput = document.getElementById('searchInput');
 	if (!searchInput) return;
 
-	const filterRegex = /(series|collection|universe|author|tags?|type|status)=("([^"]*)"|([^"\s]+))/gi;
-	const filters = (searchInput.value || '').match(filterRegex) || [];
+	const filters = extractFilterPrefixes(searchInput.value);
 	searchInput.value = `${value.trim()} ${filters.join(' ')}`.trim();
 	renderGrid();
 };

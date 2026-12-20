@@ -12,7 +12,14 @@ from typing import Callable, List
 
 from app.build_config import ENABLE_TRAY
 from app.config import DEFAULT_HOST, STATIC_DIR, WILDCARD_HOSTS
-from app.utils.config_manager import ensure_window_on_screen, load_config
+from app.utils.config_manager import (
+    WIN_DEFAULT_H,
+    WIN_DEFAULT_W,
+    WIN_MIN_H,
+    WIN_MIN_W,
+    ensure_window_on_screen,
+    load_config,
+)
 
 from .gui import JsApi, setup_window_closing_handler
 from .ipc import (
@@ -22,6 +29,7 @@ from .ipc import (
     start_single_instance_listener,
 )
 from .server import start_flask_server_thread, wait_for_server
+from .shutdown import shutdown_runtime_resources
 from .tray import create_tray_menu
 
 logger = logging.getLogger("app_lifecycle")
@@ -93,11 +101,7 @@ def run_application_stack(
         while not stop_event.is_set():
             time.sleep(0.5)
 
-        if server_ref[0]:
-            try:
-                server_ref[0].shutdown()
-            except Exception:
-                pass
+        shutdown_runtime_resources(server=server_ref[0])
         sys.exit(0)
 
     import webview
@@ -141,8 +145,12 @@ def run_application_stack(
         minimized = False
 
     window_state = config.get("window", {})
-    initial_width = _parse_dimension(window_state.get("width"), 1200, 800)
-    initial_height = _parse_dimension(window_state.get("height"), 800, 600)
+    initial_width = _parse_dimension(
+        window_state.get("width"), WIN_DEFAULT_W, WIN_MIN_W
+    )
+    initial_height = _parse_dimension(
+        window_state.get("height"), WIN_DEFAULT_H, WIN_MIN_H
+    )
     initial_x, initial_y = ensure_window_on_screen(
         window_state.get("x"), window_state.get("y"), initial_width, initial_height
     )
@@ -207,20 +215,7 @@ def run_application_stack(
     webview.start(debug=debug_mode, icon=icon_path, gui=gui_engine)
 
     ipc_stop_event.set()
-    remove_lock_file()
-    if ENABLE_TRAY and tray_icon[0]:
-        if hasattr(tray_icon[0], "stop"):
-            try:
-                tray_icon[0].stop()
-            except Exception:
-                pass
-        elif hasattr(tray_icon[0], "hide"):
-            try:
-                tray_icon[0].hide()
-            except Exception:
-                pass
-    if server_ref[0]:
-        try:
-            server_ref[0].shutdown()
-        except Exception:
-            pass
+    shutdown_runtime_resources(
+        tray=tray_icon[0] if ENABLE_TRAY else None,
+        server=server_ref[0],
+    )

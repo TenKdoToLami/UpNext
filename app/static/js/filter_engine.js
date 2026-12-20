@@ -25,6 +25,26 @@ export function getEnabledStatuses(appState) {
 	return STATUS_TYPES.filter((s) => !disabled.includes(s));
 }
 
+export const FILTER_PREFIX_REGEX = /(series|collection|universe|author|tags?|type|status)=(?:"([^"]+)"|([^"\s]+))/gi;
+
+/**
+ * Returns the filter prefix tokens found inside ``rawQuery``.
+ * @param {string} rawQuery
+ * @returns {string[]}
+ */
+export function extractFilterPrefixes(rawQuery) {
+	return String(rawQuery || '').match(FILTER_PREFIX_REGEX) || [];
+}
+
+/**
+ * Removes filter prefix tokens from ``rawQuery``, leaving only free-text search terms.
+ * @param {string} rawQuery
+ * @returns {string}
+ */
+export function stripFilterPrefixes(rawQuery) {
+	return String(rawQuery || '').replace(FILTER_PREFIX_REGEX, '').trim();
+}
+
 function parseSearchQuery(rawQuery) {
 	const raw = String(rawQuery || '').trim();
 	const prefixes = {
@@ -37,8 +57,7 @@ function parseSearchQuery(rawQuery) {
 	};
 
 	let remainder = raw;
-	const prefixRegex = /(series|collection|universe|author|tags?|type|status)=(?:"([^"]+)"|(\S+))/gi;
-	remainder = remainder.replace(prefixRegex, (_match, rawKey, quoted, unquoted) => {
+	remainder = remainder.replace(FILTER_PREFIX_REGEX, (_match, rawKey, quoted, unquoted) => {
 		const rawLower = rawKey.toLowerCase();
 		const key = rawLower === 'collection' ? 'series' : (rawLower === 'tags' ? 'tag' : rawLower);
 		const value = (quoted || unquoted || '').trim().toLowerCase();

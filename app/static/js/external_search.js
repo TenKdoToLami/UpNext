@@ -246,7 +246,7 @@ async function performSearch(query) {
 	}
 }
 
-window.performSecondarySearch = async function (source, detailsEl) {
+async function performSecondarySearch(source, detailsEl) {
 	if (!detailsEl.open) return;
 
 	const resultsContainer = document.getElementById(`secondary-results-${source}`);
@@ -700,7 +700,8 @@ async function prefillWizardFromExternal(data) {
 		let sourceName = sourceMap[data.source?.toLowerCase()] || 'External';
 		if (sourceName === 'External') {
 			if (currentSearchType === 'Book') sourceName = 'Open Library';
-			else if (['Anime', 'Manga'].includes(currentSearchType)) sourceName = 'AniList';
+			else if (currentSearchType === 'Anime') sourceName = 'AniList';
+			else if (currentSearchType === 'Manga') sourceName = 'MangaDex';
 			else if (['Movie', 'Series'].includes(currentSearchType)) sourceName = 'TMDB';
 		}
 

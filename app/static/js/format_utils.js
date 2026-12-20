@@ -46,6 +46,21 @@ export function formatLocalIsoDate(dateObj = new Date()) {
 }
 
 /**
+ * Formats an ISO date string or Date object into a localized string without UTC shift.
+ * @param {string|Date} dateOrStr
+ * @param {Intl.DateTimeFormatOptions} [options]
+ * @returns {string}
+ */
+export function formatDisplayDate(dateOrStr, options) {
+	if (!dateOrStr) return '';
+	const parsed = typeof dateOrStr === 'string' ? parseLocalDate(dateOrStr) : dateOrStr;
+	if (parsed && !Number.isNaN(parsed.getTime())) {
+		return parsed.toLocaleDateString(options ? 'en-US' : undefined, options);
+	}
+	return escapeHtml(String(dateOrStr));
+}
+
+/**
  * Renders the technical stats badges bar for list cards and the detail modal.
  * @param {Object} item
  * @param {Function} isFieldVisibleFn

@@ -61,8 +61,7 @@
 				{% if ('rating' in fields and item.rating) or ('status' in fields) %}
 				<div class="footer">
 					{% if 'rating' in fields and item.rating %}
-					{% set rating_class = {1: 'rating-bad', 2: 'rating-ok', 3: 'rating-good', 4:
-					'rating-masterpiece'}.get(item.rating, '') %}
+					{% set rating_class = RATING_CLASS_MAP.get(item.rating, '') %}
 					<span class="rating-text {{ rating_class }}">{{ RATING_MAP.get(item.rating, '') }}</span>
 					{% else %}
 					<span class="rating-text"></span>

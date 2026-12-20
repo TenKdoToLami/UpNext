@@ -11,7 +11,7 @@ import {
 	RATING_LABELS, TEXT_COLORS, STAR_FILLS
 } from './constants.js';
 import { escapeHtml, escapeAttr, resolveCoverUrl, sanitizeUrl, toggleExpand } from './dom_utils.js';
-import { formatDuration, parseLocalDate } from './format_utils.js';
+import { formatDisplayDate, formatDuration } from './format_utils.js';
 
 let interactionsBound = false;
 
@@ -91,20 +91,6 @@ export function initCardInteractions() {
 			window.openDetail(cardEl.getAttribute('data-item-id'));
 		}
 	});
-}
-
-/**
- * Formats an ISO date string into a locale date string without UTC day shift.
- * @param {string} isoStr
- * @returns {string}
- */
-function formatDisplayDate(isoStr) {
-	if (!isoStr) return '';
-	const parsed = parseLocalDate(isoStr);
-	if (parsed && !Number.isNaN(parsed.getTime())) {
-		return parsed.toLocaleDateString();
-	}
-	return escapeHtml(isoStr);
 }
 
 /**

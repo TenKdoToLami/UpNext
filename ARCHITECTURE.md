@@ -83,11 +83,12 @@ flowchart TD
 - `system.py`: Masked `/api/config`, GitHub release update check, clean shutdown, and SSE batch image optimization (`/api/admin/optimize-images`).
 
 ### 3. Services & Utilities (`app/services/`, `app/utils/`)
-- `DataManager` (`app/services/data_manager.py`): Normalized persistence across `MediaItem`, `MediaUserData`, `MediaCover`, and `MediaMetadata`.
-- `RemoteProxyManager` (`app/services/remote_db.py`): Local vs. remote request detection (`is_local_client_request()`), revision-based smart caching, write-through mutations, and an LRU image cache for linked remote servers.
+- `DataManager` (`app/services/data_manager.py`): Normalized persistence across `MediaItem`, `MediaUserData`, `MediaCover`, and `MediaMetadata`, plus duplicate lookup and cover BLOB queries.
+- `db_lifecycle.py` (`app/services/db_lifecycle.py`): Encapsulated SQLite engine switching, switch lock, create/delete/import validation, schema SQL inspection, and active-source config resolution.
+- `RemoteProxyManager` (`app/services/remote_db.py`): Revision-based smart caching, write-through mutations, remote DB probe/switch helper, and an LRU image cache for linked remote servers.
 - `external_api/` (`base`, `anilist`, `tmdb`, `tvmaze`, `mangadex`, `openlibrary`, `googlebooks`, `comicvine`): Shared `BaseAPIClient` retry/HTML-cleaning utilities and unified provider schemas.
-- `lifecycle/` (`server`, `ipc`, `gui`, `tray`): Manages the Waitress/Flask server thread, single-instance lock file + wake IPC, desktop `pywebview` window (`JsApi`, optional import for headless/CI), and optional tray menu.
-- `security.py`: Filename/path containment (`sanitize_db_filename`, `sanitize_external_id`, `ensure_within_directory`), DNS/IP SSRF blocking (`validate_public_http_url`, `fetch_safe_external_image`), and localhost CSRF hooks.
+- `lifecycle/` (`server`, `ipc`, `gui`, `tray`, `shutdown`): Manages the Waitress/Flask server thread, single-instance lock file + wake IPC, desktop `pywebview` window (`JsApi`, optional import for headless/CI), optional tray menu, and shared graceful shutdown cleanup.
+- `security.py`: Filename/path containment (`sanitize_db_filename`, `sanitize_external_id`, `ensure_within_directory`), DNS/IP SSRF blocking (`validate_public_http_url`, `fetch_safe_external_image`), `is_local_client_request()`, `@require_local_client`, and localhost CSRF hooks.
 
 ### 4. Modular Frontend (`app/static/js/`, `app/templates/`)
 - `state.js`, `constants.js`, `dom_utils.js`, `format_utils.js`, `toast.js`: Centralized state, persistence, debounced sync, formatting, and XSS-safe DOM helpers.
@@ -96,7 +97,7 @@ flowchart TD
 - `card_renderer.js`, `render_utils.js`, `events_carousel.js`: Delegated library grid/list rendering, stats bar, sidebar filters, and upcoming events carousel.
 - `mobile_nav.html` & mobile CSS (`app/static/css/style.css`): Condensed 6-button bottom dock (symmetric centered Search/Add), expandable `mobileMoreSheet`, full-width top-pinned `#mobileSearchDrawer` with safe-area top padding and `main.mobile-search-open` offset, plus mobile compositor optimizations (`backdrop-filter: none`, `content-visibility: auto`).
 - `main.js` navigation: Unified `closeTopmostModal()` closing modals, `sortMenuContainer`, `mobileMoreSheet`, and `#mobileSearchDrawer` via `Escape`, Android hardware Back (`window.upnextHandleBack()`), and mouse side Back button (`e.button === 3`).
-- `wizard_logic.js`, `wizard/children_manager.js`, `wizard/tags_links_manager.js`, `external_search.js`, `image_editor.js`, `edit_mode.js`: 12-step adaptive entry wizard, season/volume breakdown sync, canvas cropper/resizer, and inline detail editing.
+- `wizard_logic.js`, `wizard/form_ui.js`, `wizard/children_manager.js`, `wizard/tags_links_manager.js`, `external_search.js`, `image_editor.js`, `edit_mode.js`: 12-step adaptive entry wizard, shared selection-card/form UI module (breaking `wizard_logic.js` ↔ `edit_mode.js` cycle), season/volume breakdown sync, canvas cropper/resizer, and inline detail editing.
 - `calendar/` (`calendar_state.js`, `calendar_render.js`, `calendar.js`): Local-timezone monthly calendar, release CRUD, recurrence builder, and overdue catch-up banner.
 - `stats/` (`stats_calc.js`, `stats_charts.js`, `stats.js`): Statistics computation and offline Chart.js visualizations.
 - `settings/` (`tag_settings.js`, `image_optimizer.js`), `settings_logic.js`, `export_utils.js`, and `modals/` (`detail_view.js`, `info_modal.js`, `update_guide.js`, `db_manager.js` with manual library/remote host refresh).

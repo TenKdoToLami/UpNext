@@ -9,13 +9,13 @@ import { state, isFieldVisible, setState } from './state.js';
 import {
 	ICON_MAP, STATUS_ICON_MAP, SORT_OPTIONS,
 	STATUS_COLOR_MAP, TYPE_COLOR_MAP,
-	RATING_LABELS, TEXT_COLORS
+	RATING_LABELS, TEXT_COLORS, getBaseBgClass
 } from './constants.js';
 import {
 	escapeHtml, escapeAttr, safeCreateIcons, checkOverflow, initCustomAutocomplete
 } from './dom_utils.js';
 import {
-	getEnabledTypes, getEnabledStatuses, filterAndSortItems, groupItems
+	getEnabledTypes, getEnabledStatuses, filterAndSortItems, groupItems, stripFilterPrefixes
 } from './filter_engine.js';
 import { generateCardHtml, generateGroupCardHtml } from './card_renderer.js';
 
@@ -183,7 +183,7 @@ export function renderFilters() {
 				: 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300';
 
 			if (isActive && t !== 'All') {
-				const baseColor = TYPE_COLOR_MAP[t]?.split(' ')[0].replace('text-', 'bg-') || 'bg-indigo-500';
+				const baseColor = getBaseBgClass(TYPE_COLOR_MAP, t);
 				btnClass = `${baseColor} text-white border-transparent font-bold shadow-lg`;
 			} else if (!isActive && t !== 'All') {
 				btnClass = `${TYPE_COLOR_MAP[t] || ''} font-medium border bg-opacity-10`;
@@ -200,7 +200,7 @@ export function renderFilters() {
 				: 'bg-zinc-100 dark:bg-zinc-800 border-transparent text-zinc-600 dark:text-zinc-400 font-bold';
 
 			if (isActive && t !== 'All') {
-				const baseColor = TYPE_COLOR_MAP[t]?.split(' ')[0].replace('text-', 'bg-') || 'bg-indigo-500';
+				const baseColor = getBaseBgClass(TYPE_COLOR_MAP, t);
 				mobileBtnClass = `${baseColor} text-white border-transparent font-bold shadow-md`;
 			} else if (!isActive && t !== 'All') {
 				mobileBtnClass = `${TYPE_COLOR_MAP[t] || ''} font-medium border bg-opacity-10`;
@@ -459,7 +459,7 @@ function renderMobileBottomDock(countsArg, enabledTypesArg, enabledStatusesArg, 
 				: 'bg-zinc-100/80 dark:bg-zinc-900 border-zinc-200/70 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400';
 
 			if (isActive && t !== 'All') {
-				const baseColor = TYPE_COLOR_MAP[t]?.split(' ')[0].replace('text-', 'bg-') || 'bg-indigo-500';
+				const baseColor = getBaseBgClass(TYPE_COLOR_MAP, t);
 				cls = `${baseColor} text-white border-transparent shadow-md`;
 			} else if (!isActive && t !== 'All') {
 				cls = `${TYPE_COLOR_MAP[t] || ''} border bg-opacity-10`;
@@ -645,7 +645,7 @@ function renderAdvancedSidebar() {
 		return match ? (match[2] || match[3]) : '';
 	};
 
-	const rawTitleQuery = searchVal.replace(/(series|collection|universe|author|tags?|type|status)=("([^"]*)"|([^"\s]+))/gi, '').trim();
+	const rawTitleQuery = stripFilterPrefixes(searchVal);
 
 	container.innerHTML = `
 		<div class="px-4 py-6 flex flex-col gap-7 bg-zinc-50/80 dark:bg-zinc-900/30 rounded-3xl border border-white/60 dark:border-white/5 backdrop-blur-xl shadow-2xl mb-8">
@@ -678,11 +678,11 @@ function renderAdvancedSidebar() {
 
 			${generateSectionHtml('groupsMode', 'Library View', `
 				<div class="flex p-1 bg-zinc-200/50 dark:bg-black/40 rounded-[14px] border border-zinc-200 dark:border-white/5 relative shadow-inner mb-3">
-					<button onclick="if(window.appState?.aggregationMode==='groups')window.toggleAggregationMode()" class="relative flex-1 flex items-center justify-center gap-2 py-2 rounded-xl transition-all z-10 ${state.aggregationMode !== 'groups' ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10 font-bold' : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}">
+					<button onclick="if(window.state?.aggregationMode==='groups')window.toggleAggregationMode()" class="relative flex-1 flex items-center justify-center gap-2 py-2 rounded-xl transition-all z-10 ${state.aggregationMode !== 'groups' ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10 font-bold' : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}">
 						<i data-lucide="layout-grid" class="w-4 h-4"></i>
 						<span class="text-[10px] font-black uppercase tracking-widest">Items</span>
 					</button>
-					<button onclick="if(window.appState?.aggregationMode!=='groups')window.toggleAggregationMode()" class="relative flex-1 flex items-center justify-center gap-2 py-2 rounded-xl transition-all z-10 ${state.aggregationMode === 'groups' ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10 font-bold' : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}">
+					<button onclick="if(window.state?.aggregationMode!=='groups')window.toggleAggregationMode()" class="relative flex-1 flex items-center justify-center gap-2 py-2 rounded-xl transition-all z-10 ${state.aggregationMode === 'groups' ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10 font-bold' : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'}">
 						<i data-lucide="folder-tree" class="w-4 h-4"></i>
 						<span class="text-[10px] font-black uppercase tracking-widest">Groups</span>
 					</button>
@@ -715,7 +715,7 @@ function renderAdvancedSidebar() {
 						let btnClass = isActive ? 'bg-zinc-900 dark:bg-white text-white dark:text-black font-bold shadow-md' : 'bg-white/60 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800/50 text-zinc-500 dark:text-zinc-400 hover:bg-white dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors shadow-sm';
 						let iconColor = 'text-zinc-400 dark:text-zinc-500';
 						if (isActive && t !== 'All') {
-							const baseColor = TYPE_COLOR_MAP[t]?.split(' ')[0].replace('text-', 'bg-') || 'bg-indigo-500';
+							const baseColor = getBaseBgClass(TYPE_COLOR_MAP, t);
 							btnClass = `${baseColor} text-white shadow-lg border border-transparent font-bold`;
 							iconColor = 'text-white';
 						} else if (t !== 'All') {
@@ -741,7 +741,7 @@ function renderAdvancedSidebar() {
 						let btnClass = isActive ? 'bg-zinc-900 dark:bg-white text-white dark:text-black font-bold shadow-md' : 'bg-white/60 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800/50 text-zinc-500 dark:text-zinc-400 hover:bg-white dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors shadow-sm';
 						let iconColor = 'text-zinc-400 dark:text-zinc-500';
 						if (isActive && s !== 'All') {
-							const baseColor = STATUS_COLOR_MAP[s]?.split(' ')[0].replace('text-', 'bg-') || 'bg-indigo-500';
+							const baseColor = getBaseBgClass(STATUS_COLOR_MAP, s);
 							btnClass = s === 'Planning' ? 'bg-zinc-500 text-white shadow-lg border border-transparent font-bold' : `${baseColor} text-white shadow-lg border border-transparent font-bold`;
 							iconColor = 'text-white';
 						} else if (s !== 'All') {

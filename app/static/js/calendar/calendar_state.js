@@ -3,7 +3,7 @@
  * @module calendar/calendar_state
  */
 
-import { formatLocalIsoDate, parseLocalDate } from '../format_utils.js';
+import { formatDisplayDate, formatLocalIsoDate } from '../format_utils.js';
 
 export const calendarState = {
 	currentYear: new Date().getFullYear(),
@@ -91,10 +91,8 @@ export function formatDateString(year, month, day) {
 	return formatLocalIsoDate(new Date(year, month, day));
 }
 
-export function formatDisplayDate(dateOrStr) {
-	const dateObj = typeof dateOrStr === 'string' ? parseLocalDate(dateOrStr) : dateOrStr;
-	if (!dateObj || Number.isNaN(dateObj.getTime())) return String(dateOrStr || '');
-	return dateObj.toLocaleDateString('en-US', {
+export function formatCalendarDisplayDate(dateOrStr) {
+	return formatDisplayDate(dateOrStr, {
 		weekday: 'short',
 		month: 'short',
 		day: 'numeric',

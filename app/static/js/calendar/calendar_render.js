@@ -11,7 +11,7 @@ import {
 	calendarState,
 	getTypeTheme,
 	formatDateString,
-	formatDisplayDate,
+	formatCalendarDisplayDate as formatDisplayDate,
 	getReleasesForDate
 } from './calendar_state.js';
 

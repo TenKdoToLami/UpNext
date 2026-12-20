@@ -9,25 +9,22 @@ from typing import Any, Dict, Optional, Tuple
 
 from flask import Blueprint, jsonify, request
 
-from app.database import db
-from app.models import MediaItem, utc_now_naive
-from app.services.data_manager import DataManager
+from app.models import utc_now_naive
+from app.services.data_manager import get_data_manager
 from app.utils.config_manager import load_config
-from app.utils.constants import MEDIA_TYPES, STATUS_TYPES
+from app.utils.constants import MAX_RATING, MEDIA_TYPES, MIN_RATING, STATUS_TYPES
 from app.utils.image_processor import get_default_image_settings, process_image
 from app.utils.security import fetch_safe_external_image
 
 bp = Blueprint("items", __name__, url_prefix="/api")
-data_manager = DataManager()
+data_manager = get_data_manager()
 logger = logging.getLogger(__name__)
 
 
 @bp.route("/items", methods=["GET"])
 def get_items():
     """Retrieve all library items sorted by most recently updated."""
-    items = data_manager.get_items()
-    items.sort(key=lambda item: item.get("updatedAt") or "", reverse=True)
-    return jsonify(items)
+    return jsonify(data_manager.get_items(sort_by_updated=True))
 
 
 @bp.route("/items/check", methods=["GET"])
@@ -37,48 +34,8 @@ def check_duplicate():
     media_type = request.args.get("type", "").strip()
     exclude_id = request.args.get("exclude_id")
 
-    if not title or not media_type:
-        return jsonify({"exists": False, "item": None})
-
-    stmt = db.select(MediaItem).where(
-        db.func.lower(MediaItem.title) == title.lower(),
-        MediaItem.type == media_type,
-    )
-    if exclude_id:
-        stmt = stmt.where(MediaItem.id != exclude_id)
-
-    existing = db.session.execute(stmt).scalars().first()
-    if existing:
-        return jsonify(
-            {
-                "exists": True,
-                "item": {
-                    "id": existing.id,
-                    "title": existing.title,
-                    "type": existing.type,
-                },
-            }
-        )
-
-    alt_stmt = db.select(
-        MediaItem.id, MediaItem.title, MediaItem.alternate_titles
-    ).where(MediaItem.type == media_type)
-    if exclude_id:
-        alt_stmt = alt_stmt.where(MediaItem.id != exclude_id)
-
-    title_lower = title.lower()
-    for cid, ctitle, calts in db.session.execute(alt_stmt).all():
-        if not isinstance(calts, list):
-            continue
-        if any(isinstance(t, str) and t.lower() == title_lower for t in calts):
-            return jsonify(
-                {
-                    "exists": True,
-                    "item": {"id": cid, "title": ctitle, "type": media_type},
-                }
-            )
-
-    return jsonify({"exists": False, "item": None})
+    match = data_manager.find_duplicate(title, media_type, exclude_id=exclude_id)
+    return jsonify({"exists": match is not None, "item": match})
 
 
 @bp.route("/items", methods=["POST"])
@@ -333,5 +290,5 @@ def _validate_item(data: Dict[str, Any], is_update: bool = False) -> None:
             rating = int(data["rating"])
         except (TypeError, ValueError) as exc:
             raise ValueError("Rating must be an integer") from exc
-        if rating < 0 or rating > 5:
-            raise ValueError("Rating must be between 0 and 5")
+        if rating < MIN_RATING or rating > MAX_RATING:
+            raise ValueError(f"Rating must be between {MIN_RATING} and {MAX_RATING}")

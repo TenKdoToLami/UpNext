@@ -5,29 +5,31 @@ import csv
 import io
 import json
 import logging
-import mimetypes
 import os
 import re
-import sqlite3
 import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, List, Tuple
 from xml.etree import ElementTree as ET
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from flask import Blueprint, jsonify, render_template, request, send_file
 
 from app.config import BASE_DIR, STATIC_DIR, get_active_db_path, get_data_dir
-from app.database import db
-from app.models import MediaCover
-from app.services.data_manager import DataManager
-from app.services.remote_db import is_local_client_request
-from app.utils.constants import MEDIA_COLOR_MAP, RATING_MAP, STATUS_TEXT_MAP
+from app.services.data_manager import get_data_manager
+from app.utils.backup_manager import sqlite_backup_file
+from app.utils.constants import (
+    MEDIA_COLOR_MAP,
+    RATING_CLASS_MAP,
+    RATING_MAP,
+    STATUS_TEXT_MAP,
+)
+from app.utils.security import require_local_client
 
 bp = Blueprint("export", __name__, url_prefix="/api")
-data_manager = DataManager()
+data_manager = get_data_manager()
 logger = logging.getLogger(__name__)
 
 VALID_EXPORT_FORMATS = frozenset(
@@ -197,31 +199,6 @@ def filter_item_fields(item: dict, fields: List[str]) -> dict:
     if not fields:
         return item
     return {k: v for k, v in item.items() if k in fields}
-
-
-def _load_cover_blobs(
-    item_ids: Iterable[str], include_covers: bool
-) -> Dict[str, Tuple[bytes, str, str]]:
-    """
-    Fetch binary cover BLOBs once for the given item IDs.
-
-    Returns a mapping ``item_id -> (blob, mime, file_extension)``.
-    """
-    ids = [item_id for item_id in item_ids if item_id]
-    if not include_covers or not ids:
-        return {}
-
-    covers: Dict[str, Tuple[bytes, str, str]] = {}
-    stmt = db.select(MediaCover).where(
-        MediaCover.item_id.in_(ids), MediaCover.cover_image.is_not(None)
-    )
-    for cover in db.session.execute(stmt).scalars().all():
-        if not cover.cover_image:
-            continue
-        mime = cover.cover_mime or "image/jpeg"
-        ext = mimetypes.guess_extension(mime) or ".jpg"
-        covers[cover.item_id] = (cover.cover_image, mime, ext)
-    return covers
 
 
 def _add_images_to_zip(
@@ -416,13 +393,7 @@ def export_db():
     tmp_fd, tmp_path = tempfile.mkstemp(suffix=".db", prefix="upnext_export_")
     os.close(tmp_fd)
     try:
-        src_conn = sqlite3.connect(active_path, timeout=10.0)
-        dst_conn = sqlite3.connect(tmp_path, timeout=10.0)
-        try:
-            src_conn.backup(dst_conn)
-        finally:
-            dst_conn.close()
-            src_conn.close()
+        sqlite_backup_file(active_path, tmp_path)
     except Exception:
         if os.path.exists(tmp_path):
             try:
@@ -481,6 +452,7 @@ def export_html(
         fields=fields,
         now=datetime.now(),
         RATING_MAP=RATING_MAP,
+        RATING_CLASS_MAP=RATING_CLASS_MAP,
         MEDIA_COLOR_MAP=MEDIA_COLOR_MAP,
         STATUS_TEXT_MAP=STATUS_TEXT_MAP,
     )
@@ -509,8 +481,7 @@ def export_data():
         if format_param == "db":
             return export_db()
 
-        items = data_manager.get_items()
-        items.sort(key=lambda item: item.get("updatedAt") or "", reverse=True)
+        items = data_manager.get_items(sort_by_updated=True)
 
         filtered = filter_items(items, params)
         include_covers = bool(params["include_covers"])
@@ -531,8 +502,10 @@ def export_data():
             )
             return jsonify(export_items)
 
-        cover_map = _load_cover_blobs(
-            (item.get("id") for item in filtered), include_covers=include_covers
+        cover_map = (
+            data_manager.get_cover_blobs(item.get("id") for item in filtered)
+            if include_covers
+            else {}
         )
 
         if format_param == "json_raw":
@@ -548,6 +521,7 @@ def export_data():
 
 
 @bp.route("/export/full", methods=["GET"])
+@require_local_client("Full backup export is only allowed from localhost")
 def export_full():
     """
     Export a full portable backup ZIP of the application and database files.
@@ -555,17 +529,6 @@ def export_full():
     Excludes virtualenvs, caches, logs, pre-restore artifacts, nested backup
     archives, secrets, and ``config.json`` (which may contain third-party API keys).
     """
-    if not is_local_client_request():
-        return (
-            jsonify(
-                {
-                    "status": "error",
-                    "message": "Full backup export is only allowed from localhost",
-                }
-            ),
-            403,
-        )
-
     try:
         target_root = BASE_DIR
         active_config_real = os.path.realpath(

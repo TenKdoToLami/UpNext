@@ -7,10 +7,10 @@ from flask import Blueprint, current_app, jsonify, request
 
 from app.config import get_data_dir, list_available_databases
 from app.database import db
-from app.services.remote_db import is_local_client_request
+from app.services.db_lifecycle import dispose_active_engine, get_switch_lock
 from app.utils import backup_manager
 from app.utils.config_manager import load_config, save_config
-from app.utils.security import sanitize_db_filename
+from app.utils.security import require_local_client, sanitize_db_filename
 
 bp = Blueprint("backups", __name__, url_prefix="/api/backups")
 logger = logging.getLogger(__name__)
@@ -59,19 +59,9 @@ def get_backup_settings():
 
 
 @bp.route("/settings", methods=["POST"])
+@require_local_client("Backup settings changes are only allowed from localhost")
 def save_backup_settings():
     """Validate and persist automatic backup settings."""
-    if not is_local_client_request():
-        return (
-            jsonify(
-                {
-                    "status": "error",
-                    "message": "Backup settings changes are only allowed from localhost",
-                }
-            ),
-            403,
-        )
-
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify({"status": "error", "message": "Invalid JSON payload"}), 400
@@ -102,19 +92,9 @@ def save_backup_settings():
 
 
 @bp.route("/restore", methods=["POST"])
+@require_local_client("Backup restore is only allowed from localhost")
 def restore_backup():
     """Restore a backup file onto a target database."""
-    if not is_local_client_request():
-        return (
-            jsonify(
-                {
-                    "status": "error",
-                    "message": "Backup restore is only allowed from localhost",
-                }
-            ),
-            403,
-        )
-
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify({"status": "error", "message": "Invalid JSON payload"}), 400
@@ -149,17 +129,19 @@ def restore_backup():
 
     data_dir = get_data_dir()
     if active_db == db_name:
-        db.session.remove()
-        db.engine.dispose()
+        with get_switch_lock():
+            dispose_active_engine(current_app, close_proxy=True)
+            result = backup_manager.restore_backup(
+                backup_path, db_name, data_dir=data_dir
+            )
+            if result.get("status") == "success":
+                with current_app.app_context():
+                    db.create_all()
+    else:
+        result = backup_manager.restore_backup(backup_path, db_name, data_dir=data_dir)
 
-    result = backup_manager.restore_backup(backup_path, db_name, data_dir=data_dir)
     if result.get("status") != "success":
         return jsonify(result), 400
-
-    if active_db == db_name:
-        with current_app.app_context():
-            db.create_all()
-
     return jsonify(result)
 
 
@@ -178,19 +160,9 @@ def get_backups(db_name: str):
 
 
 @bp.route("/<db_name>", methods=["POST"])
+@require_local_client("Creating backups is only allowed from localhost")
 def create_backup(db_name: str):
     """Create a manual backup for ``db_name``."""
-    if not is_local_client_request():
-        return (
-            jsonify(
-                {
-                    "status": "error",
-                    "message": "Creating backups is only allowed from localhost",
-                }
-            ),
-            403,
-        )
-
     try:
         safe_name = sanitize_db_filename(db_name)
     except ValueError as exc:
@@ -210,19 +182,9 @@ def create_backup(db_name: str):
 
 
 @bp.route("/<db_name>/<backup_file>", methods=["DELETE"])
+@require_local_client("Deleting backups is only allowed from localhost")
 def delete_backup(db_name: str, backup_file: str):
     """Delete a specific backup file safely."""
-    if not is_local_client_request():
-        return (
-            jsonify(
-                {
-                    "status": "error",
-                    "message": "Deleting backups is only allowed from localhost",
-                }
-            ),
-            403,
-        )
-
     try:
         safe_name = sanitize_db_filename(db_name)
         if "/" in backup_file or "\\" in backup_file or ".." in backup_file:

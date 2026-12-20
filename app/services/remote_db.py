@@ -13,15 +13,21 @@ from typing import Any, Dict, Optional, Tuple
 from urllib.parse import urlparse
 
 import requests
-from flask import Flask, Response, current_app, request, stream_with_context
+from flask import Flask, Response, request, stream_with_context
 from sqlalchemy import text
 
-from app.config import get_active_db_path, get_data_dir, list_available_databases
+from app.config import (
+    DEFAULT_DB_NAME,
+    get_active_db_path,
+    get_data_dir,
+    list_available_databases,
+)
 from app.database import Base, db
+from app.utils.constants import APP_VERSION
+from app.utils.security import sanitize_db_filename
 
 logger = logging.getLogger(__name__)
 
-_LOCALHOST_ADDRS = frozenset({"127.0.0.1", "::1", "localhost"})
 _HOP_BY_HOP_REQUEST_HEADERS = frozenset(
     {
         "host",
@@ -86,26 +92,6 @@ def compute_schema_signature() -> str:
         parts.append(f"{table.name}:{cols}")
     digest = hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
     return digest[:12]
-
-
-def is_local_client_request() -> bool:
-    """Return True when the request originates directly from loopback (not proxied)."""
-    if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
-        return False
-    if current_app.config.get("TESTING"):
-        return True
-    remote_addr = (request.remote_addr or "").strip().lower()
-    if remote_addr not in _LOCALHOST_ADDRS:
-        return False
-    xff = (request.headers.get("X-Forwarded-For") or "").strip()
-    if xff:
-        hops = [hop.strip().lower() for hop in xff.split(",") if hop.strip()]
-        if not hops or any(hop not in _LOCALHOST_ADDRS for hop in hops):
-            return False
-    xri = (request.headers.get("X-Real-IP") or "").strip().lower()
-    if xri and xri not in _LOCALHOST_ADDRS:
-        return False
-    return True
 
 
 def normalize_remote_url(raw_url: str, local_host_header: Optional[str] = None) -> str:
@@ -224,7 +210,7 @@ def inspect_local_db_health(app: Flask) -> Dict[str, Any]:
 
     return {
         "service": "UpNext",
-        "appVersion": str(app.config.get("APP_VERSION", "1.3.0")),
+        "appVersion": str(app.config.get("APP_VERSION", APP_VERSION)),
         "schemaSignature": compute_schema_signature(),
         "activeDb": app.config.get("ACTIVE_DB"),
         "availableDbs": list_available_databases(data_dir=get_data_dir()),
@@ -241,7 +227,7 @@ def probe_remote_server(
     session: Optional[requests.Session] = None,
 ) -> Dict[str, Any]:
     """Probe a remote UpNext server for reachability, DB permissions, and schema match."""
-    local_app_version = str(local_app.config.get("APP_VERSION", "1.3.0"))
+    local_app_version = str(local_app.config.get("APP_VERSION", APP_VERSION))
     local_schema = compute_schema_signature()
     target = f"{base_url.rstrip('/')}/api/database/handshake"
     headers = {"Accept": "application/json", "Accept-Encoding": "gzip"}
@@ -348,6 +334,66 @@ def probe_remote_server(
         "ready": ready,
         "message": message,
     }
+
+
+def validate_and_select_remote_db(
+    base_url: str,
+    requested_db: Optional[str],
+    local_app: Flask,
+    proxy_session: Optional[requests.Session] = None,
+    probe_fn=None,
+) -> Tuple[Optional[Tuple[Dict[str, Any], str]], Optional[Tuple[str, int]]]:
+    """
+    Probe a remote UpNext server and switch its active DB when requested.
+
+    Returns ``((probe, active_remote_db), None)`` on success or
+    ``(None, (error_message, http_status))`` on failure.
+    """
+    active_probe = probe_fn or probe_remote_server
+    cleaned_db: Optional[str] = None
+    if requested_db:
+        try:
+            cleaned_db = sanitize_db_filename(str(requested_db))
+        except ValueError as exc:
+            return None, (str(exc), 400)
+
+    probe = active_probe(base_url, local_app, session=proxy_session)
+    if not probe.get("reachable"):
+        return None, (probe["message"], 502)
+    if not probe.get("schemaCompatible"):
+        return None, (probe["message"], 409)
+    if (
+        not probe.get("exists")
+        or not probe.get("readable")
+        or not probe.get("writable")
+    ):
+        return None, (probe["message"], 400)
+
+    target_db = cleaned_db or probe.get("activeDb") or DEFAULT_DB_NAME
+    if (
+        cleaned_db
+        and cleaned_db != probe.get("activeDb")
+        and cleaned_db in (probe.get("availableDbs") or [])
+    ):
+        try:
+            sess = proxy_session or requests
+            sel_resp = sess.post(
+                f"{base_url.rstrip('/')}/api/database/select",
+                json={"db_name": cleaned_db},
+                timeout=(3.0, 8.0),
+            )
+            if sel_resp.status_code != 200:
+                return None, (
+                    "Failed to select target database on remote server",
+                    502,
+                )
+            probe = active_probe(base_url, local_app, session=proxy_session)
+            if not probe.get("ready"):
+                return None, (probe["message"], 400)
+        except Exception as exc:
+            return None, (f"Failed to switch remote database: {exc}", 502)
+
+    return (probe, target_db), None
 
 
 class RemoteProxyManager:

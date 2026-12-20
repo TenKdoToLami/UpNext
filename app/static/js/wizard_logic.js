@@ -4,20 +4,34 @@
  * @module wizard_logic
  */
 
-import { state, isFieldVisible } from './state.js';
-import {
-	LINK_SUGGESTIONS,
-	TYPE_COLOR_MAP,
-	STATUS_TYPES,
-	STATUS_ICON_MAP,
-	STATUS_COLOR_MAP,
-	ICON_MAP
-} from './constants.js';
+import { state } from './state.js';
+import { STATUS_TYPES } from './constants.js';
 import { safeCreateIcons, safeVal, safeHtml, safeCheck, debounce } from './dom_utils.js';
 import { formatLocalIsoDate } from './format_utils.js';
 import { showToast } from './toast.js';
 import { initImageEditor } from './image_editor.js';
 import { cleanupEditMode } from './edit_mode.js';
+import {
+	updateFormUI,
+	updateDynamicLinks,
+	renderTypeSelection,
+	renderStatusSelection,
+	selectTypeVisuals,
+	selectStatusVisuals,
+	elementColorName,
+	restoreDefaultVisuals
+} from './wizard/form_ui.js';
+
+export {
+	updateFormUI,
+	updateDynamicLinks,
+	renderTypeSelection,
+	renderStatusSelection,
+	selectTypeVisuals,
+	selectStatusVisuals,
+	elementColorName,
+	restoreDefaultVisuals
+};
 
 // =============================================================================
 // DUPLICATE CHECK
@@ -426,61 +440,6 @@ export function validateStep(step) {
 // FORM UI UPDATES
 // =============================================================================
 
-export function updateFormUI() {
-	const type = document.getElementById('type')?.value || '';
-	const status = document.getElementById('status')?.value || '';
-
-	const markStepSkipped = (id, shouldSkip) => {
-		const el = document.getElementById(id);
-		if (el) el.dataset.settingsSkipped = shouldSkip ? 'true' : 'false';
-	};
-
-	markStepSkipped('step-4', !isFieldVisible('cover_image'));
-	markStepSkipped('step-5', !isFieldVisible('description'));
-	markStepSkipped('step-6', !isFieldVisible('external_links'));
-
-	const showProgress = isFieldVisible('progress') && status !== 'Planning' && status !== 'Completed';
-	markStepSkipped('step-7', !showProgress);
-
-	const reviewFields = ['rating', 'review', 'reread_count', 'completed_at'];
-	const showReview = reviewFields.some((f) => isFieldVisible(f)) && status !== 'Planning';
-	markStepSkipped('step-8', !showReview);
-
-	markStepSkipped('step-9', !isFieldVisible('notes'));
-
-	const hasChildItems = ['Book', 'Series', 'Anime'].includes(type);
-	const showForStats = isFieldVisible('technical_stats');
-	const showForChildren = isFieldVisible('series_number') && hasChildItems;
-	markStepSkipped('step-10', !showForStats && !showForChildren);
-
-	markStepSkipped('step-11', !state.isHidden);
-	const canHaveCalendar = ['Planning', 'Anticipating'].includes(status) && !state.appSettings?.disabledFeatures?.includes('calendar');
-	markStepSkipped('step-12', !canHaveCalendar);
-
-	// Step 3 Fields
-	document.getElementById('titleContainer')?.classList.toggle('hidden', !isFieldVisible('title'));
-	document.getElementById('authorTagsContainer')?.parentElement?.classList.toggle('hidden', !isFieldVisible('authors'));
-	document.getElementById('universe')?.parentElement?.classList.toggle('hidden', !isFieldVisible('universe'));
-	document.getElementById('tagTagsContainer')?.parentElement?.classList.toggle('hidden', !isFieldVisible('tags'));
-	document.getElementById('releaseDateContainer')?.classList.toggle('hidden', !isFieldVisible('release_date'));
-	document.getElementById('seriesWrapper')?.classList.toggle('hidden', !isFieldVisible('series'));
-	document.getElementById('altTitleTagsContainer')?.parentElement?.classList.toggle('hidden', !isFieldVisible('alternate_titles'));
-
-	const abbrContainer = document.getElementById('autoGenAbbr')?.closest('.space-y-2')
-		|| document.getElementById('abbrTagsContainer')?.parentElement;
-	if (abbrContainer) abbrContainer.classList.toggle('hidden', !isFieldVisible('abbreviations'));
-
-	// Step 8 Fields
-	document.getElementById('rereadCountContainer')?.classList.toggle('hidden', !isFieldVisible('reread_count'));
-	document.getElementById('completedAtContainer')?.classList.toggle('hidden', !isFieldVisible('completed_at'));
-
-	const ratingWrapper = document.getElementById('rating')?.closest('.relative');
-	if (ratingWrapper) ratingWrapper.parentElement?.classList.toggle('hidden', !isFieldVisible('rating'));
-	document.getElementById('reviewWrapper')?.classList.toggle('hidden', !isFieldVisible('review'));
-
-	if (window.updateSidebarVisibility) window.updateSidebarVisibility();
-}
-
 export function updateWizardUI() {
 	const type = document.getElementById('type')?.value || '';
 	const seriesWrapper = document.getElementById('seriesWrapper');
@@ -490,109 +449,6 @@ export function updateWizardUI() {
 
 	if (window.updateTotalsUIForType) window.updateTotalsUIForType();
 	updateDynamicLinks();
-}
-
-export function updateDynamicLinks(specificType) {
-	const type = specificType || document.getElementById('type')?.value || '';
-	const container = document.getElementById('dynamicLinkButtons');
-	if (!container) return;
-
-	if (!type) {
-		container.innerHTML = '';
-		return;
-	}
-
-	const suggestions = LINK_SUGGESTIONS[type] || [];
-	container.innerHTML = suggestions.map((site) => `
-		<button type="button" onclick="window.addSpecificLink('${site}')"
-			class="px-3 py-1.5 rounded-full bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-xs text-zinc-300 hover:text-white transition-all font-bold flex items-center gap-1.5">
-			<i data-lucide="plus" class="w-3 h-3 text-indigo-400"></i> ${site}
-		</button>
-	`).join('');
-
-	safeCreateIcons(container);
-}
-
-// =============================================================================
-// SELECTION CARDS RENDERING
-// =============================================================================
-
-export function renderTypeSelection() {
-	const container = document.getElementById('typeSelectionContainer');
-	if (!container) return;
-
-	container.className = 'grid grid-cols-2 gap-4 w-full h-full justify-center items-center';
-	container.style.gridAutoRows = '1fr';
-
-	const disabledTypes = state.appSettings?.disabledTypes || [];
-	const currentType = document.getElementById('type')?.value || '';
-
-	const types = ['Anime', 'Manga', 'Book', 'Movie', 'Series'].filter(
-		(type) => currentType === type || !disabledTypes.includes(type)
-	);
-
-	container.innerHTML = types.map((type, i) => {
-		const isLast = i === types.length - 1;
-		const isOdd = types.length % 2 !== 0;
-		const extra = (isLast && isOdd) ? 'col-span-2 justify-self-center w-[calc(50%-0.5rem)]' : 'w-full';
-		return createTypeCardHtml(type, extra);
-	}).join('');
-
-	safeCreateIcons(container);
-}
-
-function createTypeCardHtml(type, extraClasses = '') {
-	const rawClasses = TYPE_COLOR_MAP[type] || '';
-	const color = rawClasses.match(/text-([a-z]+)-400/)?.[1] || 'zinc';
-	const icon = ICON_MAP[type] || 'circle';
-
-	return `
-		<button type="button" onclick="window.selectType('${type}')" id="type-card-${type}" style="--theme-col: var(--col-${type.toLowerCase()})"
-			class="selection-card w-full h-full p-4 rounded-3xl flex flex-col items-center justify-center gap-3 group transition-all duration-300 cursor-pointer border-2 hover:scale-[1.02] active:scale-95 shadow-xl relative overflow-hidden ${rawClasses} ${extraClasses} outline-none focus:ring-4 focus:ring-indigo-500/50">
-			<div class="absolute inset-0 bg-gradient-to-br from-${color}-500/10 to-transparent opacity-100 transition-opacity"></div>
-			<div class="p-3 md:p-4 rounded-full bg-white dark:bg-zinc-900/50 group-hover:bg-zinc-100 dark:group-hover:bg-zinc-900/80 transition-colors shadow-lg z-10 ring-1 ring-black/5 dark:ring-white/10">
-				<i data-lucide="${icon}" class="w-8 h-8 md:w-10 md:h-10 transition-colors text-${color}-500 dark:text-${color}-400"></i>
-			</div>
-			<span class="font-bold uppercase tracking-widest text-xs md:text-sm z-10 text-${color}-600 dark:text-${color}-100 text-center">${type}</span>
-		</button>
-	`;
-}
-
-export function renderStatusSelection() {
-	const container = document.getElementById('statusSelectionContainer');
-	if (!container) return;
-
-	container.className = 'grid grid-cols-2 gap-3 w-full h-full items-center content-center';
-	container.style.gridAutoRows = '1fr';
-
-	const disabledStatuses = state.appSettings?.disabledStatuses || [];
-	const currentStatus = document.getElementById('status')?.value || '';
-
-	const visibleStatuses = STATUS_TYPES.filter(
-		(status) => currentStatus === status || !disabledStatuses.includes(status)
-	);
-
-	container.innerHTML = visibleStatuses.map((status) => createStatusCardHtml(status)).join('');
-	safeCreateIcons(container);
-}
-
-function createStatusCardHtml(status) {
-	const icon = STATUS_ICON_MAP[status] || 'circle';
-	const rawClass = STATUS_COLOR_MAP[status] || '';
-	const color = rawClass.match(/text-([a-z]+)-400/)?.[1] || 'zinc';
-	const safeId = status.replace(/[^a-zA-Z]/g, '');
-	const statusVarName = status.toLowerCase().replace(/[^a-z]/g, '');
-
-	return `
-		<button type="button" onclick="window.selectStatus('${status}')" id="status-card-${safeId}" style="--theme-col: var(--col-${statusVarName})"
-			class="selection-card w-full h-full p-4 rounded-2xl flex flex-row items-center justify-start gap-4 group transition-all duration-300 cursor-pointer border-2 hover:scale-[1.02] shadow-xl relative overflow-hidden ${rawClass || 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'} outline-none focus:ring-4 focus:ring-indigo-500/50">
-			<div class="absolute inset-0 bg-gradient-to-r from-transparent to-${color}-500/10 opacity-100 transition-opacity"></div>
-			<div class="p-3 rounded-full bg-white dark:bg-zinc-900/50 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-900/80 transition-colors shadow-lg z-10 ring-1 ring-black/5 dark:ring-white/10 shrink-0">
-				<i data-lucide="${icon}" class="w-6 h-6 transition-colors text-${color}-500 dark:text-${color}-400"></i>
-			</div>
-			<span class="font-bold uppercase tracking-wider text-[10px] sm:text-xs z-10 text-left text-${color}-600 dark:text-${color}-100 break-words leading-tight w-full pr-2">${status}</span>
-		</button>
-	`;
 }
 
 // =============================================================================
@@ -659,134 +515,6 @@ export function selectStatus(s) {
 
 	if (!state.isEditMode) {
 		setTimeout(() => window.nextStep?.(), 300);
-	}
-}
-
-export function selectTypeVisuals(t) {
-	const COLOR_MAP = {
-		Anime: 'violet', Manga: 'pink', Book: 'blue', Movie: 'red', Series: 'amber'
-	};
-	const colorName = COLOR_MAP[t] || 'zinc';
-
-	document.querySelectorAll('[id^="type-card-"]').forEach((el) => {
-		if (el.id !== `type-card-${t}`) restoreDefaultVisuals(el);
-	});
-
-	const card = document.getElementById(`type-card-${t}`);
-	if (!card) return;
-
-	Array.from(card.classList).forEach((cls) => {
-		if (cls.startsWith('bg-') || cls.startsWith('dark:bg-')
-			|| cls.startsWith('hover:bg-') || cls.startsWith('dark:hover:bg-')
-			|| (cls.startsWith('border-') && cls !== 'border-2')
-			|| cls.startsWith('dark:border-')) {
-			card.classList.remove(cls);
-		}
-	});
-
-	card.classList.add('selected', 'scale-[1.02]', 'ring-4', 'ring-indigo-500/50', 'bg-black', 'dark:bg-white');
-
-	const innerText = card.querySelector('span');
-	if (innerText) {
-		Array.from(innerText.classList).forEach((cls) => {
-			if (cls.startsWith('text-') || cls.startsWith('dark:text-')) innerText.classList.remove(cls);
-		});
-		innerText.classList.add(`text-${colorName}-400`, `dark:text-${colorName}-600`, 'font-bold');
-	}
-}
-
-export function elementColorName(el) {
-	const COLOR_MAP = {
-		Anime: 'violet', Manga: 'pink', Book: 'blue', Movie: 'red', Series: 'amber',
-		Planning: 'zinc', NumberOne: 'zinc', Reading: 'sky', Watching: 'sky',
-		Dropped: 'red', On: 'orange', Hold: 'orange', Anticipating: 'fuchsia', Completed: 'emerald'
-	};
-	for (const key of Object.keys(COLOR_MAP)) {
-		if (el.id.includes(key)) return COLOR_MAP[key];
-	}
-	return 'zinc';
-}
-
-export function restoreDefaultVisuals(el) {
-	const c = elementColorName(el);
-	el.classList.remove('selected', 'ring-4', 'ring-indigo-500/50', 'scale-[1.02]');
-
-	Array.from(el.classList).forEach((cls) => {
-		if (cls.startsWith('bg-') || cls.startsWith('dark:bg-')
-			|| cls.startsWith('hover:bg-') || cls.startsWith('dark:hover:bg-')
-			|| (cls.startsWith('border-') && cls !== 'border-2')
-			|| cls.startsWith('dark:border-')) {
-			el.classList.remove(cls);
-		}
-	});
-
-	if (c === 'zinc') {
-		el.classList.add('bg-zinc-100', 'dark:bg-zinc-800/80', 'border-zinc-300', 'dark:border-zinc-600');
-	} else {
-		el.classList.add(`bg-${c}-100`, `dark:bg-${c}-500/10`, `border-${c}-300`, `dark:border-${c}-500/30`);
-	}
-
-	const innerText = el.querySelector('span');
-	if (innerText) {
-		Array.from(innerText.classList).forEach((cls) => {
-			if (cls.startsWith('text-') || cls.startsWith('dark:text-')) innerText.classList.remove(cls);
-		});
-		innerText.classList.remove('font-bold');
-		innerText.classList.add(`text-${c}-600`, `dark:text-${c}-400`);
-	}
-
-	const innerIcon = el.querySelector('svg, i');
-	if (innerIcon) {
-		Array.from(innerIcon.classList).forEach((cls) => {
-			if (cls.startsWith('text-') || cls.startsWith('dark:text-')) innerIcon.classList.remove(cls);
-		});
-		innerIcon.classList.add(`text-${c}-500`, `dark:text-${c}-400`);
-	}
-
-	const innerBg = el.querySelector('div.p-3');
-	if (innerBg) {
-		Array.from(innerBg.classList).forEach((cls) => {
-			if (cls.startsWith('bg-') || cls.startsWith('dark:bg-') || cls.startsWith('group-hover:bg-')) {
-				innerBg.classList.remove(cls);
-			}
-		});
-		innerBg.classList.add('bg-white', 'dark:bg-zinc-900/50', 'group-hover:bg-zinc-100');
-	}
-}
-
-export function selectStatusVisuals(s) {
-	const idSafe = s.replace(/[^a-zA-Z]/g, '');
-	const COLOR_MAP = {
-		Planning: 'zinc', 'Reading/Watching': 'sky', Dropped: 'red',
-		'On Hold': 'orange', Anticipating: 'fuchsia', Completed: 'emerald'
-	};
-	const colorName = Object.entries(COLOR_MAP).find(([k]) => s.includes(k) || k.includes(s))?.[1] || 'zinc';
-	const selectedCardId = `status-card-${idSafe}`;
-
-	document.querySelectorAll('[id^="status-card-"]').forEach((el) => {
-		if (el.id !== selectedCardId) restoreDefaultVisuals(el);
-	});
-
-	const card = document.getElementById(selectedCardId);
-	if (!card) return;
-
-	Array.from(card.classList).forEach((cls) => {
-		if (cls.startsWith('bg-') || cls.startsWith('dark:bg-')
-			|| cls.startsWith('hover:bg-') || cls.startsWith('dark:hover:bg-')
-			|| (cls.startsWith('border-') && cls !== 'border-2')
-			|| cls.startsWith('dark:border-')) {
-			card.classList.remove(cls);
-		}
-	});
-
-	card.classList.add('selected', 'scale-[1.02]', 'ring-4', 'ring-indigo-500/50', 'bg-black', 'dark:bg-white');
-
-	const innerText = card.querySelector('span');
-	if (innerText) {
-		Array.from(innerText.classList).forEach((cls) => {
-			if (cls.startsWith('text-') || cls.startsWith('dark:text-')) innerText.classList.remove(cls);
-		});
-		innerText.classList.add(`text-${colorName}-400`, `dark:text-${colorName}-600`, 'font-bold');
 	}
 }
 

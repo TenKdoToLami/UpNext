@@ -3,13 +3,16 @@
 import logging
 import threading
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, current_app, has_app_context, jsonify, request
 
 from app.config import get_data_dir
-from app.services.remote_db import is_local_client_request
 from app.utils.config_manager import load_config, save_config
 from app.utils.constants import MEDIA_TYPES
-from app.utils.security import fetch_safe_external_image, sanitize_external_id
+from app.utils.security import (
+    fetch_safe_external_image,
+    require_local_client,
+    sanitize_external_id,
+)
 
 bp = Blueprint("external", __name__, url_prefix="/api")
 logger = logging.getLogger(__name__)
@@ -44,7 +47,24 @@ def _get_external_api_service():
                 google_books_api_key=keys.get("googlebooks", ""),
                 comic_vine_api_key=keys.get("comicvine", ""),
             )
+        if has_app_context():
+            current_app.extensions["external_api"] = _external_api_service
         return _external_api_service
+
+
+def _check_source_key(service, source):
+    """Return an error JSON response tuple when an explicitly requested key is missing."""
+    if source == "tmdb" and not service.tmdb.api_key:
+        return (
+            jsonify(
+                {
+                    "error": "TMDB API key not configured",
+                    "message": "Please add your TMDB API key in Settings.",
+                }
+            ),
+            400,
+        )
+    return None
 
 
 @bp.route("/external/search", methods=["GET"])
@@ -73,16 +93,9 @@ def external_search():
 
     try:
         service = _get_external_api_service()
-        if source == "tmdb" and not service.tmdb.api_key:
-            return (
-                jsonify(
-                    {
-                        "error": "TMDB API key not configured",
-                        "message": "Please add your TMDB API key in Settings.",
-                    }
-                ),
-                400,
-            )
+        key_err = _check_source_key(service, source)
+        if key_err is not None:
+            return key_err
 
         results = service.search(query, media_type, source)
         return jsonify({"results": results})
@@ -123,16 +136,9 @@ def external_details():
 
     try:
         service = _get_external_api_service()
-        if source == "tmdb" and not service.tmdb.api_key:
-            return (
-                jsonify(
-                    {
-                        "error": "TMDB API key not configured",
-                        "message": "Please add your TMDB API key in Settings.",
-                    }
-                ),
-                400,
-            )
+        key_err = _check_source_key(service, source)
+        if key_err is not None:
+            return key_err
 
         details = service.get_details(external_id, media_type, source)
         if not details:
@@ -145,14 +151,11 @@ def external_details():
 
 
 @bp.route("/external/update-key", methods=["POST"])
+@require_local_client(
+    "API key updates are only allowed from localhost", use_error_key=True
+)
 def update_external_api_key():
     """Update or clear external API keys at runtime."""
-    if not is_local_client_request():
-        return (
-            jsonify({"error": "API key updates are only allowed from localhost"}),
-            403,
-        )
-
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "Invalid JSON payload"}), 400
@@ -184,16 +187,11 @@ def update_external_api_key():
 
 
 @bp.route("/external/priority", methods=["POST"])
+@require_local_client(
+    "Search priority updates are only allowed from localhost", use_error_key=True
+)
 def update_search_priority():
     """Update the preferred default search provider for a media type."""
-    if not is_local_client_request():
-        return (
-            jsonify(
-                {"error": "Search priority updates are only allowed from localhost"}
-            ),
-            403,
-        )
-
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "Invalid JSON payload"}), 400

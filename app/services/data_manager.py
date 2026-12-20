@@ -1,8 +1,9 @@
 """Data Manager Service for UpNext SQLAlchemy persistence."""
 
 import logging
+import mimetypes
 from datetime import date, datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from app.database import db
 from app.models import (
@@ -82,10 +83,70 @@ def _to_optional_int(val: Any) -> Optional[int]:
 class DataManager:
     """Service layer mapping flat item dictionaries to normalized ORM models."""
 
-    def get_items(self) -> List[Dict[str, Any]]:
+    def get_items(self, sort_by_updated: bool = False) -> List[Dict[str, Any]]:
         """Retrieve all media items from the active database."""
         items = db.session.execute(db.select(MediaItem)).scalars().all()
-        return [item.to_dict() for item in items]
+        serialized = [item.to_dict() for item in items]
+        if sort_by_updated:
+            serialized.sort(key=lambda item: item.get("updatedAt") or "", reverse=True)
+        return serialized
+
+    def find_duplicate(
+        self, title: str, media_type: str, exclude_id: Optional[str] = None
+    ) -> Optional[Dict[str, str]]:
+        """Find an existing item matching title or alternate title within ``media_type``."""
+        cleaned_title = title.strip()
+        if not cleaned_title or not media_type:
+            return None
+
+        title_lower = cleaned_title.lower()
+        stmt = db.select(MediaItem).where(
+            db.func.lower(MediaItem.title) == title_lower,
+            MediaItem.type == media_type,
+        )
+        if exclude_id:
+            stmt = stmt.where(MediaItem.id != exclude_id)
+
+        existing = db.session.execute(stmt).scalars().first()
+        if existing:
+            return {
+                "id": existing.id,
+                "title": existing.title,
+                "type": existing.type,
+            }
+
+        alt_stmt = db.select(
+            MediaItem.id, MediaItem.title, MediaItem.alternate_titles
+        ).where(MediaItem.type == media_type)
+        if exclude_id:
+            alt_stmt = alt_stmt.where(MediaItem.id != exclude_id)
+
+        for cid, ctitle, calts in db.session.execute(alt_stmt).all():
+            if not isinstance(calts, list):
+                continue
+            if any(isinstance(t, str) and t.lower() == title_lower for t in calts):
+                return {"id": cid, "title": ctitle, "type": media_type}
+        return None
+
+    def get_cover_blobs(
+        self, item_ids: Iterable[str]
+    ) -> Dict[str, Tuple[bytes, str, str]]:
+        """Return ``item_id -> (blob, mime, file_extension)`` for items with binary covers."""
+        ids = [item_id for item_id in item_ids if item_id]
+        if not ids:
+            return {}
+
+        covers: Dict[str, Tuple[bytes, str, str]] = {}
+        stmt = db.select(MediaCover).where(
+            MediaCover.item_id.in_(ids), MediaCover.cover_image.is_not(None)
+        )
+        for cover in db.session.execute(stmt).scalars().all():
+            if not cover.cover_image:
+                continue
+            mime = cover.cover_mime or "image/jpeg"
+            ext = mimetypes.guess_extension(mime) or ".jpg"
+            covers[cover.item_id] = (cover.cover_image, mime, ext)
+        return covers
 
     def get_item(self, item_id: str) -> Optional[Dict[str, Any]]:
         """Retrieve a single media item by primary key."""
@@ -286,3 +347,11 @@ class DataManager:
             logger.error("Error deleting item %s: %s", item_id, exc)
             db.session.rollback()
             return False
+
+
+_SHARED_DATA_MANAGER = DataManager()
+
+
+def get_data_manager() -> DataManager:
+    """Return the shared stateless ``DataManager`` instance."""
+    return _SHARED_DATA_MANAGER

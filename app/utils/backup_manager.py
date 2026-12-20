@@ -31,7 +31,7 @@ def get_backups_root(data_dir: Optional[str] = None) -> str:
     return os.path.join(data_dir or get_data_dir(), "backups")
 
 
-def _sqlite_backup_file(src_path: str, dst_path: str) -> None:
+def sqlite_backup_file(src_path: str, dst_path: str) -> None:
     """Copy a SQLite database safely using the online backup API."""
     src_conn = sqlite3.connect(src_path, timeout=10.0)
     dst_conn = sqlite3.connect(dst_path, timeout=10.0)
@@ -40,6 +40,34 @@ def _sqlite_backup_file(src_path: str, dst_path: str) -> None:
     finally:
         dst_conn.close()
         src_conn.close()
+
+
+def remove_sqlite_sidecars(db_path: str) -> None:
+    """Remove stale ``-wal`` and ``-shm`` sidecar files for a SQLite database path."""
+    for suffix in ("-wal", "-shm"):
+        sidecar = db_path + suffix
+        if os.path.exists(sidecar):
+            os.remove(sidecar)
+
+
+def verify_sqlite_file(db_path: str, required_table: Optional[str] = None) -> None:
+    """Verify a SQLite file passes ``PRAGMA quick_check(1)`` and optional schema check."""
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+    try:
+        row = conn.execute("PRAGMA quick_check(1)").fetchone()
+        if not row or str(row[0]).lower() != "ok":
+            raise ValueError("SQLite integrity check failed")
+        if required_table:
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                (required_table,),
+            ).fetchone()
+            if not exists:
+                raise ValueError(
+                    f"Database does not contain required table: {required_table}"
+                )
+    finally:
+        conn.close()
 
 
 def _parse_backup_timestamp(filename: str, fallback_mtime: float) -> datetime:
@@ -192,7 +220,7 @@ def create_backup(
             backup_filename = f"{base_name}_{date_str}_{time_str}.db"
             backup_path = os.path.join(backup_dir, backup_filename)
 
-        _sqlite_backup_file(source_path, backup_path)
+        sqlite_backup_file(source_path, backup_path)
         logger.info("Created backup: %s", backup_path)
 
         retention = max(1, int(max_backups))
@@ -230,17 +258,6 @@ def _prune_old_backups(
             logger.error("Failed to remove backup %s: %s", backup["filename"], exc)
 
 
-def _verify_sqlite_file(db_path: str) -> None:
-    """Verify a SQLite backup file passes ``PRAGMA quick_check(1)``."""
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
-    try:
-        row = conn.execute("PRAGMA quick_check(1)").fetchone()
-        if not row or str(row[0]).lower() != "ok":
-            raise ValueError("Backup file failed SQLite integrity check")
-    finally:
-        conn.close()
-
-
 def restore_backup(
     backup_path: str, db_name: str, data_dir: Optional[str] = None
 ) -> Dict[str, Any]:
@@ -259,7 +276,7 @@ def restore_backup(
         if not os.path.isfile(safe_backup_path):
             return {"status": "error", "message": "Backup file not found"}
 
-        _verify_sqlite_file(safe_backup_path)
+        verify_sqlite_file(safe_backup_path)
 
         safe_db_name = sanitize_db_filename(db_name)
         target_path = ensure_within_directory(
@@ -268,10 +285,10 @@ def restore_backup(
 
         if os.path.isfile(target_path):
             safety_backup = f"{target_path}.pre_restore"
-            _sqlite_backup_file(target_path, safety_backup)
+            sqlite_backup_file(target_path, safety_backup)
 
         restore_started = True
-        _sqlite_backup_file(safe_backup_path, target_path)
+        sqlite_backup_file(safe_backup_path, target_path)
         logger.info("Restored backup %s to %s", safe_backup_path, target_path)
 
         if safety_backup and os.path.exists(safety_backup):
@@ -293,7 +310,7 @@ def restore_backup(
             and os.path.isfile(safety_backup)
         ):
             try:
-                _sqlite_backup_file(safety_backup, target_path)
+                sqlite_backup_file(safety_backup, target_path)
                 os.remove(safety_backup)
                 logger.info("Rolled back %s from safety backup", target_path)
             except Exception as rollback_exc:

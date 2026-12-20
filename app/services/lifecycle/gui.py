@@ -31,10 +31,10 @@ class JsApi:
 
     def save_app_config(self, key: str, value: Any) -> str:
         """Persist an allowed top-level configuration key/value pair."""
-        from app.utils.config_manager import save_config
+        from app.utils.config_manager import RESTRICTED_CONFIG_KEYS, save_config
         from app.utils.security import sanitize_db_filename
 
-        if key in ("apiKeys", "remote_servers", "active_source"):
+        if key in RESTRICTED_CONFIG_KEYS:
             return "ERROR: Restricted configuration key"
         if key == "last_db":
             try:

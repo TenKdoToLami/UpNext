@@ -12,6 +12,25 @@ from app.config import get_data_dir
 logger = logging.getLogger("config_manager")
 
 _CONFIG_LOCK = threading.RLock()
+RESTRICTED_CONFIG_KEYS = frozenset({"apiKeys", "remote_servers", "active_source"})
+WIN_MIN_W = 800
+WIN_MIN_H = 600
+WIN_DEFAULT_W = 1200
+WIN_DEFAULT_H = 800
+_MINIMIZED_POS_SENTINEL = -16000
+_MAX_POS_SENTINEL = 32000
+
+
+def is_valid_window_pos(x: Any, y: Any) -> bool:
+    """Return True when coordinates are finite and not minimized/sentinel values."""
+    if x is None or y is None:
+        return False
+    return (
+        _MINIMIZED_POS_SENTINEL < x < _MAX_POS_SENTINEL
+        and _MINIMIZED_POS_SENTINEL < y < _MAX_POS_SENTINEL
+    )
+
+
 _NESTED_DICT_KEYS = frozenset(
     {
         "appSettings",
@@ -136,11 +155,9 @@ def save_window_geometry(window: Any) -> None:
         logger.warning("Could not read window geometry: %s", exc)
         return
 
-    if x is None or y is None or w is None or h is None:
+    if not is_valid_window_pos(x, y):
         return
-    if x <= -16000 or y <= -16000:
-        return
-    if w < 800 or h < 600:
+    if w is None or h is None or w < WIN_MIN_W or h < WIN_MIN_H:
         return
 
     save_config(
@@ -156,7 +173,7 @@ def ensure_window_on_screen(
 
     Returns ``(None, None)`` when coordinates are missing, minimized, or off-screen.
     """
-    if x is None or y is None or x <= -16000 or y <= -16000:
+    if not is_valid_window_pos(x, y):
         return None, None
 
     try:

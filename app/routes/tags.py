@@ -15,6 +15,22 @@ logger = logging.getLogger(__name__)
 _HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 
+def _load_items_for_tag_update():
+    """Load only ``id`` and ``tags`` columns without triggering relationship joins."""
+    return (
+        db.session.execute(
+            db.select(MediaItem).options(
+                load_only(MediaItem.id, MediaItem.tags),
+                noload(MediaItem.cover),
+                noload(MediaItem.user_data),
+                noload(MediaItem.metadata_info),
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
 @bp.route("/tags", methods=["GET"])
 def get_tags():
     """Return all tags with their persisted color and description metadata."""
@@ -65,19 +81,7 @@ def delete_tag(name: str):
         if tag:
             db.session.delete(tag)
 
-        items = (
-            db.session.execute(
-                db.select(MediaItem).options(
-                    load_only(MediaItem.id, MediaItem.tags),
-                    noload(MediaItem.cover),
-                    noload(MediaItem.user_data),
-                    noload(MediaItem.metadata_info),
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for item in items:
+        for item in _load_items_for_tag_update():
             if item.tags and name in item.tags:
                 item.tags = [t for t in item.tags if t != name]
 
@@ -120,19 +124,7 @@ def rename_tag():
         if old_tag:
             db.session.delete(old_tag)
 
-        items = (
-            db.session.execute(
-                db.select(MediaItem).options(
-                    load_only(MediaItem.id, MediaItem.tags),
-                    noload(MediaItem.cover),
-                    noload(MediaItem.user_data),
-                    noload(MediaItem.metadata_info),
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for item in items:
+        for item in _load_items_for_tag_update():
             if item.tags and old_name in item.tags:
                 deduped = []
                 seen = set()

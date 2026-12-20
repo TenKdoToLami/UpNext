@@ -11,7 +11,7 @@ import {
 import {
 	escapeHtml, escapeAttr, sanitizeUrl, resolveCoverUrl, safeCreateIcons, checkOverflow
 } from '../dom_utils.js';
-import { formatDuration, parseLocalDate, renderTechStatsBar } from '../format_utils.js';
+import { formatDisplayDate, formatDuration, renderTechStatsBar } from '../format_utils.js';
 import { loadItemEvents } from '../events_carousel.js';
 
 let detailSwipeBound = false;
@@ -45,20 +45,6 @@ function bindDetailTouchSwipe() {
 			window.navigateDetail?.(dx < 0 ? 1 : -1);
 		}
 	}, { passive: true });
-}
-
-/**
- * Formats an ISO date string into a locale date string without UTC day shift.
- * @param {string} isoStr
- * @returns {string}
- */
-function formatDisplayDate(isoStr) {
-	if (!isoStr) return '';
-	const parsed = parseLocalDate(isoStr);
-	if (parsed && !Number.isNaN(parsed.getTime())) {
-		return parsed.toLocaleDateString();
-	}
-	return escapeHtml(isoStr);
 }
 
 /**

@@ -9,12 +9,12 @@ from typing import List, Optional, Sequence
 
 from flask import current_app, has_app_context
 
+from app.utils.constants import APP_VERSION as APP_VERSION
 from app.utils.security import ensure_within_directory, sanitize_db_filename
 
 logger = logging.getLogger("app.config")
 
 APP_NAME = "UpNext"
-APP_VERSION = "2.0.2"
 DEFAULT_HOST = "127.0.0.1"
 ALL_INTERFACES_HOST = "0.0.0.0"  # nosec B104
 WILDCARD_HOSTS = (ALL_INTERFACES_HOST, "::", "")

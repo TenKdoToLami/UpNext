@@ -15,6 +15,10 @@ SUPPORTED_IMAGE_FORMATS = {
     "image/avif": "AVIF",
 }
 
+MIN_IMAGE_WIDTH = 100
+MAX_IMAGE_WIDTH = 4000
+MIN_IMAGE_QUALITY = 10
+MAX_IMAGE_QUALITY = 100
 _MAX_IMAGE_PIXELS = 40_000_000
 Image.init()
 _AVIF_SUPPORTED = "AVIF" in Image.SAVE
@@ -90,7 +94,9 @@ def get_default_image_settings(config: Dict[str, Any]) -> Tuple[int, str, int]:
         img_settings = {}
 
     try:
-        width = max(100, min(4000, int(img_settings.get("width", 800))))
+        width = max(
+            MIN_IMAGE_WIDTH, min(MAX_IMAGE_WIDTH, int(img_settings.get("width", 800)))
+        )
     except (TypeError, ValueError):
         width = 800
 
@@ -109,5 +115,5 @@ def get_default_image_settings(config: Dict[str, Any]) -> Tuple[int, str, int]:
     else:
         quality = int(round(quality_num))
 
-    quality = max(10, min(100, quality))
+    quality = max(MIN_IMAGE_QUALITY, min(MAX_IMAGE_QUALITY, quality))
     return width, target_format, quality

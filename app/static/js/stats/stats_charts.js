@@ -5,7 +5,7 @@
 
 import { state } from '../state.js';
 import {
-	TYPE_COLOR_MAP, STATUS_COLOR_MAP, MEDIA_TYPES,
+	TYPE_HEX_COLORS, STATUS_HEX_COLORS, RATING_HEX_COLORS, MEDIA_TYPES,
 	ICON_MAP, STATUS_ICON_MAP, RATING_LABELS
 } from '../constants.js';
 import { escapeHtml, safeCreateIcons } from '../dom_utils.js';
@@ -112,46 +112,29 @@ function buildChartOptions({
 }
 
 function getTypeColorHex(type) {
-	const colors = {
-		Anime: '#7c3aed', Manga: '#db2777', Book: '#2563eb', Movie: '#dc2626', Series: '#d97706'
-	};
-	return colors[type] || '#71717a';
+	return TYPE_HEX_COLORS[type] || '#71717a';
 }
 
 function getStatusColorHex(status) {
-	const colors = {
-		Planning: '#52525b', Watching: '#0284c7', Reading: '#0284c7', 'Reading/Watching': '#0284c7',
-		Completed: '#059669', Paused: '#ea580c', 'On Hold': '#ea580c', Dropped: '#dc2626',
-		Anticipating: '#c026d3'
-	};
-	return colors[status] || '#71717a';
+	return STATUS_HEX_COLORS[status] || '#71717a';
 }
 
 function getTooltipInfo(label) {
 	if (ICON_MAP[label]) {
-		const colorMatch = (TYPE_COLOR_MAP[label] || '').match(/text-([a-z]+)-[0-9]+/);
-		const baseColor = colorMatch ? colorMatch[1] : 'zinc';
-		const hexMap = {
-			violet: '#a78bfa', pink: '#f472b6', blue: '#60a5fa', red: '#f87171',
-			amber: '#fbbf24', sky: '#38bdf8', fuchsia: '#e879f9', emerald: '#34d399', zinc: '#a1a1aa'
-		};
-		return { icon: ICON_MAP[label], color: hexMap[baseColor] || '#a1a1aa' };
+		return { icon: ICON_MAP[label], color: TYPE_HEX_COLORS[label] || '#a1a1aa' };
 	}
 
 	if (STATUS_ICON_MAP[label]) {
-		const colorMatch = (STATUS_COLOR_MAP[label] || '').match(/text-([a-z]+)-[0-9]+/);
-		const baseColor = colorMatch ? colorMatch[1] : 'zinc';
-		const hexMap = {
-			zinc: '#a1a1aa', sky: '#38bdf8', red: '#f87171',
-			orange: '#fb923c', fuchsia: '#e879f9', emerald: '#34d399'
-		};
-		return { icon: STATUS_ICON_MAP[label], color: hexMap[baseColor] || '#a1a1aa' };
+		return { icon: STATUS_ICON_MAP[label], color: STATUS_HEX_COLORS[label] || '#a1a1aa' };
 	}
 
 	const ratingValue = Object.keys(RATING_LABELS).find((key) => RATING_LABELS[key] === label);
 	if (ratingValue) {
-		const hexMap = { 1: '#f87171', 2: '#fbbf24', 3: '#60a5fa', 4: '#34d399' };
-		return { icon: 'star', color: hexMap[ratingValue], rating: Number(ratingValue) };
+		return {
+			icon: 'star',
+			color: RATING_HEX_COLORS[ratingValue] || '#a1a1aa',
+			rating: Number(ratingValue)
+		};
 	}
 
 	return { icon: 'info', color: '#a1a1aa' };

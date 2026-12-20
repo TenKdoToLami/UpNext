@@ -178,7 +178,13 @@
 			if (!target) return jsonResponse({ status: 'error', message: 'Item not found' }, 404);
 			const payload = init.body ? JSON.parse(String(init.body)) : {};
 			const delta = Number.isFinite(Number(payload.delta)) ? Number(payload.delta) : 1;
-			const total = target.episodeCount || target.chapterCount || target.pageCount || null;
+			const totalCandidates = target.type === 'Anime' || target.type === 'Series'
+				? [target.episodeCount]
+				: (target.type === 'Manga' ? [target.chapterCount, target.volumeCount] : [target.pageCount, target.chapterCount]);
+			const total = totalCandidates.find((v) => Number.isInteger(v) && v > 0) || null;
+			const defPrefix = (target.type === 'Anime' || target.type === 'Series')
+				? 'Ep '
+				: (target.type === 'Manga' ? 'Ch ' : (target.type === 'Book' ? 'Pg ' : ''));
 			let nextProgress = '';
 			let nextNum = 0;
 			if (payload.progress !== undefined && payload.progress !== null) {
@@ -189,7 +195,6 @@
 				const raw = String(target.progress || '').trim();
 				const slash = raw.match(/^([^\d]*?)(\d+)\s*\/\s*(\d+)(.*)$/);
 				const single = raw.match(/^([^\d]*?)(\d+)(.*)$/);
-				const defPrefix = target.type === 'Manga' ? 'Ch ' : (target.type === 'Book' ? 'Pg ' : 'Ep ');
 				if (slash) {
 					const denom = Number(slash[3]);
 					nextNum = Math.max(0, Number(slash[2]) + delta);
@@ -199,7 +204,11 @@
 					nextNum = Math.max(0, Number(single[2]) + delta);
 					if (total && total > 0) {
 						nextNum = Math.min(nextNum, total);
-						nextProgress = `${single[1] || defPrefix}${nextNum}/${total}`.trim();
+						if (!single[3].trim()) {
+							nextProgress = `${single[1] || defPrefix}${nextNum}/${total}`.trim();
+						} else {
+							nextProgress = `${single[1]}${nextNum}${single[3]}`.trim();
+						}
 					} else {
 						nextProgress = `${single[1]}${nextNum}${single[3]}`.trim();
 					}
@@ -211,7 +220,10 @@
 			const updated = { ...target, progress: nextProgress, updatedAt: new Date().toISOString() };
 			if (total && total > 0 && nextNum >= total && updated.status === 'Reading/Watching') {
 				updated.status = 'Completed';
-				if (!updated.completedAt) updated.completedAt = new Date().toISOString().slice(0, 10);
+				if (!updated.completedAt) {
+					const now = new Date();
+					updated.completedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+				}
 			}
 			const overlay = loadOverlay();
 			overlay.items.upserted[id] = updated;

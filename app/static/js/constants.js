@@ -109,6 +109,40 @@ export const TYPE_COLOR_MAP = {
 	'Series': 'text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-500/30 bg-amber-100 dark:bg-amber-500/10 hover:bg-amber-200 dark:hover:bg-amber-500/20 ring-amber-500'
 };
 
+/** Canonical hex colors shared by charts and tooltips */
+export const TYPE_HEX_COLORS = {
+	Anime: '#7c3aed',
+	Manga: '#db2777',
+	Book: '#2563eb',
+	Movie: '#dc2626',
+	Series: '#d97706'
+};
+
+export const STATUS_HEX_COLORS = {
+	Planning: '#52525b',
+	Watching: '#0284c7',
+	Reading: '#0284c7',
+	'Reading/Watching': '#0284c7',
+	Completed: '#059669',
+	Paused: '#ea580c',
+	'On Hold': '#ea580c',
+	Dropped: '#dc2626',
+	Anticipating: '#c026d3'
+};
+
+export const RATING_HEX_COLORS = {
+	1: '#f87171',
+	2: '#fbbf24',
+	3: '#60a5fa',
+	4: '#34d399'
+};
+
+/** Extract a solid ``bg-*`` utility class from a color map entry. */
+export function getBaseBgClass(colorMap, key, fallback = 'bg-indigo-500') {
+	const firstToken = colorMap?.[key]?.split(' ')[0] || '';
+	return firstToken ? firstToken.replace('text-', 'bg-') : fallback;
+}
+
 // ============================================================================
 // WIZARD CONFIGURATION
 // ============================================================================

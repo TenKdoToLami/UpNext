@@ -18,7 +18,9 @@ def test_mobile_route_and_android_env_routing(client, monkeypatch):
     android_root = client.get("/")
     assert android_root.status_code == 200
     assert b"/static/js/main.js" in android_root.data
-    assert b"window.upnextHandleBack" in android_root.data
+    main_js = client.get("/static/js/main.js")
+    assert main_js.status_code == 200
+    assert b"window.upnextHandleBack" in main_js.data
 
 
 def test_upnext_data_dir_env_override(tmp_path, monkeypatch):

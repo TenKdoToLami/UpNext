@@ -7,9 +7,17 @@ import threading
 import webbrowser
 from typing import Any
 
-from app.utils.config_manager import ensure_window_on_screen, load_config
+from app.utils.config_manager import (
+    WIN_DEFAULT_H,
+    WIN_DEFAULT_W,
+    WIN_MIN_H,
+    WIN_MIN_W,
+    ensure_window_on_screen,
+    is_valid_window_pos,
+    load_config,
+)
 
-from .ipc import remove_lock_file
+from .shutdown import shutdown_runtime_resources
 
 logger = logging.getLogger("app_lifecycle.tray")
 
@@ -77,20 +85,13 @@ def create_tray_menu(
             config = load_config()
             win_conf = config.get("window", {})
 
-            if (
-                wx is None
-                or wy is None
-                or wx <= -16000
-                or wy <= -16000
-                or wx >= 32000
-                or wy >= 32000
-            ):
+            if not is_valid_window_pos(wx, wy):
                 wx = win_conf.get("x")
                 wy = win_conf.get("y")
 
-            if ww is None or wh is None or ww < 800 or wh < 600:
-                ww = max(int(win_conf.get("width") or 1200), 800)
-                wh = max(int(win_conf.get("height") or 800), 600)
+            if ww is None or wh is None or ww < WIN_MIN_W or wh < WIN_MIN_H:
+                ww = max(int(win_conf.get("width") or WIN_DEFAULT_W), WIN_MIN_W)
+                wh = max(int(win_conf.get("height") or WIN_DEFAULT_H), WIN_MIN_H)
 
             valid_x, valid_y = ensure_window_on_screen(wx, wy, int(ww), int(wh))
             if valid_x is not None and valid_y is not None:
@@ -105,25 +106,11 @@ def create_tray_menu(
         webbrowser.open(target_url)
 
     def on_exit(icon, item) -> None:
-        try:
-            from app.database import db
-
-            db.session.remove()
-            db.engine.dispose()
-        except Exception:
-            pass
-        remove_lock_file()
-        if icon:
-            try:
-                icon.stop()
-            except Exception:
-                pass
-        if window_ref[0]:
-            try:
-                window_ref[0].destroy()
-            except Exception:
-                pass
-        os._exit(0)
+        shutdown_runtime_resources(
+            tray=icon,
+            window=window_ref[0],
+            exit_process=True,
+        )
 
     def on_quick_add(icon, item) -> None:
         """Open or focus the quick-add window."""

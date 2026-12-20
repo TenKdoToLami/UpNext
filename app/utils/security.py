@@ -1,5 +1,6 @@
 """Security helpers for path sanitization, SSRF-safe HTTP fetching, and Flask hooks."""
 
+import functools
 import io
 import ipaddress
 import os
@@ -11,6 +12,8 @@ from urllib.parse import urljoin, urlparse
 import requests
 from flask import Flask, current_app, has_app_context, jsonify, request
 from PIL import Image
+
+from app.utils.constants import APP_VERSION, LOCALHOST_HOSTS
 
 ALLOWED_IMAGE_MIMES = frozenset(
     {
@@ -43,7 +46,6 @@ _WINDOWS_RESERVED_NAMES = frozenset(
 
 _DB_STEM_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _SAFE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
-_LOCALHOST_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def sanitize_db_filename(name: str) -> str:
@@ -125,7 +127,7 @@ def validate_public_http_url(url: str) -> str:
         raise ValueError("Only valid http/https URLs are allowed")
 
     hostname = parsed.hostname
-    if hostname.lower() in _LOCALHOST_HOSTS:
+    if hostname.lower() in LOCALHOST_HOSTS:
         raise ValueError("Localhost URLs are not permitted")
 
     try:
@@ -169,8 +171,6 @@ def fetch_safe_external_image(
     and verifies the payload decodes as a permitted raster image format.
     """
     current_url = validate_public_http_url(url)
-    from app.config import APP_VERSION
-
     headers = {"User-Agent": f"UpNext/{APP_VERSION}"}
 
     for _ in range(max_redirects + 1):
@@ -232,6 +232,48 @@ def fetch_safe_external_image(
     return raw_bytes, mime_type
 
 
+def is_local_client_request() -> bool:
+    """Return True when the request originates directly from loopback (not proxied)."""
+    if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
+        return False
+    if has_app_context() and current_app.config.get("TESTING"):
+        return True
+    remote_addr = (request.remote_addr or "").strip().lower()
+    if remote_addr not in LOCALHOST_HOSTS:
+        return False
+    xff = (request.headers.get("X-Forwarded-For") or "").strip()
+    if xff:
+        hops = [hop.strip().lower() for hop in xff.split(",") if hop.strip()]
+        if not hops or any(hop not in LOCALHOST_HOSTS for hop in hops):
+            return False
+    xri = (request.headers.get("X-Real-IP") or "").strip().lower()
+    if xri and xri not in LOCALHOST_HOSTS:
+        return False
+    return True
+
+
+def require_local_client(
+    message: str = "Action is only allowed from localhost", use_error_key: bool = False
+):
+    """Decorator rejecting non-local or public-demo requests with HTTP 403."""
+
+    def decorator(view_func):
+        @functools.wraps(view_func)
+        def wrapper(*args, **kwargs):
+            if not is_local_client_request():
+                payload = (
+                    {"error": message}
+                    if use_error_key
+                    else {"status": "error", "message": message}
+                )
+                return jsonify(payload), 403
+            return view_func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
 def _is_trusted_origin(header_value: Optional[str]) -> bool:
     """Return True if an Origin or Referer header matches localhost or the active host."""
     if not header_value:
@@ -240,7 +282,7 @@ def _is_trusted_origin(header_value: Optional[str]) -> bool:
     host = (parsed.hostname or "").lower()
     request_host = request.host.split(":")[0].lower()
     remote_addr = (request.remote_addr or "").strip().lower()
-    is_loopback_peer = remote_addr in _LOCALHOST_HOSTS
+    is_loopback_peer = remote_addr in LOCALHOST_HOSTS
     trust_proxy = bool(
         is_loopback_peer
         or (has_app_context() and current_app.config.get("TRUST_PROXY_HEADERS"))
@@ -252,7 +294,7 @@ def _is_trusted_origin(header_value: Optional[str]) -> bool:
         )
         forwarded_host = forwarded_raw.split(":")[0].lower() if forwarded_raw else ""
     return (
-        host in _LOCALHOST_HOSTS
+        host in LOCALHOST_HOSTS
         or (bool(request_host) and host == request_host)
         or (bool(forwarded_host) and host == forwarded_host)
     )

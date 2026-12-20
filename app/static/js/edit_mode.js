@@ -9,7 +9,7 @@ import { safeCreateIcons, safeVal, safeText, safeCheck, resolveCoverUrl } from '
 import {
 	renderTypeSelection, renderStatusSelection, updateDynamicLinks,
 	updateFormUI, selectTypeVisuals, selectStatusVisuals
-} from './wizard_logic.js';
+} from './wizard/form_ui.js';
 
 /**
  * Flag to prevent scroll spy from fighting with manual navigation.

@@ -166,37 +166,21 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
         else ":memory:"
     )
 
+    from app.services.db_lifecycle import has_db_config, resolve_active_source
+
     config_data = load_config(data_dir=data_dir)
-    has_choice = (
-        "last_db" in config_data
-        or "active_db" in config_data
-        or "active_source" in config_data
-    )
-    app.config["NEEDS_DB_SELECTION"] = len(dbs) > 1 and not has_choice
+    app.config["NEEDS_DB_SELECTION"] = len(dbs) > 1 and not has_db_config(config_data)
     app.config["ACTIVE_SOURCE_TYPE"] = "local"
     app.config["REMOTE_SERVER_URL"] = None
     app.config["ACTIVE_REMOTE_ID"] = None
     app.config["ACTIVE_REMOTE_DB"] = None
 
-    active_source = config_data.get("active_source")
-    if isinstance(active_source, dict) and active_source.get("type") == "remote":
-        remote_id = active_source.get("id")
-        remote_servers = config_data.get("remote_servers") or []
-        matched = next(
-            (
-                item
-                for item in remote_servers
-                if isinstance(item, dict) and item.get("id") == remote_id
-            ),
-            None,
-        )
-        if matched and matched.get("url"):
-            app.config["ACTIVE_SOURCE_TYPE"] = "remote"
-            app.config["REMOTE_SERVER_URL"] = matched["url"]
-            app.config["ACTIVE_REMOTE_ID"] = matched["id"]
-            app.config["ACTIVE_REMOTE_DB"] = active_source.get(
-                "remote_db"
-            ) or matched.get("remote_db")
+    resolved_remote = resolve_active_source(config_data)
+    if resolved_remote:
+        app.config["ACTIVE_SOURCE_TYPE"] = "remote"
+        app.config["REMOTE_SERVER_URL"] = resolved_remote["url"]
+        app.config["ACTIVE_REMOTE_ID"] = resolved_remote["id"]
+        app.config["ACTIVE_REMOTE_DB"] = resolved_remote["remote_db"]
 
     if os.environ.get("UPNEXT_PUBLIC_DEMO") != "1":
         with app.app_context():

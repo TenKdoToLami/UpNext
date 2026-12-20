@@ -41,8 +41,7 @@
 									class="badge badge-{{ item.status|replace('/', '')|replace(' ', '') }}">{{
 									item.status }}</span>{% endif %}
 								{% if 'rating' in fields and item.rating %}
-								{% set rating_class = {1: 'rating-bad', 2: 'rating-ok', 3: 'rating-good', 4:
-								'rating-masterpiece'}.get(item.rating, '') %}
+								{% set rating_class = RATING_CLASS_MAP.get(item.rating, '') %}
 								<span class="badge {{ rating_class }}">{{ RATING_MAP.get(item.rating, '') }}</span>
 								{% endif %}
 							</div>
@@ -168,8 +167,7 @@
 								<div class="info-block">
 									<h3>Review</h3>
 									{% if item.rating %}
-									{% set rating_class = {1: 'rating-bad', 2: 'rating-ok', 3: 'rating-good', 4:
-									'rating-masterpiece'}.get(item.rating, '') %}
+									{% set rating_class = RATING_CLASS_MAP.get(item.rating, '') %}
 									<div style="margin-bottom:5px;"><strong>Verdict:</strong> <span
 											class="{{ rating_class }}">{{ RATING_MAP.get(item.rating, 'N/A') }}</span>
 									</div>
@@ -225,8 +223,7 @@
 												{% endif %}
 												{% set child_rating_text = RATING_MAP.get(child.rating, '') %}
 												{% if child_rating_text %}
-												{% set child_rating_class = {1: 'rating-bad', 2: 'rating-ok', 3:
-												'rating-good', 4: 'rating-masterpiece'}.get(child.rating, '') %}
+												{% set child_rating_class = RATING_CLASS_MAP.get(child.rating, '') %}
 												<span class="{{ child_rating_class }}"
 													style="font-size:0.85em; font-weight:bold;">{{ child_rating_text
 													}}</span>

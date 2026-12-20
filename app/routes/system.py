@@ -18,14 +18,20 @@ from flask import (
 from packaging.version import InvalidVersion, Version
 
 from app.config import get_active_db_path, get_data_dir
-from app.database import db
 from app.models import utc_now_naive
-from app.services.lifecycle.ipc import remove_lock_file
-from app.services.remote_db import is_local_client_request
+from app.services.db_lifecycle import dispose_active_engine, get_switch_lock
+from app.services.lifecycle.shutdown import shutdown_runtime_resources
 from app.services.updater import get_latest_release
-from app.utils.config_manager import load_config, save_config
-from app.utils.image_processor import SUPPORTED_IMAGE_FORMATS, process_image
-from app.utils.security import sanitize_db_filename
+from app.utils.config_manager import RESTRICTED_CONFIG_KEYS, load_config, save_config
+from app.utils.image_processor import (
+    MAX_IMAGE_QUALITY,
+    MAX_IMAGE_WIDTH,
+    MIN_IMAGE_QUALITY,
+    MIN_IMAGE_WIDTH,
+    SUPPORTED_IMAGE_FORMATS,
+    process_image,
+)
+from app.utils.security import require_local_client, sanitize_db_filename
 
 bp = Blueprint("system", __name__, url_prefix="/api")
 logger = logging.getLogger(__name__)
@@ -56,27 +62,14 @@ def get_config():
 
 
 @bp.route("/config", methods=["POST"])
+@require_local_client("Configuration updates are only allowed from localhost")
 def update_config():
     """Merge partial UI/application configuration updates safely."""
-    if not is_local_client_request():
-        return (
-            jsonify(
-                {
-                    "status": "error",
-                    "message": "Configuration updates are only allowed from localhost",
-                }
-            ),
-            403,
-        )
-
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not data:
-        return jsonify({"error": "No data provided"}), 400
+        return jsonify({"status": "error", "message": "No data provided"}), 400
 
-    sanitized = dict(data)
-    sanitized.pop("apiKeys", None)
-    sanitized.pop("remote_servers", None)
-    sanitized.pop("active_source", None)
+    sanitized = {k: v for k, v in data.items() if k not in RESTRICTED_CONFIG_KEYS}
 
     if "last_db" in sanitized:
         try:
@@ -122,9 +115,10 @@ def check_update():
 
 
 @bp.route("/system/shutdown", methods=["POST"])
+@require_local_client("Shutdown disabled in this environment")
 def shutdown_app():
     """Cleanly dispose database resources, remove lock file, and exit desktop mode."""
-    if os.environ.get("UPNEXT_HEADLESS") == "1" or not is_local_client_request():
+    if os.environ.get("UPNEXT_HEADLESS") == "1":
         return (
             jsonify(
                 {"status": "error", "message": "Shutdown disabled in this environment"}
@@ -132,15 +126,7 @@ def shutdown_app():
             403,
         )
 
-    try:
-        remote_proxy = current_app.extensions.get("remote_proxy")
-        if remote_proxy is not None:
-            remote_proxy.close()
-        db.session.remove()
-        db.engine.dispose()
-    except Exception:
-        pass
-    remove_lock_file()
+    shutdown_runtime_resources(app=current_app._get_current_object())
 
     def shutdown():
         time.sleep(0.5)
@@ -151,14 +137,11 @@ def shutdown_app():
 
 
 @bp.route("/admin/optimize-images", methods=["POST"])
+@require_local_client(
+    "Image optimization is only allowed from localhost", use_error_key=True
+)
 def optimize_images():
     """Batch optimize stored cover images row-by-row via Server-Sent Events."""
-    if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1" or not is_local_client_request():
-        return (
-            jsonify({"error": "Image optimization is only allowed from localhost"}),
-            403,
-        )
-
     data_req = request.get_json(silent=True)
     if data_req is None:
         data_req = {}
@@ -174,23 +157,31 @@ def optimize_images():
     target_format = str(data_req.get("format", "image/webp"))
     if target_format not in SUPPORTED_IMAGE_FORMATS:
         return jsonify({"error": f"Unsupported image format: {target_format}"}), 400
-    if not (100 <= target_width <= 4000):
-        return jsonify({"error": "width must be between 100 and 4000"}), 400
-    if not (10 <= target_quality <= 100):
-        return jsonify({"error": "quality must be between 10 and 100"}), 400
+    if not (MIN_IMAGE_WIDTH <= target_width <= MAX_IMAGE_WIDTH):
+        return (
+            jsonify(
+                {
+                    "error": f"width must be between {MIN_IMAGE_WIDTH} and {MAX_IMAGE_WIDTH}"
+                }
+            ),
+            400,
+        )
+    if not (MIN_IMAGE_QUALITY <= target_quality <= MAX_IMAGE_QUALITY):
+        return (
+            jsonify(
+                {
+                    "error": f"quality must be between {MIN_IMAGE_QUALITY} and {MAX_IMAGE_QUALITY}"
+                }
+            ),
+            400,
+        )
 
     if not _OPTIMIZE_LOCK.acquire(blocking=False):
         return jsonify({"error": "Image optimization already in progress"}), 409
 
     db_path = get_active_db_path()
-    try:
-        remote_proxy = current_app.extensions.get("remote_proxy")
-        if remote_proxy is not None:
-            remote_proxy.close()
-        db.session.remove()
-        db.engine.dispose()
-    except Exception:
-        pass
+    with get_switch_lock():
+        dispose_active_engine(current_app, close_proxy=True)
 
     def generate():
         conn = None

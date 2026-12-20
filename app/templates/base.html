@@ -62,32 +62,6 @@
 	{% if IS_PUBLIC_DEMO %}
 	<script src="/static/js/demo_overlay.js?v={{ ASSET_VERSION }}"></script>
 	{% endif %}
-	<script>
-		window.upnextHandleBack = function () {
-			const ids = [
-				'detailModal', 'modal', 'calendarModal', 'statsModal', 'settingsModal',
-				'exportModal', 'infoModal', 'remoteDbModal', 'backupModal', 'dbSelectModal'
-			];
-			for (const id of ids) {
-				const el = document.getElementById(id);
-				if (el && !el.classList.contains('hidden')) {
-					document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-					return true;
-				}
-			}
-			const moreSheet = document.getElementById('mobileMoreSheet');
-			if (moreSheet && !moreSheet.classList.contains('hidden')) {
-				window.closeMobileMoreSheet?.();
-				return true;
-			}
-			const searchDrawer = document.getElementById('mobileSearchDrawer');
-			if (searchDrawer && !searchDrawer.classList.contains('hidden')) {
-				window.toggleMobileSearchDrawer?.(false);
-				return true;
-			}
-			return false;
-		};
-	</script>
 	<script type="module" src="/static/js/main.js?v={{ ASSET_VERSION }}"></script>
 	{% block extra_scripts %}{% endblock %}
 </body>

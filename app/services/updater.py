@@ -7,6 +7,8 @@ from typing import Any, Dict, Optional
 
 import requests
 
+from app.utils.constants import APP_VERSION
+
 logger = logging.getLogger(__name__)
 
 REPO_OWNER = "TenKdoToLami"
@@ -35,7 +37,7 @@ def get_latest_release(force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         resp = requests.get(
             url,
             headers={
-                "User-Agent": "UpNext/1.3",
+                "User-Agent": f"UpNext/{APP_VERSION}",
                 "Accept": "application/vnd.github+json",
             },
             timeout=5,
