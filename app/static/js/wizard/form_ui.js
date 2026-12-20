@@ -126,7 +126,7 @@ export function renderTypeSelection() {
 	const container = document.getElementById('typeSelectionContainer');
 	if (!container) return;
 
-	container.className = 'grid grid-cols-2 gap-4 w-full h-full justify-center items-center';
+	container.className = 'wizard-selection-grid wizard-type-grid grid grid-cols-2 w-full h-full justify-center items-center';
 	container.style.gridAutoRows = '1fr';
 
 	const disabledTypes = state.appSettings?.disabledTypes || [];
@@ -153,12 +153,12 @@ function createTypeCardHtml(type, extraClasses = '') {
 
 	return `
 		<button type="button" onclick="window.selectType('${type}')" id="type-card-${type}" style="--theme-col: var(--col-${type.toLowerCase()})"
-			class="selection-card w-full h-full p-4 rounded-3xl flex flex-col items-center justify-center gap-3 group transition-all duration-300 cursor-pointer border-2 hover:scale-[1.02] active:scale-95 shadow-xl relative overflow-hidden ${rawClasses} ${extraClasses} outline-none focus:ring-4 focus:ring-indigo-500/50">
+			class="selection-card wizard-type-card w-full h-full rounded-3xl flex flex-col items-center justify-center group transition-all duration-300 cursor-pointer border-2 hover:scale-[1.02] active:scale-95 shadow-xl relative overflow-hidden ${rawClasses} ${extraClasses} outline-none focus:ring-4 focus:ring-indigo-500/50">
 			<div class="absolute inset-0 bg-gradient-to-br from-${color}-500/10 to-transparent opacity-100 transition-opacity"></div>
-			<div class="p-3 md:p-4 rounded-full bg-white dark:bg-zinc-900/50 group-hover:bg-zinc-100 dark:group-hover:bg-zinc-900/80 transition-colors shadow-lg z-10 ring-1 ring-black/5 dark:ring-white/10">
-				<i data-lucide="${icon}" class="w-8 h-8 md:w-10 md:h-10 transition-colors text-${color}-500 dark:text-${color}-400"></i>
+			<div class="wizard-card-icon-wrap rounded-full bg-white dark:bg-zinc-900/50 group-hover:bg-zinc-100 dark:group-hover:bg-zinc-900/80 transition-colors shadow-lg z-10 ring-1 ring-black/5 dark:ring-white/10 shrink-0">
+				<i data-lucide="${icon}" class="wizard-type-icon transition-colors text-${color}-500 dark:text-${color}-400"></i>
 			</div>
-			<span class="font-bold uppercase tracking-widest text-xs md:text-sm z-10 text-${color}-600 dark:text-${color}-100 text-center">${type}</span>
+			<span class="wizard-card-label wizard-type-label font-bold uppercase z-10 text-${color}-600 dark:text-${color}-100 text-center">${type}</span>
 		</button>
 	`;
 }
@@ -167,7 +167,7 @@ export function renderStatusSelection() {
 	const container = document.getElementById('statusSelectionContainer');
 	if (!container) return;
 
-	container.className = 'grid grid-cols-2 gap-3 w-full h-full items-center content-center';
+	container.className = 'wizard-selection-grid wizard-status-grid grid grid-cols-2 w-full h-full items-center content-center';
 	container.style.gridAutoRows = '1fr';
 
 	const disabledStatuses = state.appSettings?.disabledStatuses || [];
@@ -187,15 +187,18 @@ function createStatusCardHtml(status) {
 	const color = rawClass.match(/text-([a-z]+)-400/)?.[1] || 'zinc';
 	const safeId = status.replace(/[^a-zA-Z]/g, '');
 	const statusVarName = status.toLowerCase().replace(/[^a-z]/g, '');
+	const displayLabel = status.replaceAll('/', '/<wbr>');
 
 	return `
 		<button type="button" onclick="window.selectStatus('${status}')" id="status-card-${safeId}" style="--theme-col: var(--col-${statusVarName})"
-			class="selection-card w-full h-full p-4 rounded-2xl flex flex-row items-center justify-start gap-4 group transition-all duration-300 cursor-pointer border-2 hover:scale-[1.02] shadow-xl relative overflow-hidden ${rawClass || 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'} outline-none focus:ring-4 focus:ring-indigo-500/50">
+			class="selection-card wizard-status-card w-full h-full rounded-2xl group transition-all duration-300 cursor-pointer border-2 hover:scale-[1.02] shadow-xl relative overflow-hidden ${rawClass || 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'} outline-none focus:ring-4 focus:ring-indigo-500/50">
 			<div class="absolute inset-0 bg-gradient-to-r from-transparent to-${color}-500/10 opacity-100 transition-opacity"></div>
-			<div class="p-3 rounded-full bg-white dark:bg-zinc-900/50 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-900/80 transition-colors shadow-lg z-10 ring-1 ring-black/5 dark:ring-white/10 shrink-0">
-				<i data-lucide="${icon}" class="w-6 h-6 transition-colors text-${color}-500 dark:text-${color}-400"></i>
+			<div class="wizard-status-inner relative z-10 w-full">
+				<div class="wizard-card-icon-wrap rounded-full bg-white dark:bg-zinc-900/50 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-900/80 transition-colors shadow-lg ring-1 ring-black/5 dark:ring-white/10 shrink-0">
+					<i data-lucide="${icon}" class="wizard-status-icon transition-colors text-${color}-500 dark:text-${color}-400"></i>
+				</div>
+				<span class="wizard-card-label wizard-status-label font-bold uppercase text-${color}-600 dark:text-${color}-100">${displayLabel}</span>
 			</div>
-			<span class="font-bold uppercase tracking-wider text-[10px] sm:text-xs z-10 text-left text-${color}-600 dark:text-${color}-100 break-words leading-tight w-full pr-2">${status}</span>
 		</button>
 	`;
 }
@@ -268,7 +271,7 @@ export function restoreDefaultVisuals(el) {
 		innerIcon.classList.add(`text-${c}-500`, `dark:text-${c}-400`);
 	}
 
-	const innerBg = el.querySelector('div.p-3');
+	const innerBg = el.querySelector('.wizard-card-icon-wrap');
 	if (innerBg) {
 		Array.from(innerBg.classList).forEach((cls) => {
 			if (cls.startsWith('bg-') || cls.startsWith('dark:bg-') || cls.startsWith('group-hover:bg-')) {

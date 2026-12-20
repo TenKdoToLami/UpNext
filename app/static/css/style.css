@@ -588,3 +588,89 @@ a {
 		transition: none !important;
 	}
 }
+
+/* Add Wizard selection tiles: fluid container-query scaling so labels never overflow on small phones */
+.wizard-selection-grid {
+	gap: clamp(0.5rem, 2.2vw, 1rem);
+}
+
+.wizard-type-card,
+.wizard-status-card {
+	container-type: inline-size;
+	min-width: 0;
+	padding: clamp(0.625rem, 6cqi, 1rem);
+	gap: clamp(0.45rem, 5cqi, 0.875rem);
+}
+
+.wizard-card-icon-wrap {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: clamp(0.5rem, 5.5cqi, 0.875rem);
+}
+
+.wizard-type-icon {
+	width: clamp(1.5rem, 18cqi, 2.5rem);
+	height: clamp(1.5rem, 18cqi, 2.5rem);
+}
+
+.wizard-status-icon {
+	width: clamp(1.15rem, 13cqi, 1.5rem);
+	height: clamp(1.15rem, 13cqi, 1.5rem);
+}
+
+.wizard-card-label {
+	min-width: 0;
+	max-width: 100%;
+	line-height: 1.15;
+	overflow-wrap: break-word;
+	word-break: normal;
+}
+
+.wizard-type-label {
+	font-size: clamp(0.62rem, 9.5cqi, 0.875rem);
+	letter-spacing: clamp(0.02em, 0.6cqi, 0.1em);
+}
+
+/* Status cards stack vertically on narrow tiles (phones), switch to horizontal when wide enough */
+.wizard-status-inner {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	gap: clamp(0.4rem, 4.5cqi, 0.85rem);
+	min-width: 0;
+}
+
+.wizard-status-label {
+	width: 100%;
+	font-size: clamp(0.58rem, 7.6cqi, 0.75rem);
+	letter-spacing: clamp(0.01em, 0.3cqi, 0.06em);
+}
+
+@container (min-width: 190px) {
+	.wizard-status-inner {
+		flex-direction: row;
+		justify-content: flex-start;
+		text-align: left;
+		gap: 0.85rem;
+	}
+
+	.wizard-status-icon {
+		width: 1.4rem;
+		height: 1.4rem;
+	}
+
+	.wizard-status-label {
+		flex: 1 1 auto;
+		font-size: clamp(0.68rem, 4.8cqi, 0.8rem);
+	}
+}
+
+@media (max-width: 420px) {
+	.wizard-type-card,
+	.wizard-status-card {
+		border-radius: 1rem;
+	}
+}
