@@ -88,7 +88,15 @@ export function renderTechStatsBar(item, isFieldVisibleFn) {
 		badges.push(`<span class="${badgeCls}"><i data-lucide="tv" class="w-3.5 h-3.5 text-indigo-400"></i> ${escapeHtml(item.episodeCount)} eps</span>`);
 	}
 	if (item.volumeCount) {
-		const label = item.type === 'Anime' || item.type === 'Series' ? 'seasons' : 'vols';
+		const labelMap = {
+			Anime: 'seasons',
+			Series: 'seasons',
+			Podcast: 'seasons',
+			Game: 'DLCs',
+			'Visual Novel': 'routes',
+			'Board Game': 'expansions'
+		};
+		const label = labelMap[item.type] || 'vols';
 		badges.push(`<span class="${badgeCls}"><i data-lucide="layers" class="w-3.5 h-3.5 text-cyan-400"></i> ${escapeHtml(item.volumeCount)} ${label}</span>`);
 	}
 	if (item.chapterCount) {

@@ -201,3 +201,33 @@ def test_index_asset_cache_sync_headers(client):
     assert first.headers.get("Cache-Control") == "no-cache"
     assert "Clear-Site-Data" not in first.headers
     assert "?v=" in first.data.decode("utf-8")
+
+
+def test_optional_media_types_supported_with_current_schema(client):
+    """Optional types (Game, Visual Novel, Board Game, Podcast) save cleanly and expose registry metadata."""
+    cfg = client.get("/api/config").get_json()
+    assert cfg["optionalMediaTypes"] == [
+        "Game",
+        "Visual Novel",
+        "Board Game",
+        "Podcast",
+    ]
+    for mtype in cfg["optionalMediaTypes"]:
+        assert mtype in cfg["mediaTypes"]
+        assert cfg["mediaTypeRegistry"][mtype]["optional"] is True
+
+        payload = {
+            "title": f"Sample {mtype}",
+            "type": mtype,
+            "status": "Reading/Watching",
+            "avgDurationMinutes": 120,
+            "children": [{"id": "c1", "title": "Addon 1", "rating": 3}],
+        }
+        if mtype == "Podcast":
+            payload["episodeCount"] = 10
+        resp = client.post("/api/items", data={"data": json.dumps(payload)})
+        assert resp.status_code == 200
+        item = resp.get_json()["item"]
+        assert item["type"] == mtype
+        assert item["avgDurationMinutes"] == 120
+        assert len(item["children"]) == 1

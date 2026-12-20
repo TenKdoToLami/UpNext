@@ -3,7 +3,7 @@
  * @module filter_engine
  */
 
-import { MEDIA_TYPES, STATUS_TYPES } from './constants.js';
+import { MEDIA_TYPES, STATUS_TYPES, isMediaTypeEnabled } from './constants.js';
 
 /**
  * Returns enabled media types factoring in user settings.
@@ -11,8 +11,7 @@ import { MEDIA_TYPES, STATUS_TYPES } from './constants.js';
  * @returns {string[]}
  */
 export function getEnabledTypes(appState) {
-	const disabled = appState?.appSettings?.disabledTypes || [];
-	return MEDIA_TYPES.filter((t) => !disabled.includes(t));
+	return MEDIA_TYPES.filter((t) => isMediaTypeEnabled(t, appState?.appSettings));
 }
 
 /**
@@ -82,7 +81,6 @@ function parseSearchQuery(rawQuery) {
  * @returns {Array<Object>}
  */
 export function filterAndSortItems(items, appState, searchQuery = '', includeFreeText = true) {
-	const disabledTypes = appState?.appSettings?.disabledTypes || [];
 	const disabledStatuses = appState?.appSettings?.disabledStatuses || [];
 	const parsed = parseSearchQuery(searchQuery);
 
@@ -90,7 +88,7 @@ export function filterAndSortItems(items, appState, searchQuery = '', includeFre
 		if (!appState.isHidden && item.isHidden) return false;
 		if (appState.filterHiddenOnly && !item.isHidden) return false;
 
-		if (disabledTypes.includes(item.type)) return false;
+		if (!isMediaTypeEnabled(item.type, appState?.appSettings)) return false;
 		if (disabledStatuses.includes(item.status)) return false;
 
 		if (

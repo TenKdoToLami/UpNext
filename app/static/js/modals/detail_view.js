@@ -7,7 +7,7 @@ import { state, isFieldVisible } from '../state.js';
 import {
 	ICON_MAP, STATUS_ICON_MAP, STATUS_COLOR_MAP,
 	RATING_LABELS, TEXT_COLORS, STAR_FILLS,
-	getStatusLabel, getRereadLabel, getChildLabel
+	getStatusLabel, getRereadLabel, getChildLabel, getTypeSlug
 } from '../constants.js';
 import {
 	escapeHtml, escapeAttr, sanitizeUrl, resolveCoverUrl, safeCreateIcons, checkOverflow
@@ -135,7 +135,7 @@ export function renderDetailView(item, content) {
 	const completedDisplay = formatDisplayDate(item.completedAt);
 
 	content.innerHTML = `
-		<div class="media-${escapeAttr(safeType)} relative block lg:h-full lg:flex lg:flex-row">
+		<div class="media-${escapeAttr(getTypeSlug(safeType))} relative block lg:h-full lg:flex lg:flex-row">
 			<div id="detailHeroContainer" class="sticky top-0 z-0 w-full h-[64dvh] lg:relative lg:z-auto lg:w-[45%] lg:h-full shrink-0 bg-zinc-950 lg:bg-zinc-100 lg:dark:bg-zinc-900 overflow-hidden group lg:border-r border-zinc-200 dark:border-zinc-800">
 				${coverUrl ? `
 					<img src="${escapeAttr(coverUrl)}" aria-hidden="true" class="lg:hidden absolute inset-0 w-full h-full object-cover blur-2xl opacity-50 scale-110 pointer-events-none select-none">

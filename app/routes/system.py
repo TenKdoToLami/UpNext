@@ -29,6 +29,7 @@ from app.utils.constants import (
     MEDIA_COLOR_MAP,
     MEDIA_TYPE_REGISTRY,
     MEDIA_TYPES,
+    OPTIONAL_MEDIA_TYPES,
     RATING_CLASS_MAP,
     RATING_MAP,
     STATUS_TEXT_MAP,
@@ -73,6 +74,7 @@ def get_config():
         sanitized["apiKeys"] = {}
     sanitized["schemaVersion"] = LATEST_SCHEMA_VERSION
     sanitized["mediaTypes"] = list(MEDIA_TYPES)
+    sanitized["optionalMediaTypes"] = list(OPTIONAL_MEDIA_TYPES)
     sanitized["mediaTypeRegistry"] = MEDIA_TYPE_REGISTRY
     sanitized["statusTypes"] = list(STATUS_TYPES)
     sanitized["ratingMap"] = RATING_MAP
@@ -94,6 +96,7 @@ def update_config():
     readonly_keys = {
         "schemaVersion",
         "mediaTypes",
+        "optionalMediaTypes",
         "mediaTypeRegistry",
         "statusTypes",
         "ratingMap",

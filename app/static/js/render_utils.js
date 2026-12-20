@@ -9,7 +9,7 @@ import { state, isFieldVisible, setState } from './state.js';
 import {
 	ICON_MAP, STATUS_ICON_MAP, SORT_OPTIONS,
 	STATUS_COLOR_MAP, TYPE_COLOR_MAP,
-	RATING_LABELS, TEXT_COLORS, getBaseBgClass
+	RATING_LABELS, TEXT_COLORS, getBaseBgClass, isMediaTypeEnabled
 } from './constants.js';
 import {
 	escapeHtml, escapeAttr, safeCreateIcons, checkOverflow, initCustomAutocomplete
@@ -34,7 +34,7 @@ export function getCounts() {
 	const visibleItems = state.items.filter((item) => {
 		if (state.filterHiddenOnly) return item.isHidden;
 		if (!state.isHidden && item.isHidden) return false;
-		if (state.appSettings?.disabledTypes?.includes(item.type)) return false;
+		if (!isMediaTypeEnabled(item.type, state.appSettings)) return false;
 		if (state.appSettings?.disabledStatuses?.includes(item.status)) return false;
 		return true;
 	});

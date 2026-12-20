@@ -8,8 +8,39 @@
 // MEDIA & STATUS TYPES
 // ============================================================================
 
+/** Core media types enabled by default */
+export const CORE_MEDIA_TYPES = ['Anime', 'Manga', 'Book', 'Movie', 'Series'];
+
+/** Optional media types disabled by default (opt-in via Settings) */
+export const OPTIONAL_MEDIA_TYPES = ['Game', 'Visual Novel', 'Board Game', 'Podcast'];
+
 /** Available media types */
-export const MEDIA_TYPES = ['Anime', 'Manga', 'Book', 'Movie', 'Series'];
+export const MEDIA_TYPES = [...CORE_MEDIA_TYPES, ...OPTIONAL_MEDIA_TYPES];
+
+/** Convert a media type name into a safe CSS / DOM slug (e.g. "Visual Novel" -> "visual-novel"). */
+export function getTypeSlug(mediaType) {
+	return String(mediaType || '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-|-$/g, '');
+}
+
+/**
+ * Determine whether a media type is enabled under ``appSettings``.
+ * Optional types stay off by default even for existing configs with ``disabledTypes: []``.
+ * @param {string} mediaType
+ * @param {Object} [appSettings]
+ * @returns {boolean}
+ */
+export function isMediaTypeEnabled(mediaType, appSettings) {
+	if (!mediaType) return false;
+	if (OPTIONAL_MEDIA_TYPES.includes(mediaType)) {
+		const enabledOptional = appSettings?.enabledOptionalTypes || [];
+		return enabledOptional.includes(mediaType);
+	}
+	const disabled = appSettings?.disabledTypes || [];
+	return !disabled.includes(mediaType);
+}
 
 /** Available status types */
 export const STATUS_TYPES = [
@@ -66,7 +97,48 @@ export const MEDIA_TYPE_REGISTRY = {
 		unitPrefix: 'Ep ',
 		childLabel: 'Seasons',
 		statusLabels: { 'Reading/Watching': 'Watching' },
-		rereadLabel: 'Rewatched'
+		rereadLabel: 'Rewatched',
+		optional: false
+	},
+	Game: {
+		color: '#10b981',
+		defaultProvider: null,
+		providers: [],
+		unitPrefix: '',
+		childLabel: 'DLCs & Expansions',
+		statusLabels: { 'Reading/Watching': 'Playing' },
+		rereadLabel: 'Replayed',
+		optional: true
+	},
+	'Visual Novel': {
+		color: '#06b6d4',
+		defaultProvider: null,
+		providers: [],
+		unitPrefix: '',
+		childLabel: 'Routes',
+		statusLabels: { 'Reading/Watching': 'Reading' },
+		rereadLabel: 'Reread',
+		optional: true
+	},
+	'Board Game': {
+		color: '#f97316',
+		defaultProvider: null,
+		providers: [],
+		unitPrefix: '',
+		childLabel: 'Expansions',
+		statusLabels: { 'Reading/Watching': 'Playing' },
+		rereadLabel: 'Played',
+		optional: true
+	},
+	Podcast: {
+		color: '#6366f1',
+		defaultProvider: null,
+		providers: [],
+		unitPrefix: 'Ep ',
+		childLabel: 'Seasons',
+		statusLabels: { 'Reading/Watching': 'Listening' },
+		rereadLabel: 'Relistened',
+		optional: true
 	}
 };
 
@@ -141,7 +213,11 @@ export const ICON_MAP = {
 	'Anime': 'tv',
 	'Manga': 'file-text',
 	'Movie': 'film',
-	'Series': 'tv-2'
+	'Series': 'tv-2',
+	'Game': 'gamepad-2',
+	'Visual Novel': 'book-open',
+	'Board Game': 'dices',
+	'Podcast': 'mic'
 };
 
 /** Lucide icon names for each status type */
@@ -174,7 +250,11 @@ export const TYPE_COLOR_MAP = {
 	'Manga': 'text-pink-600 dark:text-pink-400 border-pink-300 dark:border-pink-500/30 bg-pink-100 dark:bg-pink-500/10 hover:bg-pink-200 dark:hover:bg-pink-500/20 ring-pink-500',
 	'Book': 'text-blue-600 dark:text-blue-400 border-blue-300 dark:border-blue-500/30 bg-blue-100 dark:bg-blue-500/10 hover:bg-blue-200 dark:hover:bg-blue-500/20 ring-blue-500',
 	'Movie': 'text-red-600 dark:text-red-400 border-red-300 dark:border-red-500/30 bg-red-100 dark:bg-red-500/10 hover:bg-red-200 dark:hover:bg-red-500/20 ring-red-500',
-	'Series': 'text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-500/30 bg-amber-100 dark:bg-amber-500/10 hover:bg-amber-200 dark:hover:bg-amber-500/20 ring-amber-500'
+	'Series': 'text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-500/30 bg-amber-100 dark:bg-amber-500/10 hover:bg-amber-200 dark:hover:bg-amber-500/20 ring-amber-500',
+	'Game': 'text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30 bg-emerald-100 dark:bg-emerald-500/10 hover:bg-emerald-200 dark:hover:bg-emerald-500/20 ring-emerald-500',
+	'Visual Novel': 'text-cyan-600 dark:text-cyan-400 border-cyan-300 dark:border-cyan-500/30 bg-cyan-100 dark:bg-cyan-500/10 hover:bg-cyan-200 dark:hover:bg-cyan-500/20 ring-cyan-500',
+	'Board Game': 'text-orange-600 dark:text-orange-400 border-orange-300 dark:border-orange-500/30 bg-orange-100 dark:bg-orange-500/10 hover:bg-orange-200 dark:hover:bg-orange-500/20 ring-orange-500',
+	'Podcast': 'text-indigo-600 dark:text-indigo-400 border-indigo-300 dark:border-indigo-500/30 bg-indigo-100 dark:bg-indigo-500/10 hover:bg-indigo-200 dark:hover:bg-indigo-500/20 ring-indigo-500'
 };
 
 /** Canonical hex colors shared by charts and tooltips */
@@ -183,7 +263,11 @@ export const TYPE_HEX_COLORS = {
 	Manga: '#db2777',
 	Book: '#2563eb',
 	Movie: '#dc2626',
-	Series: '#d97706'
+	Series: '#d97706',
+	Game: '#059669',
+	'Visual Novel': '#0891b2',
+	'Board Game': '#ea580c',
+	Podcast: '#4f46e5'
 };
 
 export const STATUS_HEX_COLORS = {
@@ -221,7 +305,11 @@ export const LINK_SUGGESTIONS = {
 	'Manga': ['Mangadex', 'Anilist', 'Manga Updates', 'Fandom'],
 	'Book': ['Goodreads', 'Amazon', 'OpenLibrary', 'Author', 'Fandom'],
 	'Movie': ['IMDB', 'Rotten Tomatoes', 'CSFD', 'Fandom'],
-	'Series': ['IMDB', 'Rotten Tomatoes', 'CSFD', 'Fandom']
+	'Series': ['IMDB', 'Rotten Tomatoes', 'CSFD', 'Fandom'],
+	'Game': ['Steam', 'IGDB', 'HowLongToBeat', 'Wikipedia', 'Fandom'],
+	'Visual Novel': ['VNDB', 'Steam', 'Wikipedia', 'Fandom'],
+	'Board Game': ['BoardGameGeek', 'Publisher', 'Wikipedia'],
+	'Podcast': ['Spotify', 'Apple Podcasts', 'Pocket Casts', 'Official Site']
 };
 
 // ============================================================================

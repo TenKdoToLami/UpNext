@@ -80,6 +80,9 @@ export function openExternalSearchModal(mediaType) {
 				else if (mediaType === 'Movie' || mediaType === 'Series') currentSearchSource = 'tmdb';
 				else if (mediaType === 'Book') currentSearchSource = 'openlibrary';
 			}
+			if (!currentSearchSource && resultsContainer) {
+				resultsContainer.innerHTML = `<div class="text-center py-10 px-4 text-zinc-400 text-sm">Online metadata search is not configured for <strong>${escapeHtml(mediaType)}</strong> yet. Close this dialog to add details manually.</div>`;
+			}
 			updateSearchSourceBadge();
 		})
 		.catch((err) => console.error('Failed to load search config', err));

@@ -4,7 +4,9 @@ APP_VERSION = "2.0.2"
 
 LOCALHOST_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
-MEDIA_TYPES = ["Anime", "Manga", "Book", "Movie", "Series"]
+CORE_MEDIA_TYPES = ["Anime", "Manga", "Book", "Movie", "Series"]
+OPTIONAL_MEDIA_TYPES = ["Game", "Visual Novel", "Board Game", "Podcast"]
+MEDIA_TYPES = [*CORE_MEDIA_TYPES, *OPTIONAL_MEDIA_TYPES]
 STATUS_TYPES = [
     "Planning",
     "Reading/Watching",
@@ -38,6 +40,10 @@ MEDIA_COLOR_MAP = {
     "Book": "#3b82f6",
     "Movie": "#ef4444",
     "Series": "#f59e0b",
+    "Game": "#10b981",
+    "Visual Novel": "#06b6d4",
+    "Board Game": "#f97316",
+    "Podcast": "#6366f1",
 }
 
 STATUS_TEXT_MAP = {
@@ -66,6 +72,7 @@ MEDIA_TYPE_REGISTRY = {
         "childLabel": "Seasons",
         "statusLabels": {"Reading/Watching": "Watching"},
         "rereadLabel": "Rewatched",
+        "optional": False,
     },
     "Manga": {
         "color": MEDIA_COLOR_MAP["Manga"],
@@ -75,6 +82,7 @@ MEDIA_TYPE_REGISTRY = {
         "childLabel": "Volumes",
         "statusLabels": {"Reading/Watching": "Reading"},
         "rereadLabel": "Reread",
+        "optional": False,
     },
     "Book": {
         "color": MEDIA_COLOR_MAP["Book"],
@@ -84,6 +92,7 @@ MEDIA_TYPE_REGISTRY = {
         "childLabel": "Volumes",
         "statusLabels": {"Reading/Watching": "Reading"},
         "rereadLabel": "Reread",
+        "optional": False,
     },
     "Movie": {
         "color": MEDIA_COLOR_MAP["Movie"],
@@ -93,6 +102,7 @@ MEDIA_TYPE_REGISTRY = {
         "childLabel": "Parts",
         "statusLabels": {"Reading/Watching": "Watching"},
         "rereadLabel": "Rewatched",
+        "optional": False,
     },
     "Series": {
         "color": MEDIA_COLOR_MAP["Series"],
@@ -102,5 +112,46 @@ MEDIA_TYPE_REGISTRY = {
         "childLabel": "Seasons",
         "statusLabels": {"Reading/Watching": "Watching"},
         "rereadLabel": "Rewatched",
+        "optional": False,
+    },
+    "Game": {
+        "color": MEDIA_COLOR_MAP["Game"],
+        "defaultProvider": None,
+        "providers": [],
+        "unitPrefix": "",
+        "childLabel": "DLCs & Expansions",
+        "statusLabels": {"Reading/Watching": "Playing"},
+        "rereadLabel": "Replayed",
+        "optional": True,
+    },
+    "Visual Novel": {
+        "color": MEDIA_COLOR_MAP["Visual Novel"],
+        "defaultProvider": None,
+        "providers": [],
+        "unitPrefix": "",
+        "childLabel": "Routes",
+        "statusLabels": {"Reading/Watching": "Reading"},
+        "rereadLabel": "Reread",
+        "optional": True,
+    },
+    "Board Game": {
+        "color": MEDIA_COLOR_MAP["Board Game"],
+        "defaultProvider": None,
+        "providers": [],
+        "unitPrefix": "",
+        "childLabel": "Expansions",
+        "statusLabels": {"Reading/Watching": "Playing"},
+        "rereadLabel": "Played",
+        "optional": True,
+    },
+    "Podcast": {
+        "color": MEDIA_COLOR_MAP["Podcast"],
+        "defaultProvider": None,
+        "providers": [],
+        "unitPrefix": "Ep ",
+        "childLabel": "Seasons",
+        "statusLabels": {"Reading/Watching": "Listening"},
+        "rereadLabel": "Relistened",
+        "optional": True,
     },
 }

@@ -7,12 +7,15 @@
 
 import { state, isFieldVisible } from '../state.js';
 import {
+	MEDIA_TYPES,
 	LINK_SUGGESTIONS,
 	TYPE_COLOR_MAP,
 	STATUS_TYPES,
 	STATUS_ICON_MAP,
 	STATUS_COLOR_MAP,
-	ICON_MAP
+	ICON_MAP,
+	getTypeSlug,
+	isMediaTypeEnabled
 } from '../constants.js';
 import { safeCreateIcons } from '../dom_utils.js';
 
@@ -21,7 +24,11 @@ const TYPE_COLOR_NAMES = {
 	Manga: 'pink',
 	Book: 'blue',
 	Movie: 'red',
-	Series: 'amber'
+	Series: 'amber',
+	Game: 'emerald',
+	'Visual Novel': 'cyan',
+	'Board Game': 'orange',
+	Podcast: 'indigo'
 };
 
 const STATUS_COLOR_NAMES = {
@@ -34,7 +41,15 @@ const STATUS_COLOR_NAMES = {
 };
 
 const ELEMENT_COLOR_NAMES = {
-	...TYPE_COLOR_NAMES,
+	Anime: 'violet',
+	Manga: 'pink',
+	Book: 'blue',
+	Movie: 'red',
+	Series: 'amber',
+	'visual-novel': 'cyan',
+	'board-game': 'orange',
+	game: 'emerald',
+	podcast: 'indigo',
 	Planning: 'zinc',
 	NumberOne: 'zinc',
 	Reading: 'sky',
@@ -68,7 +83,7 @@ export function updateFormUI() {
 
 	markStepSkipped('step-9', !isFieldVisible('notes'));
 
-	const hasChildItems = ['Book', 'Series', 'Anime'].includes(type);
+	const hasChildItems = ['Book', 'Series', 'Anime', 'Game', 'Visual Novel', 'Board Game', 'Podcast'].includes(type);
 	const showForStats = isFieldVisible('technical_stats');
 	const showForChildren = isFieldVisible('series_number') && hasChildItems;
 	markStepSkipped('step-10', !showForStats && !showForChildren);
@@ -76,6 +91,14 @@ export function updateFormUI() {
 	markStepSkipped('step-11', !state.isHidden);
 	const canHaveCalendar = ['Planning', 'Anticipating'].includes(status) && !state.appSettings?.disabledFeatures?.includes('calendar');
 	markStepSkipped('step-12', !canHaveCalendar);
+
+	// Hide "Search Online" when a media type has no external metadata provider yet
+	const searchOnlineBtn = document.querySelector('#titleContainer button[onclick*="openExternalSearchModal"]');
+	if (searchOnlineBtn) {
+		const providers = state.mediaTypeRegistry?.[type]?.providers;
+		const hasProviders = !type || !Array.isArray(providers) || providers.length > 0;
+		searchOnlineBtn.classList.toggle('hidden', !hasProviders);
+	}
 
 	// Step 3 Fields
 	document.getElementById('titleContainer')?.classList.toggle('hidden', !isFieldVisible('title'));
@@ -129,11 +152,10 @@ export function renderTypeSelection() {
 	container.className = 'wizard-selection-grid wizard-type-grid grid grid-cols-2 w-full h-full justify-center items-center';
 	container.style.gridAutoRows = '1fr';
 
-	const disabledTypes = state.appSettings?.disabledTypes || [];
 	const currentType = document.getElementById('type')?.value || '';
 
-	const types = ['Anime', 'Manga', 'Book', 'Movie', 'Series'].filter(
-		(type) => currentType === type || !disabledTypes.includes(type)
+	const types = MEDIA_TYPES.filter(
+		(type) => currentType === type || isMediaTypeEnabled(type, state.appSettings)
 	);
 
 	container.innerHTML = types.map((type, i) => {
@@ -150,9 +172,10 @@ function createTypeCardHtml(type, extraClasses = '') {
 	const rawClasses = TYPE_COLOR_MAP[type] || '';
 	const color = rawClasses.match(/text-([a-z]+)-400/)?.[1] || 'zinc';
 	const icon = ICON_MAP[type] || 'circle';
+	const slug = getTypeSlug(type);
 
 	return `
-		<button type="button" onclick="window.selectType('${type}')" id="type-card-${type}" style="--theme-col: var(--col-${type.toLowerCase()})"
+		<button type="button" onclick="window.selectType('${type}')" id="type-card-${slug}" style="--theme-col: var(--col-${slug})"
 			class="selection-card wizard-type-card w-full h-full rounded-3xl flex flex-col items-center justify-center group transition-all duration-300 cursor-pointer border-2 hover:scale-[1.02] active:scale-95 shadow-xl relative overflow-hidden ${rawClasses} ${extraClasses} outline-none focus:ring-4 focus:ring-indigo-500/50">
 			<div class="absolute inset-0 bg-gradient-to-br from-${color}-500/10 to-transparent opacity-100 transition-opacity"></div>
 			<div class="wizard-card-icon-wrap rounded-full bg-white dark:bg-zinc-900/50 group-hover:bg-zinc-100 dark:group-hover:bg-zinc-900/80 transition-colors shadow-lg z-10 ring-1 ring-black/5 dark:ring-white/10 shrink-0">
@@ -229,10 +252,11 @@ function applySelectedCardStyle(card, colorName) {
 
 export function selectTypeVisuals(t) {
 	const colorName = TYPE_COLOR_NAMES[t] || 'zinc';
+	const targetId = `type-card-${getTypeSlug(t)}`;
 	document.querySelectorAll('[id^="type-card-"]').forEach((el) => {
-		if (el.id !== `type-card-${t}`) restoreDefaultVisuals(el);
+		if (el.id !== targetId) restoreDefaultVisuals(el);
 	});
-	const card = document.getElementById(`type-card-${t}`);
+	const card = document.getElementById(targetId);
 	if (card) applySelectedCardStyle(card, colorName);
 }
 

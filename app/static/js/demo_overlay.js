@@ -178,11 +178,13 @@
 			if (!target) return jsonResponse({ status: 'error', message: 'Item not found' }, 404);
 			const payload = init.body ? JSON.parse(String(init.body)) : {};
 			const delta = Number.isFinite(Number(payload.delta)) ? Number(payload.delta) : 1;
-			const totalCandidates = target.type === 'Anime' || target.type === 'Series'
+			const totalCandidates = target.type === 'Anime' || target.type === 'Series' || target.type === 'Podcast'
 				? [target.episodeCount]
-				: (target.type === 'Manga' ? [target.chapterCount, target.volumeCount] : [target.pageCount, target.chapterCount]);
+				: (target.type === 'Manga' || target.type === 'Game' || target.type === 'Visual Novel' || target.type === 'Board Game'
+					? [target.chapterCount, target.volumeCount]
+					: [target.pageCount, target.chapterCount]);
 			const total = totalCandidates.find((v) => Number.isInteger(v) && v > 0) || null;
-			const defPrefix = (target.type === 'Anime' || target.type === 'Series')
+			const defPrefix = (target.type === 'Anime' || target.type === 'Series' || target.type === 'Podcast')
 				? 'Ep '
 				: (target.type === 'Manga' ? 'Ch ' : (target.type === 'Book' ? 'Pg ' : ''));
 			let nextProgress = '';

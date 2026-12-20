@@ -2,7 +2,7 @@
 
 ## Application Overview
 
-**UpNext** is a local-first personal media tracker for **Anime**, **Manga**, **Books**, **Movies**, and **Series**. It combines a Flask/SQLite backend, a unified responsive Vanilla ES-module frontend with zero external CDN dependencies, an optional `pywebview` desktop shell + system tray integration, headless server mode with remote database proxying, and a standalone Android APK wrapper powered by Chaquopy.
+**UpNext** is a local-first personal media tracker for **Anime**, **Manga**, **Books**, **Movies**, and **Series** (plus opt-in **Games**, **Visual Novels**, **Board Games**, and **Podcasts**, disabled by default in Settings). It combines a Flask/SQLite backend, a unified responsive Vanilla ES-module frontend with zero external CDN dependencies, an optional `pywebview` desktop shell + system tray integration, headless server mode with remote database proxying, and a standalone Android APK wrapper powered by Chaquopy.
 
 ## Technology Stack
 

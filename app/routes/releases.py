@@ -311,7 +311,7 @@ def create_release() -> Tuple[Response, int]:
                 prefix = custom_prefix
             elif use_counter:
                 if linked_item:
-                    if linked_item.type in ("Anime", "Series"):
+                    if linked_item.type in ("Anime", "Series", "Podcast"):
                         prefix = "Episode"
                     elif linked_item.type in ("Manga", "Book"):
                         prefix = "Chapter"

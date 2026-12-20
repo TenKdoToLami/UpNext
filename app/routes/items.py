@@ -14,7 +14,13 @@ from app.models import utc_now_naive
 from app.services.data_manager import get_data_manager
 from app.services.remote_db import compute_local_revision
 from app.utils.config_manager import load_config
-from app.utils.constants import MAX_RATING, MEDIA_TYPES, MIN_RATING, STATUS_TYPES
+from app.utils.constants import (
+    MAX_RATING,
+    MEDIA_TYPE_REGISTRY,
+    MEDIA_TYPES,
+    MIN_RATING,
+    STATUS_TYPES,
+)
 from app.utils.image_processor import (
     generate_thumbnail,
     get_default_image_settings,
@@ -227,11 +233,15 @@ def _resolve_item_total_units(item: Dict[str, Any]) -> Optional[int]:
     mtype = item.get("type")
     candidates = (
         (item.get("episodeCount"),)
-        if mtype in ("Anime", "Series")
+        if mtype in ("Anime", "Series", "Podcast")
         else (
             (item.get("chapterCount"), item.get("volumeCount"))
             if mtype == "Manga"
-            else (item.get("pageCount"), item.get("chapterCount"))
+            else (
+                (item.get("chapterCount"), item.get("volumeCount"))
+                if mtype in ("Game", "Visual Novel", "Board Game")
+                else (item.get("pageCount"), item.get("chapterCount"))
+            )
         )
     )
     for val in candidates:
@@ -280,12 +290,9 @@ def _compute_stepped_progress(
 
 def _default_unit_prefix(media_type: str) -> str:
     """Return a readable unit prefix for newly initialized progress counters."""
-    if media_type in ("Anime", "Series"):
-        return "Ep "
-    if media_type == "Manga":
-        return "Ch "
-    if media_type == "Book":
-        return "Pg "
+    entry = MEDIA_TYPE_REGISTRY.get(media_type)
+    if entry is not None:
+        return str(entry.get("unitPrefix") or "")
     return ""
 
 

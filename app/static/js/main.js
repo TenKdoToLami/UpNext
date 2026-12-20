@@ -6,6 +6,7 @@
  */
 
 import { state, setState, loadUIState } from './state.js';
+import { getTypeSlug } from './constants.js';
 import {
 	loadItems, deleteItem, saveItem, saveTag, getDbStatus,
 	getBackups, createBackup, restoreBackup, deleteBackup,
@@ -1174,7 +1175,7 @@ function updateDetailNavButtons() {
 }
 
 function applyDetailThemeColor(item) {
-	const typeColorVar = `var(--col-${(item.type || 'book').toLowerCase()})`;
+	const typeColorVar = `var(--col-${getTypeSlug(item.type || 'book')})`;
 	const modalContent = document.getElementById('detailModalContent');
 	const prevBtn = document.getElementById('detailNavPrev');
 	const nextBtn = document.getElementById('detailNavNext');

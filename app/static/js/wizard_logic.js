@@ -5,7 +5,7 @@
  */
 
 import { state, isFieldVisible } from './state.js';
-import { STATUS_TYPES } from './constants.js';
+import { MEDIA_TYPES, STATUS_TYPES, isMediaTypeEnabled } from './constants.js';
 import { safeCreateIcons, safeVal, safeHtml, safeCheck, debounce } from './dom_utils.js';
 import { formatLocalIsoDate } from './format_utils.js';
 import { showToast } from './toast.js';
@@ -216,8 +216,7 @@ export function getSkippedSteps() {
 	const availableStatuses = STATUS_TYPES.filter((s) => !disabledStatuses.includes(s));
 	if (availableStatuses.length === 1) skipped.push(2);
 
-	const disabledTypes = state.appSettings?.disabledTypes || [];
-	const availableTypes = ['Anime', 'Manga', 'Book', 'Movie', 'Series'].filter((t) => !disabledTypes.includes(t));
+	const availableTypes = MEDIA_TYPES.filter((t) => isMediaTypeEnabled(t, state.appSettings));
 	if (availableTypes.length === 1) skipped.push(1);
 
 	const step3Fields = ['title', 'authors', 'tags', 'universe', 'release_date', 'technical_stats', 'alternate_titles', 'abbreviations', 'series'];
@@ -232,7 +231,7 @@ export function getSkippedSteps() {
 	if (status === 'Planning' || !reviewFields.some((f) => isFieldVisible(f))) skipped.push(8);
 	if (!isFieldVisible('notes')) skipped.push(9);
 
-	const hasChildItems = ['Book', 'Series', 'Anime'].includes(type);
+	const hasChildItems = ['Book', 'Series', 'Anime', 'Game', 'Visual Novel', 'Board Game', 'Podcast'].includes(type);
 	const showForStats = isFieldVisible('technical_stats');
 	const showForChildren = isFieldVisible('series_number') && hasChildItems;
 	if (!showForStats && !showForChildren) skipped.push(10);
@@ -600,8 +599,7 @@ export function initWizard() {
 
 	updateFormUI();
 
-	const disabledTypes = state.appSettings?.disabledTypes || [];
-	const availableTypes = ['Anime', 'Manga', 'Book', 'Movie', 'Series'].filter((t) => !disabledTypes.includes(t));
+	const availableTypes = MEDIA_TYPES.filter((t) => isMediaTypeEnabled(t, state.appSettings));
 	const disabledStatuses = state.appSettings?.disabledStatuses || [];
 	const availableStatuses = STATUS_TYPES.filter((s) => !disabledStatuses.includes(s));
 

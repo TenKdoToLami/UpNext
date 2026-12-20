@@ -5,6 +5,7 @@
  */
 
 import { state } from './state.js';
+import { getChildLabel } from './constants.js';
 import { safeCreateIcons, safeVal, safeText, safeCheck, resolveCoverUrl } from './dom_utils.js';
 import {
 	renderTypeSelection, renderStatusSelection, updateDynamicLinks,
@@ -140,12 +141,10 @@ export function renderSidebarNav() {
 	if (!nav) return;
 
 	const type = document.getElementById('type')?.value || 'Anime';
-	let step10Label = 'Seasons & Stats';
+	let step10Label = `${getChildLabel(type, state.mediaTypeRegistry)} & Stats`;
 
 	if (type === 'Movie' || type === 'Manga') {
 		step10Label = 'Technical Stats';
-	} else if (type === 'Book') {
-		step10Label = 'Volumes & Stats';
 	}
 
 	const sections = [

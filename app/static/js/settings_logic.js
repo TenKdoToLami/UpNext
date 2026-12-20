@@ -10,7 +10,7 @@ import { safeCreateIcons } from './dom_utils.js';
 import { renderGrid, renderFilters } from './render_utils.js';
 import { showToast } from './toast.js';
 import {
-	MEDIA_TYPES, STATUS_TYPES, STATUS_ICON_MAP, ICON_MAP, FEATURE_GROUPS
+	MEDIA_TYPES, OPTIONAL_MEDIA_TYPES, STATUS_TYPES, STATUS_ICON_MAP, ICON_MAP, FEATURE_GROUPS, isMediaTypeEnabled
 } from './constants.js';
 import { checkSystemUpdate } from './api_service.js';
 import {
@@ -315,7 +315,14 @@ export function toggleGroupCollapse(groupId) {
 
 export function toggleMediaType(type, checked) {
 	if (!pendingAppSettings) pendingAppSettings = JSON.parse(JSON.stringify(state.appSettings));
-	const disabled = new Set(pendingAppSettings.disabledTypes);
+	if (OPTIONAL_MEDIA_TYPES.includes(type)) {
+		const enabledOptional = new Set(pendingAppSettings.enabledOptionalTypes || []);
+		if (checked) enabledOptional.add(type);
+		else enabledOptional.delete(type);
+		pendingAppSettings.enabledOptionalTypes = Array.from(enabledOptional);
+		return;
+	}
+	const disabled = new Set(pendingAppSettings.disabledTypes || []);
 	if (checked) disabled.delete(type);
 	else disabled.add(type);
 	pendingAppSettings.disabledTypes = Array.from(disabled);
@@ -429,16 +436,16 @@ export function renderSettings() {
 	const typeContainer = document.getElementById('typeVisibilityContainer');
 	if (typeContainer) {
 		typeContainer.innerHTML = MEDIA_TYPES.map((type) => {
-			const isDisabled = currentSettings.disabledTypes.includes(type);
+			const isEnabled = isMediaTypeEnabled(type, currentSettings);
 			return `
 				<label class="flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700 transition-all group">
-					<div class="flex items-center gap-2">
-						<i data-lucide="${ICON_MAP[type]}" class="w-4 h-4 text-zinc-400 group-hover:text-indigo-500 transition-colors"></i>
-						<span class="text-sm font-bold text-zinc-700 dark:text-zinc-300">${type}</span>
+					<div class="flex items-center gap-2 min-w-0">
+						<i data-lucide="${ICON_MAP[type] || 'circle'}" class="w-4 h-4 shrink-0 text-zinc-400 group-hover:text-indigo-500 transition-colors"></i>
+						<span class="text-sm font-bold text-zinc-700 dark:text-zinc-300 truncate">${type}</span>
 					</div>
 					<input type="checkbox" onchange="window.toggleMediaType('${type}', this.checked)"
-						class="w-4 h-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
-						${!isDisabled ? 'checked' : ''}>
+						class="w-4 h-4 shrink-0 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+						${isEnabled ? 'checked' : ''}>
 				</label>`;
 		}).join('');
 	}

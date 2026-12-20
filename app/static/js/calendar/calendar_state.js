@@ -71,6 +71,46 @@ export const TYPE_THEME_CLASSES = {
 		cardFrame: 'from-amber-500/80 via-amber-500/20 to-transparent',
 		expanded: '[&.is-expanded]:bg-gradient-to-br [&.is-expanded]:from-amber-500/10 [&.is-expanded]:via-transparent [&.is-expanded]:to-transparent [&.is-expanded]:ring-2 [&.is-expanded]:ring-amber-500/50 [&.is-expanded]:border-transparent'
 	},
+	Game: {
+		bg: 'bg-emerald-500',
+		border: 'border-emerald-500',
+		text: 'text-emerald-500',
+		badgeBox: 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20',
+		badgeIcon: 'text-emerald-500/70 dark:text-emerald-400/70',
+		badgeText: 'text-emerald-700 dark:text-emerald-300',
+		cardFrame: 'from-emerald-500/80 via-emerald-500/20 to-transparent',
+		expanded: '[&.is-expanded]:bg-gradient-to-br [&.is-expanded]:from-emerald-500/10 [&.is-expanded]:via-transparent [&.is-expanded]:to-transparent [&.is-expanded]:ring-2 [&.is-expanded]:ring-emerald-500/50 [&.is-expanded]:border-transparent'
+	},
+	'Visual Novel': {
+		bg: 'bg-cyan-500',
+		border: 'border-cyan-500',
+		text: 'text-cyan-500',
+		badgeBox: 'bg-cyan-50 dark:bg-cyan-500/10 border-cyan-200 dark:border-cyan-500/20',
+		badgeIcon: 'text-cyan-500/70 dark:text-cyan-400/70',
+		badgeText: 'text-cyan-700 dark:text-cyan-300',
+		cardFrame: 'from-cyan-500/80 via-cyan-500/20 to-transparent',
+		expanded: '[&.is-expanded]:bg-gradient-to-br [&.is-expanded]:from-cyan-500/10 [&.is-expanded]:via-transparent [&.is-expanded]:to-transparent [&.is-expanded]:ring-2 [&.is-expanded]:ring-cyan-500/50 [&.is-expanded]:border-transparent'
+	},
+	'Board Game': {
+		bg: 'bg-orange-500',
+		border: 'border-orange-500',
+		text: 'text-orange-500',
+		badgeBox: 'bg-orange-50 dark:bg-orange-500/10 border-orange-200 dark:border-orange-500/20',
+		badgeIcon: 'text-orange-500/70 dark:text-orange-400/70',
+		badgeText: 'text-orange-700 dark:text-orange-300',
+		cardFrame: 'from-orange-500/80 via-orange-500/20 to-transparent',
+		expanded: '[&.is-expanded]:bg-gradient-to-br [&.is-expanded]:from-orange-500/10 [&.is-expanded]:via-transparent [&.is-expanded]:to-transparent [&.is-expanded]:ring-2 [&.is-expanded]:ring-orange-500/50 [&.is-expanded]:border-transparent'
+	},
+	Podcast: {
+		bg: 'bg-indigo-500',
+		border: 'border-indigo-500',
+		text: 'text-indigo-500',
+		badgeBox: 'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/20',
+		badgeIcon: 'text-indigo-500/70 dark:text-indigo-400/70',
+		badgeText: 'text-indigo-700 dark:text-indigo-300',
+		cardFrame: 'from-indigo-500/80 via-indigo-500/20 to-transparent',
+		expanded: '[&.is-expanded]:bg-gradient-to-br [&.is-expanded]:from-indigo-500/10 [&.is-expanded]:via-transparent [&.is-expanded]:to-transparent [&.is-expanded]:ring-2 [&.is-expanded]:ring-indigo-500/50 [&.is-expanded]:border-transparent'
+	},
 	Other: {
 		bg: 'bg-emerald-500',
 		border: 'border-emerald-500',

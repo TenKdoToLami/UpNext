@@ -78,6 +78,10 @@ html.dark ::-webkit-scrollbar-thumb {
 	--col-book: #3b82f6;
 	--col-movie: #ef4444;
 	--col-series: #f59e0b;
+	--col-game: #10b981;
+	--col-visual-novel: #06b6d4;
+	--col-board-game: #f97316;
+	--col-podcast: #6366f1;
 	--col-hidden: #f97316;
 
 	--col-planning: #a1a1aa;
@@ -107,6 +111,24 @@ html.dark ::-webkit-scrollbar-thumb {
 
 .media-Series {
 	--theme-col: var(--col-series);
+}
+
+.media-Game,
+.media-game {
+	--theme-col: var(--col-game);
+}
+
+.media-visual-novel {
+	--theme-col: var(--col-visual-novel);
+}
+
+.media-board-game {
+	--theme-col: var(--col-board-game);
+}
+
+.media-Podcast,
+.media-podcast {
+	--theme-col: var(--col-podcast);
 }
 
 /* ==========================================================================

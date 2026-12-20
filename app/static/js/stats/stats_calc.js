@@ -6,6 +6,7 @@
  */
 
 import { state } from '../state.js';
+import { isMediaTypeEnabled } from '../constants.js';
 import { formatLocalIsoDate, parseLocalDate } from '../format_utils.js';
 
 /**
@@ -177,7 +178,7 @@ export function getItemConsumedMinutes(item, strict = false) {
 	const DEFAULT_MOVIE_DUR = 100;
 	const DEFAULT_WORDS_PER_MIN = 250;
 
-	if (['Anime', 'Series'].includes(type)) {
+	if (['Anime', 'Series', 'Podcast'].includes(type)) {
 		const totalEp = item.episodeCount || 12;
 		let count = isCompleted ? totalEp : progress;
 		if (item.episodeCount && count > item.episodeCount) count = item.episodeCount;
@@ -189,6 +190,12 @@ export function getItemConsumedMinutes(item, strict = false) {
 		const dur = hasExplicitData ? explicitDur : DEFAULT_ANIME_DUR;
 		if (dur > 240 && count > 1) return dur * multiplier;
 		return count * dur * multiplier;
+	}
+
+	if (['Game', 'Visual Novel', 'Board Game'].includes(type)) {
+		const explicitDur = item.avgDurationMinutes;
+		if (strict && !explicitDur) return 0;
+		return explicitDur && explicitDur > 0 ? explicitDur * multiplier : 0;
 	}
 
 	if (type === 'Manga') {
@@ -254,12 +261,11 @@ export function formatMinutes(totalMins) {
  * @returns {Object}
  */
 export function calculateStats(activeMediaTypes) {
-	const disabledTypes = state.appSettings?.disabledTypes || [];
 	const disabledStatuses = state.appSettings?.disabledStatuses || [];
 
 	const baseItems = (state.items || []).filter((item) => {
 		if (!activeMediaTypes.includes(item.type)) return false;
-		if (disabledTypes.includes(item.type)) return false;
+		if (!isMediaTypeEnabled(item.type, state.appSettings)) return false;
 		if (disabledStatuses.includes(item.status)) return false;
 		if (state.filterHiddenOnly) {
 			if (!item.isHidden) return false;

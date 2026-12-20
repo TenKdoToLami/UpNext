@@ -9,7 +9,7 @@ import { state, isFieldVisible } from './state.js';
 import {
 	ICON_MAP, STATUS_ICON_MAP, STATUS_COLOR_MAP, TYPE_COLOR_MAP,
 	RATING_LABELS, TEXT_COLORS, STAR_FILLS,
-	getStatusLabel, getRereadLabel, getChildLabel
+	getStatusLabel, getRereadLabel, getChildLabel, getTypeSlug
 } from './constants.js';
 import { escapeHtml, escapeAttr, resolveCoverUrl, sanitizeUrl, toggleExpand } from './dom_utils.js';
 import { formatDisplayDate, formatDuration } from './format_utils.js';
@@ -170,6 +170,19 @@ function getTechStatsHtml(item) {
 		if (item.chapterCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="bookmark" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.chapterCount)} ch</span>`);
 	} else if (type === 'Movie') {
 		if (item.avgDurationMinutes) stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(formatDuration(item.avgDurationMinutes))}</span>`);
+	} else if (type === 'Podcast') {
+		if (item.volumeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.volumeCount)} seasons</span>`);
+		if (item.episodeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="mic" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.episodeCount)} ep</span>`);
+		if (item.avgDurationMinutes) stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(item.avgDurationMinutes))}</span>`);
+	} else if (type === 'Game') {
+		if (item.volumeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.volumeCount)} DLC</span>`);
+		if (item.avgDurationMinutes) stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(item.avgDurationMinutes))}</span>`);
+	} else if (type === 'Visual Novel') {
+		if (item.volumeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.volumeCount)} routes</span>`);
+		if (item.avgDurationMinutes) stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(item.avgDurationMinutes))}</span>`);
+	} else if (type === 'Board Game') {
+		if (item.volumeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.volumeCount)} exp</span>`);
+		if (item.avgDurationMinutes) stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(item.avgDurationMinutes))}</span>`);
 	}
 
 	if (stats.length === 0) return '';
@@ -186,7 +199,7 @@ export function generateCardHtml(item) {
 	initCardInteractions();
 
 	const safeType = item.type || 'Book';
-	const mediaClass = `media-${escapeAttr(safeType)}`;
+	const mediaClass = `media-${escapeAttr(getTypeSlug(safeType))}`;
 	const typeColorEntry = TYPE_COLOR_MAP[safeType] || TYPE_COLOR_MAP.Book || 'text-zinc-400';
 	const authors = item.authors || (item.author ? [item.author] : []);
 	const authorsHtml = getAuthorsHtml(authors);
@@ -236,6 +249,10 @@ export function generateCardHtml(item) {
 	if (safeType === 'Book') iconColorClass = 'text-white bg-blue-600 border-blue-400';
 	if (safeType === 'Movie') iconColorClass = 'text-white bg-red-600 border-red-400';
 	if (safeType === 'Series') iconColorClass = 'text-white bg-amber-600 border-amber-400';
+	if (safeType === 'Game') iconColorClass = 'text-white bg-emerald-600 border-emerald-400';
+	if (safeType === 'Visual Novel') iconColorClass = 'text-white bg-cyan-600 border-cyan-400';
+	if (safeType === 'Board Game') iconColorClass = 'text-white bg-orange-600 border-orange-400';
+	if (safeType === 'Podcast') iconColorClass = 'text-white bg-indigo-600 border-indigo-400';
 
 	const seriesDisplayText = item.seriesNumber ? `${item.series} #${item.seriesNumber}` : (item.series || '');
 	const safeItemId = escapeAttr(item.id);

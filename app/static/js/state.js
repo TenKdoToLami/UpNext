@@ -70,6 +70,7 @@ export const state = {
 		hiddenFields: [...DEFAULT_HIDDEN_FIELDS],
 		disabledFeatures: [],
 		disabledTypes: [],
+		enabledOptionalTypes: [],
 		disabledStatuses: [],
 		autoLaunchDb: false,
 		openWindowOnStart: true,
