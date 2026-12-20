@@ -80,7 +80,7 @@ flowchart TD
 - `tags.py`: Persistent tag metadata (hex colors, descriptions) and library-wide tag renaming/deletion.
 - `export.py`: Single-pass cover-mapped exports (`json_pure`, zipped `json_raw`, formula-safe `csv`, pretty-printed `xml`, inline HTML templates, SQLite snapshot, and secret-free workspace ZIP).
 - `external.py`: Multi-provider search/details, masked API key persistence, search priority config, and SSRF-safe image proxy (`/api/proxy/image`).
-- `system.py`: Masked `/api/config`, `/api/settings`, GitHub release update check, clean shutdown, and SSE batch image optimization (`/api/admin/optimize-images`).
+- `system.py`: Masked `/api/config`, GitHub release update check, clean shutdown, and SSE batch image optimization (`/api/admin/optimize-images`).
 
 ### 3. Services & Utilities (`app/services/`, `app/utils/`)
 - `DataManager` (`app/services/data_manager.py`): Normalized persistence across `MediaItem`, `MediaUserData`, `MediaCover`, and `MediaMetadata`.

@@ -103,6 +103,7 @@ def save_item():
         target_width, target_format, target_quality = get_default_image_settings(config)
 
         image_file = request.files.get("image")
+        warnings = []
         if image_file and image_file.filename:
             raw_data = image_file.read()
             processed_blob, actual_mime = process_image(
@@ -136,6 +137,7 @@ def save_item():
                     logger.warning(
                         "Failed to download cover from %s: %s", cover_url, exc
                     )
+                    warnings.append(f"Cover image could not be downloaded: {exc}")
 
         now_iso = utc_now_naive().isoformat()
         if item_id:
@@ -154,7 +156,13 @@ def save_item():
         if not success:
             raise OSError("DataManager failed to persist changes.")
 
-        return jsonify({"status": "success", "item": data_manager.get_item(item_id)})
+        response_payload: Dict[str, Any] = {
+            "status": "success",
+            "item": data_manager.get_item(item_id),
+        }
+        if warnings:
+            response_payload["warnings"] = warnings
+        return jsonify(response_payload)
 
     except ValueError as exc:
         logger.warning("Validation failure in save_item: %s", exc)
@@ -295,10 +303,8 @@ def _default_unit_prefix(media_type: str) -> str:
 def delete_item(item_id: str):
     """Delete an item by its ID."""
     try:
-        if not data_manager.get_item(item_id):
-            return jsonify({"status": "error", "message": "Item not found"}), 404
         if not data_manager.delete_item(item_id):
-            return jsonify({"status": "error", "message": "Failed to delete item"}), 500
+            return jsonify({"status": "error", "message": "Item not found"}), 404
         return jsonify({"status": "success"})
     except Exception:
         logger.exception("Error deleting item %s", item_id)

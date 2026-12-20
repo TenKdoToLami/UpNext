@@ -70,6 +70,15 @@ def _coalesce_list(val: Any, fallback: Optional[List[Any]] = None) -> List[Any]:
     return list(fallback) if fallback is not None else []
 
 
+def _to_optional_int(val: Any) -> Optional[int]:
+    if val is None or val == "":
+        return None
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return None
+
+
 class DataManager:
     """Service layer mapping flat item dictionaries to normalized ORM models."""
 
@@ -86,7 +95,6 @@ class DataManager:
     def add_item(self, data: Dict[str, Any]) -> bool:
         """Create a new media record and its relational cover/user/metadata rows."""
         try:
-            now = utc_now_naive()
             new_item = MediaItem(
                 id=data["id"],
                 title=str(data["title"]).strip(),
@@ -102,8 +110,8 @@ class DataManager:
                 alternate_titles=_coalesce_list(data.get("alternateTitles")),
                 external_links=_coalesce_list(data.get("externalLinks")),
                 children=_coalesce_list(data.get("children")),
-                created_at=_parse_datetime_safe(data.get("createdAt")) or now,
-                updated_at=_parse_datetime_safe(data.get("updatedAt")) or now,
+                created_at=_parse_datetime_safe(data.get("createdAt")),
+                updated_at=_parse_datetime_safe(data.get("updatedAt")),
             )
 
             new_item.cover = MediaCover(
@@ -134,12 +142,12 @@ class DataManager:
 
             new_item.metadata_info = MediaMetadata(
                 item_id=new_item.id,
-                episode_count=data.get("episodeCount"),
-                volume_count=data.get("volumeCount"),
-                chapter_count=data.get("chapterCount"),
-                word_count=data.get("wordCount"),
-                page_count=data.get("pageCount"),
-                avg_duration_minutes=data.get("avgDurationMinutes"),
+                episode_count=_to_optional_int(data.get("episodeCount")),
+                volume_count=_to_optional_int(data.get("volumeCount")),
+                chapter_count=_to_optional_int(data.get("chapterCount")),
+                word_count=_to_optional_int(data.get("wordCount")),
+                page_count=_to_optional_int(data.get("pageCount")),
+                avg_duration_minutes=_to_optional_int(data.get("avgDurationMinutes")),
             )
 
             db.session.add(new_item)
@@ -238,17 +246,23 @@ class DataManager:
             if not item.metadata_info:
                 item.metadata_info = MediaMetadata(item_id=item.id)
             if "episodeCount" in data:
-                item.metadata_info.episode_count = data["episodeCount"]
+                item.metadata_info.episode_count = _to_optional_int(
+                    data["episodeCount"]
+                )
             if "volumeCount" in data:
-                item.metadata_info.volume_count = data["volumeCount"]
+                item.metadata_info.volume_count = _to_optional_int(data["volumeCount"])
             if "chapterCount" in data:
-                item.metadata_info.chapter_count = data["chapterCount"]
+                item.metadata_info.chapter_count = _to_optional_int(
+                    data["chapterCount"]
+                )
             if "wordCount" in data:
-                item.metadata_info.word_count = data["wordCount"]
+                item.metadata_info.word_count = _to_optional_int(data["wordCount"])
             if "pageCount" in data:
-                item.metadata_info.page_count = data["pageCount"]
+                item.metadata_info.page_count = _to_optional_int(data["pageCount"])
             if "avgDurationMinutes" in data:
-                item.metadata_info.avg_duration_minutes = data["avgDurationMinutes"]
+                item.metadata_info.avg_duration_minutes = _to_optional_int(
+                    data["avgDurationMinutes"]
+                )
 
             item.updated_at = _parse_datetime_safe(data.get("updatedAt"))
 

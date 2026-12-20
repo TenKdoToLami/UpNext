@@ -15,6 +15,10 @@ SUPPORTED_IMAGE_FORMATS = {
     "image/avif": "AVIF",
 }
 
+_MAX_IMAGE_PIXELS = 40_000_000
+Image.init()
+_AVIF_SUPPORTED = "AVIF" in Image.SAVE
+
 
 def process_image(
     image_data: bytes,
@@ -34,18 +38,20 @@ def process_image(
         raise ValueError(f"Unsupported image format: {target_format}")
 
     pil_format = SUPPORTED_IMAGE_FORMATS[target_format]
-    if pil_format == "AVIF":
-        Image.init()
-        if "AVIF" not in Image.SAVE:
-            pil_format = "WEBP"
-            target_format = "image/webp"
+    if pil_format == "AVIF" and not _AVIF_SUPPORTED:
+        pil_format = "WEBP"
+        target_format = "image/webp"
     clamped_width = max(16, min(4096, int(target_width)))
     clamped_quality = max(10, min(100, int(quality)))
 
     try:
         with Image.open(io.BytesIO(image_data)) as raw_img:
+            if raw_img.width * raw_img.height > _MAX_IMAGE_PIXELS:
+                raise ValueError("Image dimensions exceed maximum allowed size")
             img = ImageOps.exif_transpose(raw_img)
             img.load()
+    except ValueError:
+        raise
     except Exception as exc:
         logger.error("Image decode failed: %s", exc)
         raise ValueError("Invalid or corrupted image file") from exc

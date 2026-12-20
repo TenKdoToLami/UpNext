@@ -157,34 +157,9 @@ class MediaItem(db.Model):
     )
 
     @property
-    def status(self) -> str:
-        """Proxy to ``MediaUserData.status``."""
-        return self.user_data.status if self.user_data else "Planning"
-
-    @property
     def rating(self) -> int:
         """Proxy to ``MediaUserData.rating``."""
         return self.user_data.rating if self.user_data else 0
-
-    @property
-    def progress(self) -> str:
-        """Proxy to ``MediaUserData.progress``."""
-        return self.user_data.progress if self.user_data else ""
-
-    @property
-    def review(self) -> str:
-        """Proxy to ``MediaUserData.review``."""
-        return self.user_data.review if self.user_data else ""
-
-    @property
-    def notes(self) -> str:
-        """Proxy to ``MediaUserData.notes``."""
-        return self.user_data.notes if self.user_data else ""
-
-    @property
-    def is_hidden(self) -> bool:
-        """Proxy to ``MediaUserData.is_hidden``."""
-        return self.user_data.is_hidden if self.user_data else False
 
     @property
     def cover_url(self) -> str:

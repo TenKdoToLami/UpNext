@@ -10,23 +10,6 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("Builder")
 
 
-def _write_build_config(build_config_path: str, enable_tray: bool) -> None:
-    """Write ``app/build_config.py`` with explicit UTF-8 encoding."""
-    content = (
-        '"""\n'
-        "Build-time configuration flags.\n\n"
-        "These values can be overridden at build time (e.g. ``manage.py build --no-tray``)\n"
-        "or at runtime via ``UPNEXT_DISABLE_TRAY=1``.\n"
-        '"""\n\n'
-        "import os\n\n"
-        "# START_CONFIG\n"
-        f'ENABLE_TRAY = {repr(enable_tray)} and os.environ.get("UPNEXT_DISABLE_TRAY") != "1"\n'
-        "# END_CONFIG\n"
-    )
-    with open(build_config_path, "w", encoding="utf-8") as handle:
-        handle.write(content)
-
-
 def build_project(server_only: bool = False, no_tray: bool = False) -> None:
     """Orchestrate the PyInstaller build process to create a standalone executable."""
     logger.info(
@@ -36,7 +19,6 @@ def build_project(server_only: bool = False, no_tray: bool = False) -> None:
 
     root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     spec_file = os.path.join(root_dir, "scripts", "UpNext.spec")
-    build_config_path = os.path.join(root_dir, "app", "build_config.py")
     python_exe = sys.executable
 
     env = os.environ.copy()
@@ -45,11 +27,10 @@ def build_project(server_only: bool = False, no_tray: bool = False) -> None:
     else:
         env.pop("UPNEXT_BUILD_SERVER", None)
 
-    original_build_config = None
-    if no_tray and os.path.exists(build_config_path):
-        with open(build_config_path, "r", encoding="utf-8") as handle:
-            original_build_config = handle.read()
-        _write_build_config(build_config_path, enable_tray=False)
+    if no_tray:
+        env["UPNEXT_BUILD_NO_TRAY"] = "1"
+    else:
+        env.pop("UPNEXT_BUILD_NO_TRAY", None)
 
     try:
         subprocess.run(
@@ -61,10 +42,6 @@ def build_project(server_only: bool = False, no_tray: bool = False) -> None:
     except Exception as exc:
         logger.error("Build failed during compilation phase: %s", exc)
         sys.exit(1)
-    finally:
-        if original_build_config is not None:
-            with open(build_config_path, "w", encoding="utf-8") as handle:
-                handle.write(original_build_config)
 
     exe_suffix = ".exe" if os.name == "nt" else ""
     exe_name = ("UpNext-server" if server_only else "UpNext") + exe_suffix
@@ -103,12 +80,11 @@ def _create_linux_desktop_entry(root_dir: str) -> None:
     src_desktop = os.path.join(pkg_dir, "UpNext.desktop")
     dst_desktop = os.path.join(root_dir, "UpNext.desktop")
     if os.path.exists(src_desktop):
-        with open(src_desktop, "r", encoding="utf-8") as handle:
-            content = handle.read().replace("__APP_DIR__", root_dir)
-        with open(dst_desktop, "w", encoding="utf-8") as handle:
-            handle.write(content)
+        shutil.copy(src_desktop, dst_desktop)
         os.chmod(dst_desktop, 0o755)
-        logger.info("Linux Desktop entry created from template.")
+        logger.info(
+            "Linux Desktop entry template copied (install.sh fills __APP_DIR__)."
+        )
     else:
         logger.warning("Template not found: %s", src_desktop)
 

@@ -14,6 +14,7 @@ from app.utils.security import ensure_within_directory, sanitize_db_filename
 logger = logging.getLogger("app.config")
 
 APP_NAME = "UpNext"
+APP_VERSION = "2.0.2"
 DEFAULT_HOST = "127.0.0.1"
 ALL_INTERFACES_HOST = "0.0.0.0"  # nosec B104
 WILDCARD_HOSTS = (ALL_INTERFACES_HOST, "::", "")
@@ -97,17 +98,15 @@ PORT = _get_env_port() or DEFAULT_PORT
 if getattr(sys, "frozen", False):
     BASE_DIR = os.path.dirname(sys.executable)
     RESOURCE_DIR = sys._MEIPASS
-    SQLALCHEMY_ECHO = False
 else:
     BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     RESOURCE_DIR = BASE_DIR
-    SQLALCHEMY_ECHO = False
+SQLALCHEMY_ECHO = False
 
 _ENV_DATA_DIR = os.environ.get("UPNEXT_DATA_DIR", "").strip()
 DATA_DIR = (
     os.path.abspath(_ENV_DATA_DIR) if _ENV_DATA_DIR else os.path.join(BASE_DIR, "data")
 )
-APP_CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 DEFAULT_DB_NAME = "library.db"
 
 
@@ -160,12 +159,29 @@ def get_sqlite_db_path(
     )
 
 
+def extract_sqlite_path_from_uri(uri: str) -> str:
+    """Extract a filesystem path from a standard or read-only ``file:`` SQLite URI."""
+    raw = uri.removeprefix("sqlite:///")
+    if raw.startswith("file:"):
+        raw = raw.removeprefix("file:")
+        if "?" in raw:
+            raw = raw.split("?", 1)[0]
+    return raw
+
+
+def build_sqlite_uri(db_path: str) -> str:
+    """Build the SQLAlchemy SQLite URI, enabling read-only mode in public demo."""
+    if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
+        return f"sqlite:///file:{db_path}?mode=ro&immutable=1&uri=true"
+    return f"sqlite:///{db_path}"
+
+
 def get_active_db_path() -> str:
     """Return the path of the currently active SQLite database."""
     if has_app_context():
         uri = str(current_app.config.get("SQLALCHEMY_DATABASE_URI", ""))
         if uri.startswith("sqlite:///") and not uri.endswith(":memory:"):
-            return uri.removeprefix("sqlite:///")
+            return extract_sqlite_path_from_uri(uri)
     return get_sqlite_db_path()
 
 
@@ -183,12 +199,7 @@ def list_available_databases(data_dir: Optional[str] = None) -> List[str]:
 
 
 SQLITE_DB_PATH = get_sqlite_db_path()
-if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
-    SQLALCHEMY_DATABASE_URI = (
-        f"sqlite:///file:{SQLITE_DB_PATH}?mode=ro&immutable=1&uri=true"
-    )
-else:
-    SQLALCHEMY_DATABASE_URI = f"sqlite:///{SQLITE_DB_PATH}"
+SQLALCHEMY_DATABASE_URI = build_sqlite_uri(SQLITE_DB_PATH)
 SQLALCHEMY_TRACK_MODIFICATIONS = False
 
 TEMPLATE_DIR = os.path.join(RESOURCE_DIR, "app", "templates")

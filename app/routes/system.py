@@ -21,6 +21,7 @@ from app.config import get_active_db_path, get_data_dir
 from app.database import db
 from app.models import utc_now_naive
 from app.services.lifecycle.ipc import remove_lock_file
+from app.services.remote_db import is_local_client_request
 from app.services.updater import get_latest_release
 from app.utils.config_manager import load_config, save_config
 from app.utils.image_processor import SUPPORTED_IMAGE_FORMATS, process_image
@@ -57,6 +58,17 @@ def get_config():
 @bp.route("/config", methods=["POST"])
 def update_config():
     """Merge partial UI/application configuration updates safely."""
+    if not is_local_client_request():
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": "Configuration updates are only allowed from localhost",
+                }
+            ),
+            403,
+        )
+
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not data:
         return jsonify({"error": "No data provided"}), 400
@@ -75,25 +87,6 @@ def update_config():
     if not save_config(sanitized, data_dir=get_data_dir()):
         return jsonify({"status": "error", "message": "Failed to save config"}), 500
     return jsonify({"status": "success"})
-
-
-@bp.route("/settings", methods=["GET"])
-def get_settings():
-    """Return the ``appSettings`` section of configuration."""
-    config = load_config(data_dir=get_data_dir())
-    return jsonify(config.get("appSettings", {}))
-
-
-@bp.route("/settings", methods=["POST"])
-def save_settings():
-    """Merge partial updates into ``appSettings``."""
-    new_settings = request.get_json(silent=True)
-    if not isinstance(new_settings, dict):
-        return jsonify({"status": "error", "message": "Invalid JSON payload"}), 400
-
-    if not save_config({"appSettings": new_settings}, data_dir=get_data_dir()):
-        return jsonify({"status": "error", "message": "Failed to save settings"}), 500
-    return jsonify({"status": "success", "message": "Settings saved"})
 
 
 @bp.route("/system/check_update", methods=["GET"])
@@ -131,10 +124,10 @@ def check_update():
 @bp.route("/system/shutdown", methods=["POST"])
 def shutdown_app():
     """Cleanly dispose database resources, remove lock file, and exit desktop mode."""
-    if os.environ.get("UPNEXT_HEADLESS") == "1":
+    if os.environ.get("UPNEXT_HEADLESS") == "1" or not is_local_client_request():
         return (
             jsonify(
-                {"status": "error", "message": "Shutdown disabled in headless mode"}
+                {"status": "error", "message": "Shutdown disabled in this environment"}
             ),
             403,
         )
@@ -160,6 +153,12 @@ def shutdown_app():
 @bp.route("/admin/optimize-images", methods=["POST"])
 def optimize_images():
     """Batch optimize stored cover images row-by-row via Server-Sent Events."""
+    if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1" or not is_local_client_request():
+        return (
+            jsonify({"error": "Image optimization is only allowed from localhost"}),
+            403,
+        )
+
     data_req = request.get_json(silent=True)
     if data_req is None:
         data_req = {}

@@ -31,7 +31,6 @@ def start_flask_server_thread(
 ) -> tuple[threading.Thread, list]:
     """Start the Flask WSGI server in a daemon thread and return ``(thread, server_ref)``."""
     server_ref: list = [None]
-    startup_error: list = [None]
 
     def server_thread() -> None:
         try:
@@ -41,7 +40,6 @@ def start_flask_server_thread(
             server_ref[0] = httpd
             httpd.serve_forever()
         except Exception as exc:
-            startup_error[0] = exc
             logger.exception("Flask server failed: %s", exc)
 
     thread = threading.Thread(target=server_thread, daemon=True)

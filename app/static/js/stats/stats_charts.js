@@ -261,9 +261,10 @@ function externalTooltipHandler(context) {
 			iconSpan.style.justifyContent = 'center';
 
 			if (info.rating) {
-				iconSpan.innerHTML = `<div style="display: flex; gap: 1px;">${Array(info.rating).fill(`<i data-lucide="star" style="width: 10px; height: 10px; color: ${info.color}; fill: ${info.color};"></i>`).join('')}</div>`;
+				const starSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="${info.color}" stroke="${info.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+				iconSpan.innerHTML = `<div style="display: flex; gap: 1px;">${Array(info.rating).fill(starSvg).join('')}</div>`;
 			} else {
-				iconSpan.innerHTML = `<i data-lucide="${info.icon}" style="width: 14px; height: 14px; color: ${info.color};"></i>`;
+				iconSpan.innerHTML = `<span style="display:inline-block;width:10px;height:10px;border-radius:9999px;background:${info.color};box-shadow:0 0 0 2px ${info.color}33;"></span>`;
 			}
 
 			const labelSpan = document.createElement('span');
@@ -289,7 +290,11 @@ function externalTooltipHandler(context) {
 
 		if (dataPoints.length > 1) {
 			const totalMins = dataPoints.reduce(
-				(sum, dp) => sum + (dp.parsed.y !== undefined ? dp.parsed.y : dp.parsed),
+				(sum, dp) => sum + (
+					dp.parsed.y !== undefined
+						? dp.parsed.y
+						: (dp.parsed.r !== undefined ? dp.parsed.r : Number(dp.parsed) || 0)
+				),
 				0
 			);
 			const tr = document.createElement('tr');
@@ -300,7 +305,7 @@ function externalTooltipHandler(context) {
 			Object.assign(td.style, { display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 0 2px 0' });
 
 			const iconSpan = document.createElement('span');
-			iconSpan.innerHTML = '<i data-lucide="sigma" style="width: 14px; height: 14px; color: #a1a1aa;"></i>';
+			iconSpan.innerHTML = '<span style="font-size:12px;font-weight:700;color:#a1a1aa;">&Sigma;</span>';
 
 			const labelSpan = document.createElement('span');
 			Object.assign(labelSpan.style, { fontSize: '13px', fontWeight: '700', color: '#e4e4e7' });
@@ -343,7 +348,6 @@ function externalTooltipHandler(context) {
 		tableRoot.appendChild(tableHead);
 		tableRoot.appendChild(tableBody);
 		tableRoot.appendChild(tableFoot);
-		safeCreateIcons(tooltipEl);
 	}
 
 	const { offsetLeft: positionX, offsetTop: positionY } = chart.canvas;
@@ -695,9 +699,11 @@ export function renderMediaGrowthChart(stats, activeMediaTypes) {
 
 	let displayDates = [...sortedDates];
 	if (mediaGrowthMode === 'separate' && displayDates.length > 10) {
-		displayDates = displayDates.filter((_, i) => i % 2 === 0);
+		const lastIdx = displayDates.length - 1;
+		const keepIdx = (_, i) => i % 2 === 0 || i === lastIdx;
+		displayDates = displayDates.filter(keepIdx);
 		MEDIA_TYPES.forEach((type) => {
-			typeData[type].cumulative = typeData[type].cumulative.filter((_, i) => i % 2 === 0);
+			typeData[type].cumulative = typeData[type].cumulative.filter(keepIdx);
 		});
 	}
 
@@ -845,9 +851,11 @@ export function renderConsumptionGrowthChart(stats, activeMediaTypes) {
 
 	let displayDates = [...sortedDates];
 	if (consumptionGrowthMode === 'separate' && displayDates.length > 10) {
-		displayDates = displayDates.filter((_, i) => i % 2 === 0);
+		const lastIdx = displayDates.length - 1;
+		const keepIdx = (_, i) => i % 2 === 0 || i === lastIdx;
+		displayDates = displayDates.filter(keepIdx);
 		MEDIA_TYPES.forEach((type) => {
-			typeData[type].cumulative = typeData[type].cumulative.filter((_, i) => i % 2 === 0);
+			typeData[type].cumulative = typeData[type].cumulative.filter(keepIdx);
 		});
 	}
 

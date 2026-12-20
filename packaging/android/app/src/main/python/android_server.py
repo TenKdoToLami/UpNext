@@ -15,7 +15,7 @@ def start_server(data_dir: str) -> str:
 
     Configures ``UPNEXT_DATA_DIR`` so SQLite databases, backups, and settings persist
     inside Android's private ``filesDir/data`` across APK updates, and returns the
-    loopback ``/mobile`` URL for the Android WebView.
+    loopback URL (``http://127.0.0.1:<port>/``) for the Android WebView.
     """
     global _ACTIVE_URL, _SERVER_REF
 

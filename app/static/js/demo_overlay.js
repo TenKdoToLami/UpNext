@@ -231,32 +231,70 @@
 		// 2. Tags CRUD
 		if (path === '/api/tags' && method === 'GET') {
 			const resp = await nativeFetch(rawUrl, init);
-			const baseTags = resp.ok ? await resp.json() : [];
+			const baseTags = resp.ok ? await resp.json() : {};
 			const overlay = loadOverlay();
 			const deletedSet = new Set(overlay.tags.deleted || []);
-			const map = new Map();
-			for (const t of baseTags) {
-				if (!deletedSet.has(t.name)) map.set(t.name, t);
+			const result = {};
+			if (Array.isArray(baseTags)) {
+				for (const t of baseTags) {
+					if (t && t.name && !deletedSet.has(t.name)) result[t.name] = t;
+				}
+			} else if (baseTags && typeof baseTags === 'object') {
+				for (const [name, t] of Object.entries(baseTags)) {
+					if (!deletedSet.has(name)) result[name] = t;
+				}
 			}
 			for (const [name, t] of Object.entries(overlay.tags.upserted || {})) {
-				if (!deletedSet.has(name)) map.set(name, t);
+				if (!deletedSet.has(name)) result[name] = t;
 			}
-			return jsonResponse(Array.from(map.values()));
+			return jsonResponse(result);
+		}
+
+		if (path === '/api/tags/rename' && method === 'POST') {
+			const payload = init.body ? JSON.parse(String(init.body)) : {};
+			const oldName = String(payload.oldName || '').trim();
+			const newName = String(payload.newName || '').trim();
+			if (!oldName || !newName) {
+				return jsonResponse({ error: 'Valid oldName and newName are required' }, 400);
+			}
+			const overlay = loadOverlay();
+			const existing = overlay.tags.upserted[oldName] || { color: '#e4e4e7', description: '' };
+			const renamedTag = {
+				name: newName,
+				color: existing.color || '#e4e4e7',
+				description: existing.description || '',
+			};
+			if (!overlay.tags.deleted.includes(oldName)) overlay.tags.deleted.push(oldName);
+			delete overlay.tags.upserted[oldName];
+			overlay.tags.deleted = (overlay.tags.deleted || []).filter((d) => d !== newName);
+			overlay.tags.upserted[newName] = renamedTag;
+			for (const [itemId, item] of Object.entries(overlay.items.upserted || {})) {
+				if (Array.isArray(item.tags) && item.tags.includes(oldName)) {
+					overlay.items.upserted[itemId] = {
+						...item,
+						tags: Array.from(new Set(item.tags.map((t) => (t === oldName ? newName : t)))),
+					};
+				}
+			}
+			saveOverlay(overlay);
+			return jsonResponse(renamedTag);
 		}
 
 		if (path === '/api/tags' && method === 'POST') {
 			const payload = init.body ? JSON.parse(String(init.body)) : {};
+			const name = String(payload.name || '').trim();
+			if (!name) return jsonResponse({ error: 'Tag name is required' }, 400);
 			const overlay = loadOverlay();
-			if (payload.name) {
-				overlay.tags.deleted = (overlay.tags.deleted || []).filter((d) => d !== payload.name);
-				overlay.tags.upserted[payload.name] = {
-					name: payload.name,
-					color: payload.color || '#6366f1',
-					description: payload.description || '',
-				};
-				saveOverlay(overlay);
-			}
-			return jsonResponse({ status: 'success' });
+			const prev = overlay.tags.upserted[name] || {};
+			const tagObj = {
+				name,
+				color: payload.color || prev.color || '#6366f1',
+				description: payload.description !== undefined ? payload.description : (prev.description || ''),
+			};
+			overlay.tags.deleted = (overlay.tags.deleted || []).filter((d) => d !== name);
+			overlay.tags.upserted[name] = tagObj;
+			saveOverlay(overlay);
+			return jsonResponse(tagObj);
 		}
 
 		if (path.startsWith('/api/tags/') && method === 'DELETE') {
@@ -281,6 +319,49 @@
 				if (!deletedSet.has(String(added.id))) merged.push(added);
 			}
 			return jsonResponse(merged);
+		}
+
+		if (path === '/api/releases/upcoming' && method === 'GET') {
+			const resp = await nativeFetch(rawUrl, init);
+			const baseRels = resp.ok ? await resp.json() : [];
+			const overlay = loadOverlay();
+			const deletedSet = new Set((overlay.releases.deleted || []).map(String));
+			const merged = baseRels
+				.filter((r) => !deletedSet.has(String(r.id)))
+				.map((r) => ({ ...r, ...(overlay.releases.updated[String(r.id)] || {}) }))
+				.filter((r) => r.isTracked !== false);
+			for (const added of overlay.releases.added || []) {
+				if (!deletedSet.has(String(added.id)) && added.isTracked !== false) merged.push(added);
+			}
+			return jsonResponse(merged);
+		}
+
+		if (path === '/api/releases/overdue' && method === 'GET') {
+			const resp = await nativeFetch(rawUrl, init);
+			const baseData = resp.ok ? await resp.json() : { count: 0, items: [] };
+			const overlay = loadOverlay();
+			const deletedSet = new Set((overlay.releases.deleted || []).map(String));
+			const items = (baseData.items || [])
+				.filter((r) => !deletedSet.has(String(r.id)))
+				.map((r) => ({ ...r, ...(overlay.releases.updated[String(r.id)] || {}) }))
+				.filter((r) => r.isTracked !== false);
+			return jsonResponse({ count: items.length, items });
+		}
+
+		if (path === '/api/releases/catch-up' && method === 'POST') {
+			const resp = await nativeFetch('/api/releases/overdue?limit=500');
+			const data = resp.ok ? await resp.json() : { items: [] };
+			const overlay = loadOverlay();
+			let updated = 0;
+			for (const r of data.items || []) {
+				overlay.releases.updated[String(r.id)] = {
+					...(overlay.releases.updated[String(r.id)] || {}),
+					isTracked: false,
+				};
+				updated++;
+			}
+			saveOverlay(overlay);
+			return jsonResponse({ status: 'success', updated });
 		}
 
 		if (path === '/api/releases' && method === 'POST') {
@@ -315,8 +396,8 @@
 			return jsonResponse({ status: 'success' });
 		}
 
-		// 4. Config / Settings (local-only echo)
-		if ((path === '/api/config' || path === '/api/settings') && method === 'POST') {
+		// 4. Config (local-only echo)
+		if (path === '/api/config' && method === 'POST') {
 			return jsonResponse({ status: 'success', demo: true });
 		}
 

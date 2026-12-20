@@ -6,6 +6,16 @@ import sys
 
 ROOT_DIR = os.path.abspath(os.path.join(SPECPATH, ".."))
 IS_SERVER = os.environ.get("UPNEXT_BUILD_SERVER") == "1"
+NO_TRAY = os.environ.get("UPNEXT_BUILD_NO_TRAY") == "1"
+
+RUNTIME_HOOKS = []
+if NO_TRAY:
+    _hook_dir = os.path.join(ROOT_DIR, "build")
+    os.makedirs(_hook_dir, exist_ok=True)
+    _hook_path = os.path.join(_hook_dir, "rthook_disable_tray.py")
+    with open(_hook_path, "w", encoding="utf-8") as _fh:
+        _fh.write('import os\nos.environ.setdefault("UPNEXT_DISABLE_TRAY", "1")\n')
+    RUNTIME_HOOKS.append(_hook_path)
 
 APP_NAME = "UpNext-server" if IS_SERVER else "UpNext"
 ENTRY_SCRIPT = os.path.join(ROOT_DIR, "scripts", "run.py")
@@ -55,7 +65,7 @@ a = Analysis(
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=RUNTIME_HOOKS,
     excludes=EXCLUDES,
     noarchive=False,
     optimize=0,
@@ -72,7 +82,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
     console=IS_SERVER,

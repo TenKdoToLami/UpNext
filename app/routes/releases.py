@@ -6,7 +6,7 @@ from typing import Any, Dict, Tuple
 
 from flask import Blueprint, Response, jsonify, request
 from sqlalchemy import and_, func, or_
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, load_only, noload
 
 from app.database import db
 from app.models import MediaItem, MediaRelease
@@ -42,6 +42,17 @@ def _serialize_release(
     else:
         payload["item"] = None
     return payload
+
+
+def _item_load_options(include_rating: bool = False):
+    """Avoid fetching unused columns/joins when serializing releases."""
+    opts = [
+        load_only(MediaItem.id, MediaItem.title, MediaItem.type, MediaItem.updated_at),
+        noload(MediaItem.metadata_info),
+    ]
+    if not include_rating:
+        opts.append(noload(MediaItem.user_data))
+    return joinedload(MediaRelease.item).options(*opts)
 
 
 def _tracked_filter():
@@ -106,7 +117,7 @@ def get_releases() -> Tuple[Response, int]:
 
         stmt = (
             db.select(MediaRelease)
-            .options(joinedload(MediaRelease.item))
+            .options(_item_load_options(include_rating=False))
             .where(MediaRelease.date >= from_date, MediaRelease.date <= to_date)
             .order_by(MediaRelease.date.asc(), MediaRelease.release_time.asc())
         )
@@ -143,13 +154,13 @@ def get_upcoming_releases() -> Tuple[Response, int]:
 
         overdue_stmt = (
             db.select(MediaRelease)
-            .options(joinedload(MediaRelease.item))
+            .options(_item_load_options(include_rating=True))
             .where(_overdue_predicate(today, now_time), _tracked_filter())
             .order_by(MediaRelease.date.asc(), MediaRelease.release_time.asc())
         )
         future_stmt = (
             db.select(MediaRelease)
-            .options(joinedload(MediaRelease.item))
+            .options(_item_load_options(include_rating=True))
             .where(_future_predicate(today, now_time), _tracked_filter())
             .order_by(MediaRelease.date.asc(), MediaRelease.release_time.asc())
             .offset(offset)
@@ -192,7 +203,7 @@ def get_overdue_releases() -> Tuple[Response, int]:
 
         items_stmt = (
             db.select(MediaRelease)
-            .options(joinedload(MediaRelease.item))
+            .options(_item_load_options(include_rating=False))
             .where(*where_clauses)
             .order_by(MediaRelease.date.desc(), MediaRelease.release_time.desc())
             .limit(limit)

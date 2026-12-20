@@ -170,7 +170,7 @@ export async function checkDatabaseSelection(forceRender = false) {
 				}
 				return `
 				<div class="group relative flex items-center justify-between gap-3 w-full p-2 pr-2 rounded-2xl bg-white dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-					<button onclick="window.handleRemoteDbSelect('${escapeAttr(srv.id)}', '${escapeAttr(srv.remote_db || '')}', this)"
+					<button type="button" data-db-action="select-remote" data-remote-id="${escapeAttr(srv.id)}" data-remote-db="${escapeAttr(srv.remote_db || '')}"
 						class="flex-grow text-left px-4 py-3 flex items-center gap-4 relative z-10 min-w-0">
 						<div class="icon-container w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-900 flex-shrink-0 flex items-center justify-center text-zinc-400">
 							<i data-lucide="server" class="w-5 h-5"></i>
@@ -184,7 +184,7 @@ export async function checkDatabaseSelection(forceRender = false) {
 						</div>
 					</button>
 					${canManageRemote ? `
-						<button onclick="window.handleRemoveRemoteDb('${escapeAttr(srv.id)}', '${escapeAttr(serverLabel)}')"
+						<button type="button" data-db-action="remove-remote" data-remote-id="${escapeAttr(srv.id)}" data-remote-label="${escapeAttr(serverLabel)}"
 							class="p-2 mr-2 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
 							title="Unlink Remote Server">
 							<i data-lucide="unlink" class="w-4 h-4"></i>
@@ -200,7 +200,7 @@ export async function checkDatabaseSelection(forceRender = false) {
 					&& activeRemoteDb === dbName;
 				return `
 				<div class="group relative flex items-center justify-between gap-3 w-full p-2 pr-2 rounded-2xl bg-white dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 dark:hover:border-indigo-500 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 overflow-hidden">
-					<button onclick="window.handleRemoteDbSelect('${escapeAttr(srv.id)}', '${escapeAttr(dbName)}', this)"
+					<button type="button" data-db-action="select-remote" data-remote-id="${escapeAttr(srv.id)}" data-remote-db="${escapeAttr(dbName)}"
 						class="flex-grow text-left px-4 py-3 flex items-center gap-4 relative z-10 min-w-0">
 						<div class="icon-container w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 flex-shrink-0 flex items-center justify-center text-indigo-500 group-hover:bg-indigo-500 group-hover:text-white transition-colors">
 							<i data-lucide="database" class="w-5 h-5"></i>
@@ -230,7 +230,7 @@ export async function checkDatabaseSelection(forceRender = false) {
 		const linkedServersBar = (remoteServers.length > 0 && canManageRemote) ? `
 			<div class="flex flex-wrap items-center justify-center gap-1.5 pt-1">
 				${remoteServers.map((srv) => `
-					<button type="button" onclick="window.handleRemoveRemoteDb('${escapeAttr(srv.id)}', '${escapeAttr(srv.name || srv.url)}')"
+					<button type="button" data-db-action="remove-remote" data-remote-id="${escapeAttr(srv.id)}" data-remote-label="${escapeAttr(srv.name || srv.url)}"
 						class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800/80 text-zinc-500 dark:text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 border border-zinc-200 dark:border-zinc-700/60 transition-colors"
 						title="Unlink remote server ${escapeAttr(srv.url)}">
 						<i data-lucide="server" class="w-3 h-3"></i>
@@ -245,7 +245,7 @@ export async function checkDatabaseSelection(forceRender = false) {
 			const isActive = activeSource.type !== 'remote' && db === active;
 			return `
 			<div class="group relative flex items-center justify-between gap-3 w-full p-2 pr-2 rounded-2xl bg-white dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 dark:hover:border-indigo-500 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 overflow-hidden">
-				<button onclick="window.handleDbSelect('${escapeAttr(db)}', this)"
+				<button type="button" data-db-action="select-local" data-db-name="${escapeAttr(db)}"
 					class="flex-grow text-left px-4 py-3 flex items-center gap-4 relative z-10">
 					<div class="icon-container w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-900 flex-shrink-0 flex items-center justify-center text-zinc-400 group-hover:text-indigo-500 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-500/10 transition-colors">
 						<i data-lucide="database" class="w-5 h-5"></i>
@@ -262,7 +262,7 @@ export async function checkDatabaseSelection(forceRender = false) {
 							<i data-lucide="check" class="w-3 h-3"></i> Active
 						</span>
 					` : `
-						<button onclick="window.handleDeleteDb('${escapeAttr(db)}')"
+						<button type="button" data-db-action="delete-local" data-db-name="${escapeAttr(db)}"
 							class="p-2 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors opacity-0 group-hover:opacity-100"
 							title="Delete Library">
 							<i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -275,6 +275,23 @@ export async function checkDatabaseSelection(forceRender = false) {
 		}).join('');
 
 		container.innerHTML = alertBannerHtml + localHtml + remoteHtml + linkedServersBar;
+		if (!container.dataset.dbDelegated) {
+			container.dataset.dbDelegated = '1';
+			container.addEventListener('click', (evt) => {
+				const btn = evt.target.closest('button[data-db-action]');
+				if (!btn || !container.contains(btn)) return;
+				const action = btn.dataset.dbAction;
+				if (action === 'select-local') {
+					window.handleDbSelect?.(btn.dataset.dbName, btn);
+				} else if (action === 'delete-local') {
+					window.handleDeleteDb?.(btn.dataset.dbName);
+				} else if (action === 'select-remote') {
+					window.handleRemoteDbSelect?.(btn.dataset.remoteId, btn.dataset.remoteDb || '', btn);
+				} else if (action === 'remove-remote') {
+					window.handleRemoveRemoteDb?.(btn.dataset.remoteId, btn.dataset.remoteLabel || '');
+				}
+			});
+		}
 
 		footer.innerHTML = `
 			<button type="button" onclick="window.refreshDatabaseSelection(this)"

@@ -92,6 +92,30 @@ export function renderMonthView() {
 
 	grid.innerHTML = html;
 	initializeCarousels();
+	if (!grid.dataset.calendarDelegated) {
+		grid.dataset.calendarDelegated = '1';
+		grid.addEventListener('click', (evt) => {
+			const dot = evt.target.closest('.carousel-dot');
+			if (dot && grid.contains(dot)) {
+				evt.stopPropagation();
+				const carousel = dot.closest('[id^="carousel-"]');
+				const idx = parseInt(dot.dataset.dotIndex, 10);
+				if (carousel && !Number.isNaN(idx)) handleCarouselDotClick(carousel.id, idx);
+				return;
+			}
+			const cell = evt.target.closest('.calendar-day-cell[data-date]');
+			if (cell && grid.contains(cell)) {
+				evt.stopPropagation();
+				window.showDayDetail?.(cell.dataset.date);
+			}
+		});
+		grid.addEventListener('wheel', (evt) => {
+			const carousel = evt.target.closest('[id^="carousel-"]');
+			if (carousel && grid.contains(carousel)) {
+				handleCarouselWheel(evt, carousel.id);
+			}
+		}, { passive: false });
+	}
 	safeCreateIcons(grid);
 }
 
@@ -118,8 +142,7 @@ function renderDayCell(day, dateStr, releases, isOtherMonth, isToday) {
 			<div class="absolute inset-0 w-full h-full overflow-hidden flex items-center justify-center pointer-events-none"
 				id="${carouselId}"
 				data-carousel-index="0"
-				data-carousel-total="${releases.length}"
-				onwheel="handleCarouselWheel(event, '${carouselId}')">
+				data-carousel-total="${releases.length}">
 				<div class="relative w-full h-full flex items-center justify-center" style="perspective: 400px;">
 					${releases.map((r, index) => {
 			const theme = getTypeTheme(r.item?.type);
@@ -151,8 +174,7 @@ function renderDayCell(day, dateStr, releases, isOtherMonth, isToday) {
 					<div class="absolute bottom-1 left-1/2 -translate-x-1/2 z-[70] flex gap-1 pointer-events-auto">
 						${releases.map((_, i) => `
 							<div class="carousel-dot w-1.5 h-1.5 rounded-full bg-white/40 transition-all cursor-pointer hover:bg-white/70"
-								data-dot-index="${i}"
-								onclick="event.stopPropagation(); handleCarouselDotClick('${carouselId}', ${i})"></div>
+								data-dot-index="${i}"></div>
 						`).join('')}
 					</div>` : ''}
 			</div>
@@ -160,7 +182,7 @@ function renderDayCell(day, dateStr, releases, isOtherMonth, isToday) {
 	}
 
 	return `
-		<div onclick="event.stopPropagation(); showDayDetail('${escapeAttr(dateStr)}')"
+		<div data-date="${escapeAttr(dateStr)}"
 			class="calendar-day-cell aspect-square rounded-xl flex flex-col items-stretch justify-start overflow-hidden transition-all relative group/cell cursor-pointer
 				${isOtherMonth ? 'bg-zinc-50 dark:bg-zinc-900/30' : 'bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800'}
 				${isToday ? 'ring-2 ring-emerald-500 ring-offset-2 dark:ring-offset-zinc-950' : ''}">
@@ -338,6 +360,25 @@ export function renderUpcomingView() {
 
 		html += '<div id="upcomingEndTrigger" class="w-4 h-full shrink-0"></div>';
 		list.innerHTML = html;
+		if (!list.dataset.upcomingDelegated) {
+			list.dataset.upcomingDelegated = '1';
+			list.addEventListener('click', (evt) => {
+				const btn = evt.target.closest('button[data-rel-action]');
+				if (btn && list.contains(btn)) {
+					evt.stopPropagation();
+					const action = btn.dataset.relAction;
+					const relId = btn.dataset.releaseId;
+					if (action === 'toggle-seen') window.toggleReleaseSeen?.(relId, btn.dataset.isTracked === '1');
+					else if (action === 'edit') window.prepareEditEvent?.(relId);
+					else if (action === 'delete') window.deleteRelease?.(relId);
+					return;
+				}
+				const card = evt.target.closest('[data-item-id]');
+				if (card && list.contains(card) && card.dataset.itemId) {
+					window.openDetail?.(card.dataset.itemId);
+				}
+			});
+		}
 		safeCreateIcons(list);
 	} catch (e) {
 		console.error('Critical error in renderUpcomingView:', e);
@@ -364,7 +405,7 @@ function renderUpcomingItem(release) {
 	const safeReleaseId = escapeAttr(release.id);
 
 	return `
-		<div class="flex flex-col gap-3 shrink-0 group snap-start cursor-pointer mb-2 relative" ${cardWidthStyle} onclick="${safeItemId ? `window.openDetail('${safeItemId}')` : ''}">
+		<div class="flex flex-col gap-3 shrink-0 group snap-start cursor-pointer mb-2 relative" ${cardWidthStyle} ${safeItemId ? `data-item-id="${safeItemId}"` : ''}>
 			<div class="flex items-baseline gap-2 px-1">
 				<span class="text-4xl font-bold text-zinc-900 dark:text-white">${dayStr}</span>
 				<div class="flex flex-col leading-none">
@@ -396,19 +437,19 @@ function renderUpcomingItem(release) {
 				</div>
 
 				<div class="hidden lg:flex absolute inset-0 bg-black/90 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity flex-col z-20">
-					<button onclick="event.stopPropagation(); toggleReleaseSeen('${safeReleaseId}', ${isTracked})"
+					<button type="button" data-rel-action="toggle-seen" data-release-id="${safeReleaseId}" data-is-tracked="${isTracked ? '1' : '0'}"
 						class="flex-1 w-full flex items-center justify-center gap-2 hover:bg-emerald-500/20 text-white transition-colors group/btn border-b border-white/10"
 						title="${isTracked ? 'Mark as Seen' : 'Mark as Unseen'}">
 						<i data-lucide="${isTracked ? 'eye-off' : 'eye'}" class="w-4 h-4 group-hover/btn:scale-110 transition-transform"></i>
 						<span class="font-bold text-[10px] uppercase tracking-wider">${isTracked ? 'Mark Seen' : 'Mark Unseen'}</span>
 					</button>
-					<button onclick="event.stopPropagation(); prepareEditEvent('${safeReleaseId}')"
+					<button type="button" data-rel-action="edit" data-release-id="${safeReleaseId}"
 						class="flex-1 w-full flex items-center justify-center gap-2 hover:bg-indigo-500/20 text-white transition-colors group/btn border-b border-white/10"
 						title="Edit Release">
 						<i data-lucide="edit-2" class="w-4 h-4 group-hover/btn:scale-110 transition-transform"></i>
 						<span class="font-bold text-[10px] uppercase tracking-wider">Edit</span>
 					</button>
-					<button onclick="event.stopPropagation(); deleteRelease('${safeReleaseId}')"
+					<button type="button" data-rel-action="delete" data-release-id="${safeReleaseId}"
 						class="flex-1 w-full flex items-center justify-center gap-2 hover:bg-red-500/20 text-white transition-colors group/btn"
 						title="Delete Release">
 						<i data-lucide="trash-2" class="w-4 h-4 group-hover/btn:scale-110 transition-transform"></i>
@@ -418,15 +459,15 @@ function renderUpcomingItem(release) {
 			</div>
 
 			<div class="flex lg:hidden items-center gap-1.5 pt-0.5">
-				<button type="button" onclick="event.stopPropagation(); toggleReleaseSeen('${safeReleaseId}', ${isTracked})"
+				<button type="button" data-rel-action="toggle-seen" data-release-id="${safeReleaseId}" data-is-tracked="${isTracked ? '1' : '0'}"
 					class="flex-1 min-h-[38px] rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center gap-1 text-[11px] font-bold active:scale-95 transition-all">
 					<i data-lucide="${isTracked ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i> ${isTracked ? 'Seen' : 'Unseen'}
 				</button>
-				<button type="button" onclick="event.stopPropagation(); prepareEditEvent('${safeReleaseId}')"
+				<button type="button" data-rel-action="edit" data-release-id="${safeReleaseId}"
 					class="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center active:scale-95 transition-all" aria-label="Edit Release">
 					<i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
 				</button>
-				<button type="button" onclick="event.stopPropagation(); deleteRelease('${safeReleaseId}')"
+				<button type="button" data-rel-action="delete" data-release-id="${safeReleaseId}"
 					class="min-h-[38px] px-3 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center active:scale-95 transition-all" aria-label="Delete Release">
 					<i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
 				</button>
@@ -469,6 +510,25 @@ export function renderDayDetailPanel(dateStr) {
 	panel.classList.remove('hidden');
 	requestAnimationFrame(() => panel.classList.remove('translate-x-full'));
 	calendarState.selectedDay = dateStr;
+	if (!content.dataset.dayDelegated) {
+		content.dataset.dayDelegated = '1';
+		content.addEventListener('click', (evt) => {
+			const btn = evt.target.closest('button[data-day-action]');
+			if (btn && content.contains(btn)) {
+				evt.stopPropagation();
+				const action = btn.dataset.dayAction;
+				if (action === 'delete') window.deleteRelease?.(btn.dataset.releaseId);
+				else if (action === 'edit') window.prepareEditEvent?.(btn.dataset.releaseId);
+				else if (action === 'toggle-seen') window.toggleReleaseSeen?.(btn.dataset.releaseId, btn.dataset.isTracked === '1');
+				else if (action === 'detail') window.openDetail?.(btn.dataset.itemId);
+				return;
+			}
+			const row = evt.target.closest('.release-item[data-release-id]');
+			if (row && content.contains(row)) {
+				window.handleReleaseClick?.(row, row.dataset.releaseId, row.dataset.itemId || '');
+			}
+		});
+	}
 	safeCreateIcons(panel);
 }
 
@@ -483,7 +543,7 @@ function renderDayDetailItem(release) {
 
 	return `
 		<div class="release-item flex gap-3 p-3 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer group relative border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700/50 ${theme.expanded}"
-			onclick="handleReleaseClick(this, '${safeReleaseId}', '${safeItemId}')">
+			data-release-id="${safeReleaseId}" data-item-id="${safeItemId}">
 			<div class="w-16 h-24 rounded-lg overflow-hidden border-2 ${theme.border} shrink-0 relative">
 				${(() => {
 			const resolvedCover = resolveCoverUrl(item?.coverUrl);
@@ -525,24 +585,24 @@ function renderDayDetailItem(release) {
 				</div>
 
 				<div class="flex items-center gap-2 mt-3 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 group-[.is-expanded]:opacity-100 transition-opacity">
-					<button onclick="event.stopPropagation(); deleteRelease('${safeReleaseId}')"
+					<button type="button" data-day-action="delete" data-release-id="${safeReleaseId}"
 						class="p-1.5 rounded-md hover:bg-red-50 dark:hover:bg-red-900/20 text-zinc-400 hover:text-red-500 transition-colors"
 						title="Delete from Calendar">
 						<i data-lucide="trash-2" class="w-4 h-4"></i>
 					</button>
-					<button onclick="event.stopPropagation(); prepareEditEvent('${safeReleaseId}')"
+					<button type="button" data-day-action="edit" data-release-id="${safeReleaseId}"
 						class="p-1.5 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-900/20 text-zinc-400 hover:text-indigo-500 transition-colors"
 						title="Edit Release">
 						<i data-lucide="edit-2" class="w-4 h-4"></i>
 					</button>
-					<button onclick="event.stopPropagation(); toggleReleaseSeen('${safeReleaseId}', ${isTracked})"
+					<button type="button" data-day-action="toggle-seen" data-release-id="${safeReleaseId}" data-is-tracked="${isTracked ? '1' : '0'}"
 						class="p-1.5 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-900/20 text-zinc-400 ${isTracked ? 'hover:text-emerald-500' : 'text-emerald-500'} transition-colors"
 						title="${isTracked ? 'Mark as Seen' : 'Mark as Unseen'}">
 						<i data-lucide="${isTracked ? 'eye' : 'eye-off'}" class="w-4 h-4"></i>
 					</button>
 					<div class="flex-1"></div>
 					${safeItemId ? `
-					<button onclick="event.stopPropagation(); window.openDetail('${safeItemId}')"
+					<button type="button" data-day-action="detail" data-item-id="${safeItemId}"
 						class="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-opacity opacity-0 group-hover:opacity-100 group-[.is-expanded]:opacity-100"
 						title="View Details">
 						<i data-lucide="info" class="w-4 h-4"></i>

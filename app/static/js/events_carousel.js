@@ -7,8 +7,18 @@ import { formatLocalIsoDate, parseLocalDate } from './format_utils.js';
  * @param {string} itemId - The ID of the item.
  * @param {HTMLElement} container - The container to render into.
  */
+let _activeEventsController = null;
+let _activeEventsToken = 0;
+
 export async function loadItemEvents(itemId, container) {
     if (!container || !itemId) return;
+
+    if (_activeEventsController) {
+        _activeEventsController.abort();
+    }
+    const controller = new AbortController();
+    _activeEventsController = controller;
+    const token = ++_activeEventsToken;
 
     try {
         const today = formatLocalIsoDate(new Date());
@@ -17,10 +27,13 @@ export async function loadItemEvents(itemId, container) {
         nextYear.setFullYear(nextYear.getFullYear() + 1);
         const toDate = formatLocalIsoDate(nextYear);
 
-        const response = await fetch(`/api/releases?item_id=${encodeURIComponent(itemId)}&from=${today}&to=${toDate}`);
-        if (!response.ok) return;
+        const response = await fetch(`/api/releases?item_id=${encodeURIComponent(itemId)}&from=${today}&to=${toDate}`, {
+            signal: controller.signal
+        });
+        if (!response.ok || token !== _activeEventsToken) return;
 
         const releases = await response.json();
+        if (token !== _activeEventsToken) return;
         if (!Array.isArray(releases) || releases.length === 0) {
             container.classList.add('hidden'); // Hide if no events
             return;
@@ -30,6 +43,7 @@ export async function loadItemEvents(itemId, container) {
         container.classList.remove('hidden');
 
     } catch (e) {
+        if (e.name === 'AbortError') return;
         console.error('Error loading item events:', e);
         container.classList.add('hidden');
     }

@@ -117,31 +117,52 @@ function toggleEditorUI(showEditor) {
 }
 
 /**
- * Sets up the canvas and event listeners.
+ * Sets up the canvas and event listeners (idempotent across repeated opens).
  */
-function setupCanvas() {
-	editorState.canvas = document.getElementById('editorCanvas');
-	if (!editorState.canvas) return;
+let _editorBoundCanvas = null;
+let _editorResizeBound = false;
 
-	editorState.ctx = editorState.canvas.getContext('2d');
+function setupCanvas() {
+	const canvas = document.getElementById('editorCanvas');
+	if (!canvas) return;
+	editorState.canvas = canvas;
+	editorState.ctx = canvas.getContext('2d');
 
 	// Sizing
 	resizeCanvas();
-	window.addEventListener('resize', resizeCanvas);
+	if (!_editorResizeBound) {
+		window.addEventListener('resize', resizeCanvas);
+		_editorResizeBound = true;
+	}
 
-	// Mouse Events
-	editorState.canvas.addEventListener('mousedown', onPointerDown);
-	editorState.canvas.addEventListener('mousemove', onPointerMove);
-	editorState.canvas.addEventListener('mouseup', onPointerUp);
-	editorState.canvas.addEventListener('mouseleave', onPointerUp);
+	if (_editorBoundCanvas !== canvas) {
+		if (_editorBoundCanvas) {
+			_editorBoundCanvas.removeEventListener('mousedown', onPointerDown);
+			_editorBoundCanvas.removeEventListener('mousemove', onPointerMove);
+			_editorBoundCanvas.removeEventListener('mouseup', onPointerUp);
+			_editorBoundCanvas.removeEventListener('mouseleave', onPointerUp);
+			_editorBoundCanvas.removeEventListener('touchstart', onPointerDown);
+			_editorBoundCanvas.removeEventListener('touchmove', onPointerMove);
+			_editorBoundCanvas.removeEventListener('touchend', onPointerUp);
+			_editorBoundCanvas.removeEventListener('wheel', onWheel);
+		}
 
-	// Touch Events
-	editorState.canvas.addEventListener('touchstart', onPointerDown, { passive: false });
-	editorState.canvas.addEventListener('touchmove', onPointerMove, { passive: false });
-	editorState.canvas.addEventListener('touchend', onPointerUp);
+		// Mouse Events
+		canvas.addEventListener('mousedown', onPointerDown);
+		canvas.addEventListener('mousemove', onPointerMove);
+		canvas.addEventListener('mouseup', onPointerUp);
+		canvas.addEventListener('mouseleave', onPointerUp);
 
-	// Zoom (Wheel)
-	editorState.canvas.addEventListener('wheel', onWheel, { passive: false });
+		// Touch Events
+		canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+		canvas.addEventListener('touchmove', onPointerMove, { passive: false });
+		canvas.addEventListener('touchend', onPointerUp);
+
+		// Zoom (Wheel)
+		canvas.addEventListener('wheel', onWheel, { passive: false });
+
+		_editorBoundCanvas = canvas;
+	}
 
 	// Reset State
 	editorState.imgX = 0;

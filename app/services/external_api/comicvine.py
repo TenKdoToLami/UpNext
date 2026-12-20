@@ -2,17 +2,16 @@
 
 import logging
 import threading
-import time
 from typing import Any, Dict, List, Optional
 
 from app.utils.security import sanitize_external_id
 
-from .base import BaseAPIClient
+from .base import BaseAPIClient, pace_rate_limit
 
 logger = logging.getLogger(__name__)
 
 _RATE_LOCK = threading.Lock()
-_last_comicvine_request = 0.0
+_last_comicvine_request = [0.0]
 _COMICVINE_MIN_INTERVAL = 1.0
 
 
@@ -26,13 +25,7 @@ class ComicVineClient(BaseAPIClient):
         self.api_key = api_key
 
     def _rate_limit(self) -> None:
-        global _last_comicvine_request
-        with _RATE_LOCK:
-            now = time.monotonic()
-            elapsed = now - _last_comicvine_request
-            if elapsed < _COMICVINE_MIN_INTERVAL:
-                time.sleep(_COMICVINE_MIN_INTERVAL - elapsed)
-            _last_comicvine_request = time.monotonic()
+        pace_rate_limit(_RATE_LOCK, _last_comicvine_request, _COMICVINE_MIN_INTERVAL)
 
     def _request(
         self, endpoint: str, params: Optional[Dict[str, Any]] = None
@@ -112,6 +105,7 @@ class ComicVineClient(BaseAPIClient):
             "id": safe_id,
             "source": "comicvine",
             "title": item.get("name") or "Unknown",
+            "alternate_titles": [],
             "cover_url": image_data.get("original_url") or image_data.get("medium_url"),
             "description": self.clean_html(desc_raw),
             "release_date": release_date,

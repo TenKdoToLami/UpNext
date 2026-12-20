@@ -1,13 +1,10 @@
 """TVMaze REST API client for TV Series."""
 
-import logging
 from typing import Any, Dict, List, Optional
 
 from app.utils.security import sanitize_external_id
 
-from .base import BaseAPIClient
-
-logger = logging.getLogger(__name__)
+from .base import BaseAPIClient, safe_int
 
 
 class TVMazeClient(BaseAPIClient):
@@ -71,9 +68,10 @@ class TVMazeClient(BaseAPIClient):
             )
             if isinstance(all_eps, list):
                 for ep in all_eps:
-                    if isinstance(ep, dict) and ep.get("season") is not None:
-                        s_num = int(ep["season"])
-                        episode_counts[s_num] = episode_counts.get(s_num, 0) + 1
+                    if isinstance(ep, dict):
+                        s_num = safe_int(ep.get("season"))
+                        if s_num is not None:
+                            episode_counts[s_num] = episode_counts.get(s_num, 0) + 1
 
         seasons_data = []
         total_episodes = 0
@@ -109,6 +107,3 @@ class TVMazeClient(BaseAPIClient):
             "episodes": total_episodes if total_episodes > 0 else None,
             "volumes": len(seasons_data) if seasons_data else None,
         }
-
-
-TVMazeAPI = TVMazeClient

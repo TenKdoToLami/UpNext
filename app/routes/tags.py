@@ -4,6 +4,7 @@ import logging
 import re
 
 from flask import Blueprint, jsonify, request
+from sqlalchemy.orm import load_only, noload
 
 from app.database import db
 from app.models import MediaItem, TagMeta
@@ -64,7 +65,18 @@ def delete_tag(name: str):
         if tag:
             db.session.delete(tag)
 
-        items = db.session.execute(db.select(MediaItem)).scalars().all()
+        items = (
+            db.session.execute(
+                db.select(MediaItem).options(
+                    load_only(MediaItem.id, MediaItem.tags),
+                    noload(MediaItem.cover),
+                    noload(MediaItem.user_data),
+                    noload(MediaItem.metadata_info),
+                )
+            )
+            .scalars()
+            .all()
+        )
         for item in items:
             if item.tags and name in item.tags:
                 item.tags = [t for t in item.tags if t != name]
@@ -108,7 +120,18 @@ def rename_tag():
         if old_tag:
             db.session.delete(old_tag)
 
-        items = db.session.execute(db.select(MediaItem)).scalars().all()
+        items = (
+            db.session.execute(
+                db.select(MediaItem).options(
+                    load_only(MediaItem.id, MediaItem.tags),
+                    noload(MediaItem.cover),
+                    noload(MediaItem.user_data),
+                    noload(MediaItem.metadata_info),
+                )
+            )
+            .scalars()
+            .all()
+        )
         for item in items:
             if item.tags and old_name in item.tags:
                 deduped = []

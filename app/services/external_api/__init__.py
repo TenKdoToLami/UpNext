@@ -160,10 +160,6 @@ class ExternalAPIService:
         logger.warning("Unknown source: %s", source)
         return None
 
-    def set_tmdb_api_key(self, api_key: str) -> None:
-        """Update the TMDB API key at runtime."""
-        self.update_keys(tmdb=api_key)
-
     def update_keys(self, **keys: Optional[str]) -> None:
         """Update one or more provider API keys at runtime."""
         if "tmdb" in keys:
@@ -172,3 +168,16 @@ class ExternalAPIService:
             self.googlebooks.api_key = keys["googlebooks"]
         if "comicvine" in keys:
             self.comicvine.api_key = keys["comicvine"]
+
+    def close(self) -> None:
+        """Close all underlying provider HTTP sessions."""
+        for client in (
+            self.anilist,
+            self.tmdb,
+            self.tvmaze,
+            self.openlibrary,
+            self.mangadex,
+            self.googlebooks,
+            self.comicvine,
+        ):
+            client.close()

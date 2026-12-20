@@ -11,9 +11,12 @@ from flask import Flask, request
 
 from app.build_config import ENABLE_TRAY
 from app.config import (
+    APP_VERSION,
     DATA_DIR,
     STATIC_DIR,
     TEMPLATE_DIR,
+    build_sqlite_uri,
+    extract_sqlite_path_from_uri,
     get_sqlite_db_path,
     list_available_databases,
 )
@@ -49,9 +52,10 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
     """
     app = Flask(__name__, template_folder=TEMPLATE_DIR, static_folder=STATIC_DIR)
     app.config.from_object("app.config")
-    app.config["APP_VERSION"] = "2.0.2"
+    app.config["APP_VERSION"] = APP_VERSION
     app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 86400
+    app.config["TRUST_PROXY_HEADERS"] = os.environ.get("UPNEXT_TRUST_PROXY") == "1"
     app.config["ASSET_VERSION"] = _compute_asset_version(STATIC_DIR)
 
     from app.config import get_data_dir as _resolve_data_dir
@@ -67,12 +71,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
         app.config["DATA_DIR"] = env_data_dir
         db_path = get_sqlite_db_path(data_dir=env_data_dir)
         app.config["SQLITE_DB_PATH"] = db_path
-        if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
-            app.config["SQLALCHEMY_DATABASE_URI"] = (
-                f"sqlite:///file:{db_path}?mode=ro&immutable=1&uri=true"
-            )
-        else:
-            app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{db_path}"
+        app.config["SQLALCHEMY_DATABASE_URI"] = build_sqlite_uri(db_path)
 
     data_dir = str(app.config.get("DATA_DIR") or DATA_DIR)
     os.makedirs(data_dir, exist_ok=True)
@@ -83,10 +82,13 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
 
     @app.context_processor
     def inject_globals():
-        asset_v = _compute_asset_version(STATIC_DIR)
-        app.config["ASSET_VERSION"] = asset_v
+        if app.debug:
+            asset_v = _compute_asset_version(STATIC_DIR)
+            app.config["ASSET_VERSION"] = asset_v
+        else:
+            asset_v = str(app.config.get("ASSET_VERSION") or "1")
         return dict(
-            APP_VERSION=app.config.get("APP_VERSION", "2.0.2"),
+            APP_VERSION=app.config.get("APP_VERSION", APP_VERSION),
             ASSET_VERSION=asset_v,
             ENABLE_TRAY=ENABLE_TRAY,
             IS_HEADLESS=os.environ.get("UPNEXT_HEADLESS") == "1",
@@ -122,7 +124,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
         ):
             raw_data = response.get_data()
             if len(raw_data) > 1024:
-                compressed = gzip.compress(raw_data, compresslevel=6)
+                compressed = gzip.compress(raw_data, compresslevel=4)
                 response.set_data(compressed)
                 response.headers["Content-Encoding"] = "gzip"
                 response.headers["Content-Length"] = str(len(compressed))
@@ -159,7 +161,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
     app.config["AVAILABLE_DBS"] = dbs
     db_uri = str(app.config.get("SQLALCHEMY_DATABASE_URI", ""))
     app.config["ACTIVE_DB"] = (
-        os.path.basename(db_uri.removeprefix("sqlite:///"))
+        os.path.basename(extract_sqlite_path_from_uri(db_uri))
         if db_uri.startswith("sqlite:///") and not db_uri.endswith(":memory:")
         else ":memory:"
     )

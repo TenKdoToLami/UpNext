@@ -30,10 +30,19 @@ class JsApi:
         self.quick_add_ref = quick_add_ref
 
     def save_app_config(self, key: str, value: Any) -> str:
-        """Persist a top-level configuration key/value pair."""
+        """Persist an allowed top-level configuration key/value pair."""
         from app.utils.config_manager import save_config
+        from app.utils.security import sanitize_db_filename
 
-        save_config({key: value})
+        if key in ("apiKeys", "remote_servers", "active_source"):
+            return "ERROR: Restricted configuration key"
+        if key == "last_db":
+            try:
+                value = sanitize_db_filename(value)
+            except ValueError as exc:
+                return f"ERROR: {exc}"
+        if not save_config({key: value}):
+            return "ERROR: Failed to save configuration"
         return "OK"
 
     def get_app_config(self) -> dict:
@@ -118,6 +127,7 @@ class JsApi:
 
     def copy_to_clipboard(self, text: str) -> bool:
         """Write Unicode text to the system clipboard safely across OSes."""
+        process = None
         try:
             if sys.platform == "win32":
                 creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -152,6 +162,11 @@ class JsApi:
                     )
                     process.communicate(input=text, timeout=5)
                     return process.returncode == 0
+        except subprocess.TimeoutExpired:
+            if process is not None:
+                process.kill()
+                process.communicate()
+            logger.error("Clipboard copy command timed out")
         except Exception as exc:
             logger.error("Failed to copy to clipboard via bridge: %s", exc)
         return False

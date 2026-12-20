@@ -105,6 +105,13 @@ def create_tray_menu(
         webbrowser.open(target_url)
 
     def on_exit(icon, item) -> None:
+        try:
+            from app.database import db
+
+            db.session.remove()
+            db.engine.dispose()
+        except Exception:
+            pass
         remove_lock_file()
         if icon:
             try:

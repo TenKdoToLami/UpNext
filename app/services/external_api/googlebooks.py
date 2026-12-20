@@ -1,13 +1,10 @@
 """Google Books REST API client for Books."""
 
-import logging
 from typing import Any, Dict, List, Optional
 
 from app.utils.security import sanitize_external_id
 
 from .base import BaseAPIClient
-
-logger = logging.getLogger(__name__)
 
 
 class GoogleBooksClient(BaseAPIClient):

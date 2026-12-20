@@ -14,8 +14,7 @@ export const calendarState = {
 	selectedDay: null,
 	selectedMediaItem: null,
 	searchTimeout: null,
-	currentEditingId: null,
-	cellScrollState: {}
+	currentEditingId: null
 };
 
 /**
@@ -109,11 +108,18 @@ export function getReleasesForDate(dateStr) {
 		.sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
 }
 
+let _monthFetchController = null;
+let _upcomingFetchController = null;
+
 /**
  * Loads releases visible around the currently selected month.
  * @returns {Promise<Array>}
  */
 export async function loadReleasesForMonth() {
+	if (_monthFetchController) _monthFetchController.abort();
+	const controller = new AbortController();
+	_monthFetchController = controller;
+
 	const year = calendarState.currentYear;
 	const month = calendarState.currentMonth;
 
@@ -128,13 +134,13 @@ export async function loadReleasesForMonth() {
 	const fromStr = formatLocalIsoDate(from);
 	const toStr = formatLocalIsoDate(to);
 
-	const controller = new AbortController();
 	const timeoutId = setTimeout(() => controller.abort(), 5000);
 
 	try {
 		const response = await fetch(`/api/releases?from=${fromStr}&to=${toStr}&t=${Date.now()}`, {
 			signal: controller.signal
 		});
+		if (_monthFetchController !== controller) return calendarState.releases;
 		if (response.ok) {
 			calendarState.releases = await response.json();
 		} else {
@@ -142,10 +148,14 @@ export async function loadReleasesForMonth() {
 			calendarState.releases = [];
 		}
 	} catch (error) {
+		if (error.name === 'AbortError' && _monthFetchController !== controller) {
+			return calendarState.releases;
+		}
 		console.error(error.name === 'AbortError' ? 'Calendar fetch timed out' : 'Failed to load releases:', error);
 		calendarState.releases = [];
 	} finally {
 		clearTimeout(timeoutId);
+		if (_monthFetchController === controller) _monthFetchController = null;
 	}
 
 	return calendarState.releases;
@@ -156,12 +166,22 @@ export async function loadReleasesForMonth() {
  * @returns {Promise<Array>}
  */
 export async function loadUpcomingReleases() {
+	if (_upcomingFetchController) _upcomingFetchController.abort();
+	const controller = new AbortController();
+	_upcomingFetchController = controller;
+
 	try {
-		const response = await fetch(`/api/releases/upcoming?limit=50&t=${Date.now()}`);
+		const response = await fetch(`/api/releases/upcoming?limit=50&t=${Date.now()}`, {
+			signal: controller.signal
+		});
+		if (_upcomingFetchController !== controller) return calendarState.releases;
 		calendarState.releases = response.ok ? await response.json() : [];
 	} catch (error) {
+		if (error.name === 'AbortError') return calendarState.releases;
 		console.error('Failed to load upcoming releases:', error);
 		calendarState.releases = [];
+	} finally {
+		if (_upcomingFetchController === controller) _upcomingFetchController = null;
 	}
 
 	return calendarState.releases;

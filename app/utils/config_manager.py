@@ -46,30 +46,40 @@ def _deep_merge_dicts(base: Dict[str, Any], updates: Dict[str, Any]) -> Dict[str
     return merged
 
 
+def _read_config_checked(data_dir: Optional[str] = None) -> Tuple[Dict[str, Any], bool]:
+    """Read ``config.json`` returning ``(data, ok)`` so corrupt files are not wiped."""
+    config_file = _get_config_file(data_dir)
+    if not os.path.exists(config_file):
+        return {}, True
+    try:
+        with open(config_file, "r", encoding="utf-8") as handle:
+            loaded = json.load(handle)
+        if isinstance(loaded, dict):
+            return loaded, True
+        logger.error("Config file root is not a JSON object: %s", config_file)
+        return {}, False
+    except Exception as exc:
+        logger.error("Failed to load config: %s", exc)
+        return {}, False
+
+
 def load_config(data_dir: Optional[str] = None) -> Dict[str, Any]:
     """
     Load persistent configuration from ``config.json``.
 
     Returns an empty dictionary if the file does not exist or cannot be parsed.
     """
-    config_file = _get_config_file(data_dir)
     with _CONFIG_LOCK:
-        if not os.path.exists(config_file):
-            return {}
-        try:
-            with open(config_file, "r", encoding="utf-8") as handle:
-                loaded = json.load(handle)
-            return loaded if isinstance(loaded, dict) else {}
-        except Exception as exc:
-            logger.error("Failed to load config: %s", exc)
-            return {}
+        data, _ok = _read_config_checked(data_dir)
+        return data
 
 
 def save_config(new_data: Dict[str, Any], data_dir: Optional[str] = None) -> bool:
     """
     Merge ``new_data`` into ``config.json`` atomically using UTF-8 encoding.
 
-    Returns ``True`` when the configuration is written successfully.
+    Refuses to overwrite an existing unparseable ``config.json`` so user API keys
+    and settings are never silently wiped. Returns ``True`` on success.
     """
     if not isinstance(new_data, dict):
         raise ValueError("Configuration payload must be a JSON object")
@@ -81,7 +91,12 @@ def save_config(new_data: Dict[str, Any], data_dir: Optional[str] = None) -> boo
         tmp_path: Optional[str] = None
         try:
             os.makedirs(target_dir, exist_ok=True)
-            current_config = load_config(target_dir)
+            current_config, read_ok = _read_config_checked(target_dir)
+            if not read_ok:
+                logger.error(
+                    "Refusing to overwrite unreadable config file: %s", config_file
+                )
+                return False
             merged_config = _deep_merge_dicts(current_config, new_data)
 
             with tempfile.NamedTemporaryFile(

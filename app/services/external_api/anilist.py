@@ -2,15 +2,14 @@
 
 import logging
 import threading
-import time
 from typing import Any, Dict, List, Optional
 
-from .base import BaseAPIClient
+from .base import BaseAPIClient, pace_rate_limit, safe_int
 
 logger = logging.getLogger(__name__)
 
 _RATE_LOCK = threading.Lock()
-_last_anilist_request = 0.0
+_last_anilist_request = [0.0]
 ANILIST_MIN_INTERVAL = 1.0
 
 
@@ -113,14 +112,8 @@ class AniListClient(BaseAPIClient):
     """
 
     def _rate_limit(self) -> None:
-        """Enforce thread-safe AniList rate pacing using monotonic clock."""
-        global _last_anilist_request
-        with _RATE_LOCK:
-            now = time.monotonic()
-            elapsed = now - _last_anilist_request
-            if elapsed < ANILIST_MIN_INTERVAL:
-                time.sleep(ANILIST_MIN_INTERVAL - elapsed)
-            _last_anilist_request = time.monotonic()
+        """Enforce thread-safe AniList rate pacing without holding the lock while sleeping."""
+        pace_rate_limit(_RATE_LOCK, _last_anilist_request, ANILIST_MIN_INTERVAL)
 
     def _request(
         self, query: str, variables: Dict[str, Any]
@@ -241,10 +234,10 @@ class AniListClient(BaseAPIClient):
 
         start_date = item.get("startDate") or {}
         release_date = None
-        if start_date.get("year"):
-            year = int(start_date["year"])
-            month = int(start_date.get("month") or 1)
-            day = int(start_date.get("day") or 1)
+        year = safe_int(start_date.get("year"))
+        if year:
+            month = safe_int(start_date.get("month")) or 1
+            day = safe_int(start_date.get("day")) or 1
             release_date = f"{year:04d}-{month:02d}-{day:02d}"
 
         cover_img = item.get("coverImage") or {}

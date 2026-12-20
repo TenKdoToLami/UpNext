@@ -9,8 +9,8 @@ from typing import Optional, Tuple
 from urllib.parse import urljoin, urlparse
 
 import requests
-from flask import Flask, jsonify, request
-from PIL import Image, ImageOps
+from flask import Flask, current_app, has_app_context, jsonify, request
+from PIL import Image
 
 ALLOWED_IMAGE_MIMES = frozenset(
     {
@@ -169,7 +169,9 @@ def fetch_safe_external_image(
     and verifies the payload decodes as a permitted raster image format.
     """
     current_url = validate_public_http_url(url)
-    headers = {"User-Agent": "UpNext/1.3"}
+    from app.config import APP_VERSION
+
+    headers = {"User-Agent": f"UpNext/{APP_VERSION}"}
 
     for _ in range(max_redirects + 1):
         with requests.get(
@@ -191,11 +193,11 @@ def fetch_safe_external_image(
             content_length = resp.headers.get("Content-Length")
             if content_length:
                 try:
-                    if int(content_length) > max_bytes:
-                        raise ValueError("Remote image exceeds maximum allowed size")
-                except ValueError as exc:
-                    if "maximum" in str(exc):
-                        raise
+                    parsed_length = int(content_length)
+                except ValueError:
+                    parsed_length = None
+                if parsed_length is not None and parsed_length > max_bytes:
+                    raise ValueError("Remote image exceeds maximum allowed size")
 
             buffer = io.BytesIO()
             total = 0
@@ -215,7 +217,11 @@ def fetch_safe_external_image(
     try:
         with Image.open(io.BytesIO(raw_bytes)) as img:
             img_format = (img.format or "").upper()
-            ImageOps.exif_transpose(img).load()
+            if img.width * img.height > 40_000_000:
+                raise ValueError("Image dimensions exceed maximum allowed size")
+            img.verify()
+    except ValueError:
+        raise
     except Exception as exc:
         raise ValueError("Downloaded content is not a valid raster image") from exc
 
@@ -233,10 +239,18 @@ def _is_trusted_origin(header_value: Optional[str]) -> bool:
     parsed = urlparse(header_value)
     host = (parsed.hostname or "").lower()
     request_host = request.host.split(":")[0].lower()
-    forwarded_raw = (
-        (request.headers.get("X-Forwarded-Host") or "").split(",")[0].strip()
+    remote_addr = (request.remote_addr or "").strip().lower()
+    is_loopback_peer = remote_addr in _LOCALHOST_HOSTS
+    trust_proxy = bool(
+        is_loopback_peer
+        or (has_app_context() and current_app.config.get("TRUST_PROXY_HEADERS"))
     )
-    forwarded_host = forwarded_raw.split(":")[0].lower() if forwarded_raw else ""
+    forwarded_host = ""
+    if trust_proxy:
+        forwarded_raw = (
+            (request.headers.get("X-Forwarded-Host") or "").split(",")[0].strip()
+        )
+        forwarded_host = forwarded_raw.split(":")[0].lower() if forwarded_raw else ""
     return (
         host in _LOCALHOST_HOSTS
         or (bool(request_host) and host == request_host)

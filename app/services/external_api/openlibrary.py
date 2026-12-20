@@ -1,15 +1,30 @@
 """OpenLibrary REST API client for Books."""
 
-import logging
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional
 
+import requests
+
+from app.config import APP_VERSION
 from app.utils.security import sanitize_external_id
 
 from .base import BaseAPIClient
 
-logger = logging.getLogger(__name__)
+_PAGES_LABEL_RE = re.compile(r"\b(\d{1,5})\s*(?:p\.?|pages?)\b", re.I)
+_PAGES_FALLBACK_RE = re.compile(r"\b(\d{1,5})\b")
+_THREAD_LOCAL = threading.local()
+
+
+def _get_worker_session() -> requests.Session:
+    """Return a thread-local requests.Session for concurrent author fetches."""
+    sess = getattr(_THREAD_LOCAL, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        sess.headers.update({"User-Agent": f"UpNext/{APP_VERSION}"})
+        _THREAD_LOCAL.session = sess
+    return sess
 
 
 class OpenLibraryClient(BaseAPIClient):
@@ -42,6 +57,9 @@ class OpenLibraryClient(BaseAPIClient):
         for item in data.get("docs") or []:
             if not isinstance(item, dict):
                 continue
+            item_id = str(item.get("key") or "").replace("/works/", "").strip()
+            if not item_id:
+                continue
             cover_id = item.get("cover_i")
             cover_url = (
                 f"{self.COVERS_URL}/id/{cover_id}-L.jpg"
@@ -51,7 +69,7 @@ class OpenLibraryClient(BaseAPIClient):
 
             results.append(
                 {
-                    "id": str(item.get("key") or "").replace("/works/", ""),
+                    "id": item_id,
                     "source": "openlibrary",
                     "title": item.get("title") or "Unknown",
                     "cover_url": cover_url,
@@ -76,11 +94,17 @@ class OpenLibraryClient(BaseAPIClient):
             safe_author_id = sanitize_external_id(author_id)
         except ValueError:
             return None
-        author_data = self.request_json(
-            "GET", f"{self.WORKS_URL}/authors/{safe_author_id}.json"
-        )
-        if isinstance(author_data, dict):
-            return author_data.get("name")
+        try:
+            response = _get_worker_session().get(
+                f"{self.WORKS_URL}/authors/{safe_author_id}.json",
+                timeout=self.DEFAULT_TIMEOUT,
+            )
+            response.raise_for_status()
+            author_data = response.json()
+            if isinstance(author_data, dict):
+                return author_data.get("name")
+        except Exception:
+            return None
         return None
 
     def get_details(self, external_id: str) -> Optional[Dict[str, Any]]:
@@ -130,7 +154,10 @@ class OpenLibraryClient(BaseAPIClient):
         if isinstance(raw_pages, int):
             page_count = raw_pages
         elif isinstance(data.get("pagination"), str):
-            match = re.search(r"\b(\d{1,5})\b", data["pagination"])
+            pagination = data["pagination"]
+            match = _PAGES_LABEL_RE.search(pagination) or _PAGES_FALLBACK_RE.search(
+                pagination
+            )
             if match:
                 page_count = int(match.group(1))
 

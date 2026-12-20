@@ -1,13 +1,21 @@
 """MangaDex REST API client for Manga."""
 
-import logging
 from typing import Any, Dict, List, Optional
 
 from app.utils.security import sanitize_external_id
 
 from .base import BaseAPIClient
 
-logger = logging.getLogger(__name__)
+
+def _parse_positive_count(raw: Any) -> Optional[int]:
+    """Parse integer or decimal chapter/volume strings, rejecting zero or negatives."""
+    if raw is None or raw == "":
+        return None
+    try:
+        value = float(str(raw).strip())
+    except ValueError:
+        return None
+    return int(value) if value > 0 else None
 
 
 class MangaDexClient(BaseAPIClient):
@@ -136,12 +144,8 @@ class MangaDexClient(BaseAPIClient):
         year = self.extract_year(attrs.get("year"))
         release_date = f"{year:04d}-01-01" if year else None
 
-        chapters = None
-        if attrs.get("lastChapter") and str(attrs["lastChapter"]).isdigit():
-            chapters = int(attrs["lastChapter"])
-        volumes = None
-        if attrs.get("lastVolume") and str(attrs["lastVolume"]).isdigit():
-            volumes = int(attrs["lastVolume"])
+        chapters = _parse_positive_count(attrs.get("lastChapter"))
+        volumes = _parse_positive_count(attrs.get("lastVolume"))
 
         return {
             "id": str(item["id"]),

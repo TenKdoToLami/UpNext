@@ -254,10 +254,15 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, "Saving $filename...", Toast.LENGTH_SHORT).show()
 
         ioExecutor.execute {
+            var conn: HttpURLConnection? = null
             try {
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10000
                     readTimeout = 30000
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    throw IllegalStateException("HTTP $code")
                 }
                 conn.inputStream.use { input ->
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -273,9 +278,9 @@ class MainActivity : ComponentActivity() {
                             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                             values
                         ) ?: throw IllegalStateException("Could not create Download entry")
-                        contentResolver.openOutputStream(uri)?.use { output ->
-                            input.copyTo(output)
-                        }
+                        val output = contentResolver.openOutputStream(uri)
+                            ?: throw IllegalStateException("Could not open Download stream")
+                        output.use { stream -> input.copyTo(stream) }
                     } else {
                         val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
                         val outFile = File(dir, filename)
@@ -286,7 +291,7 @@ class MainActivity : ComponentActivity() {
                 }
                 runOnUiThread {
                     Toast.makeText(
-                        this,
+                        applicationContext,
                         "Saved $filename to Downloads",
                         Toast.LENGTH_LONG
                     ).show()
@@ -294,11 +299,13 @@ class MainActivity : ComponentActivity() {
             } catch (exc: Exception) {
                 runOnUiThread {
                     Toast.makeText(
-                        this,
+                        applicationContext,
                         "Download failed: ${exc.message}",
                         Toast.LENGTH_LONG
                     ).show()
                 }
+            } finally {
+                conn?.disconnect()
             }
         }
     }

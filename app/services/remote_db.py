@@ -1,6 +1,8 @@
 """Remote UpNext server handshake, validation, smart session cache, and reverse proxy."""
 
+import functools
 import hashlib
+import json
 import logging
 import os
 import sqlite3
@@ -60,9 +62,20 @@ _CACHEABLE_JSON_PATHS = frozenset(
 _MAX_IMAGE_CACHE_ITEMS = 250
 _MAX_IMAGE_CACHE_BYTES = 64 * 1024 * 1024
 _MAX_SINGLE_IMAGE_BYTES = 10 * 1024 * 1024
+_MAX_JSON_CACHE_ITEMS = 128
 _VALIDATION_TTL_SECONDS = 5.0
 
 
+def _json_error_response(message: str, status: int = 502) -> Response:
+    """Return a properly escaped JSON error response."""
+    return Response(
+        json.dumps({"status": "error", "message": message}),
+        status=status,
+        mimetype="application/json",
+    )
+
+
+@functools.lru_cache(maxsize=1)
 def compute_schema_signature() -> str:
     """Compute a deterministic 12-character SHA-256 digest of the ORM schema."""
     import app.models  # noqa: F401
@@ -344,13 +357,16 @@ class RemoteProxyManager:
         self.app = app
         self._lock = threading.RLock()
         self._session: Optional[requests.Session] = None
-        self._json_cache: Dict[Tuple[str, str], Tuple[bytes, int, str]] = {}
+        self._json_cache: "OrderedDict[Tuple[str, str], Tuple[bytes, int, str]]" = (
+            OrderedDict()
+        )
         self._image_cache: "OrderedDict[Tuple[str, str], Tuple[bytes, str, str]]" = (
             OrderedDict()
         )
         self._image_cache_bytes = 0
         self._known_revision: Optional[str] = None
         self._last_validated_at: float = 0.0
+        self._cache_epoch: int = 0
 
     def get_session(self) -> requests.Session:
         """Return or lazily create the pooled requests.Session."""
@@ -393,6 +409,7 @@ class RemoteProxyManager:
     def invalidate_data_cache(self, evict_images: bool = False) -> None:
         """Clear cached JSON responses (and optionally images) after a mutation."""
         with self._lock:
+            self._cache_epoch += 1
             self._json_cache.clear()
             self._known_revision = None
             self._last_validated_at = 0.0
@@ -403,6 +420,7 @@ class RemoteProxyManager:
     def close(self) -> None:
         """Clear all caches and close the pooled HTTP session."""
         with self._lock:
+            self._cache_epoch += 1
             self._json_cache.clear()
             self._image_cache.clear()
             self._image_cache_bytes = 0
@@ -498,11 +516,7 @@ class RemoteProxyManager:
                 target, headers=self._forward_headers(), timeout=(3.0, 20.0)
             )
         except requests.RequestException as exc:
-            return Response(
-                f'{{"status":"error","message":"Remote server unreachable: {exc}"}}',
-                status=502,
-                mimetype="application/json",
-            )
+            return _json_error_response(f"Remote server unreachable: {exc}", status=502)
 
         if (
             version_token
@@ -544,7 +558,10 @@ class RemoteProxyManager:
 
         with self._lock:
             cached = self._json_cache.get(cache_key)
+            if cached is not None:
+                self._json_cache.move_to_end(cache_key)
             known_rev = self._known_revision
+            epoch = self._cache_epoch
             within_ttl = (now - self._last_validated_at) < _VALIDATION_TTL_SECONDS
 
         if cached is not None and known_rev and within_ttl:
@@ -557,15 +574,17 @@ class RemoteProxyManager:
             remote_rev = self._fetch_remote_revision(remote_url)
             if remote_rev and remote_rev == known_rev:
                 with self._lock:
-                    self._last_validated_at = time.monotonic()
+                    if self._cache_epoch == epoch:
+                        self._last_validated_at = time.monotonic()
                 body, status, content_type = cached
                 resp = Response(body, status=status, mimetype=content_type)
                 resp.headers["X-UpNext-Proxy-Cache"] = "REVALIDATED"
                 return resp
             with self._lock:
-                self._json_cache.clear()
-                self._known_revision = remote_rev
-                self._last_validated_at = time.monotonic()
+                if self._cache_epoch == epoch:
+                    self._json_cache.clear()
+                    self._known_revision = remote_rev
+                    self._last_validated_at = time.monotonic()
 
         target = f"{remote_url}{request.full_path.rstrip('?')}"
         try:
@@ -573,25 +592,28 @@ class RemoteProxyManager:
                 target, headers=self._forward_headers(), timeout=(3.0, 20.0)
             )
         except requests.RequestException as exc:
-            return Response(
-                f'{{"status":"error","message":"Remote server unreachable: {exc}"}}',
-                status=502,
-                mimetype="application/json",
-            )
+            return _json_error_response(f"Remote server unreachable: {exc}", status=502)
 
         if upstream.status_code == 200:
             content_type = upstream.headers.get("Content-Type", "application/json")
+            fetched_rev: Optional[str] = None
             with self._lock:
-                if not self._known_revision:
-                    self._known_revision = (
-                        self._fetch_remote_revision(remote_url) or "active"
+                needs_rev = not self._known_revision and self._cache_epoch == epoch
+            if needs_rev:
+                fetched_rev = self._fetch_remote_revision(remote_url)
+            with self._lock:
+                if self._cache_epoch == epoch:
+                    if not self._known_revision and fetched_rev:
+                        self._known_revision = fetched_rev
+                    self._last_validated_at = time.monotonic()
+                    self._json_cache[cache_key] = (
+                        upstream.content,
+                        upstream.status_code,
+                        content_type,
                     )
-                self._last_validated_at = time.monotonic()
-                self._json_cache[cache_key] = (
-                    upstream.content,
-                    upstream.status_code,
-                    content_type,
-                )
+                    self._json_cache.move_to_end(cache_key)
+                    while len(self._json_cache) > _MAX_JSON_CACHE_ITEMS:
+                        self._json_cache.popitem(last=False)
 
         return self._build_flask_response(
             upstream.content,
@@ -624,10 +646,8 @@ class RemoteProxyManager:
                     target, headers=self._forward_headers(), timeout=(3.0, 60.0)
                 )
             except requests.RequestException as exc:
-                return Response(
-                    f'{{"status":"error","message":"Remote server unreachable: {exc}"}}',
-                    status=502,
-                    mimetype="application/json",
+                return _json_error_response(
+                    f"Remote server unreachable: {exc}", status=502
                 )
             return self._build_flask_response(
                 upstream.content, upstream.status_code, upstream.headers
@@ -648,10 +668,8 @@ class RemoteProxyManager:
                     timeout=(3.0, 120.0),
                 )
             except requests.RequestException as exc:
-                return Response(
-                    f'{{"status":"error","message":"Remote server unreachable: {exc}"}}',
-                    status=502,
-                    mimetype="application/json",
+                return _json_error_response(
+                    f"Remote server unreachable: {exc}", status=502
                 )
 
             def _stream_sse():
@@ -678,11 +696,7 @@ class RemoteProxyManager:
                 timeout=(3.0, 30.0),
             )
         except requests.RequestException as exc:
-            return Response(
-                f'{{"status":"error","message":"Remote server unreachable: {exc}"}}',
-                status=502,
-                mimetype="application/json",
-            )
+            return _json_error_response(f"Remote server unreachable: {exc}", status=502)
 
         self.invalidate_data_cache(
             evict_images=(

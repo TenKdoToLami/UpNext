@@ -73,37 +73,6 @@ export function getCounts() {
 }
 
 /**
- * Sorts a copy of items based on state.sortBy and state.sortOrder.
- * @param {Array} arr
- * @returns {Array}
- */
-export function sortItems(arr) {
-	return [...arr].sort((a, b) => {
-		let valA = a[state.sortBy] || '';
-		let valB = b[state.sortBy] || '';
-		if (state.sortBy === 'series') {
-			const numA = parseFloat(a.seriesNumber) || 0;
-			const numB = parseFloat(b.seriesNumber) || 0;
-			const seriesA = (a.series || '').toLowerCase();
-			const seriesB = (b.series || '').toLowerCase();
-			if (seriesA === seriesB) {
-				if (numA < numB) return state.sortOrder === 'asc' ? -1 : 1;
-				if (numA > numB) return state.sortOrder === 'asc' ? 1 : -1;
-				return 0;
-			}
-			valA = seriesA;
-			valB = seriesB;
-		} else {
-			valA = String(valA).toLowerCase();
-			valB = String(valB).toLowerCase();
-		}
-		if (valA < valB) return state.sortOrder === 'asc' ? -1 : 1;
-		if (valA > valB) return state.sortOrder === 'asc' ? 1 : -1;
-		return 0;
-	});
-}
-
-/**
  * Renders top filters or advanced sidebar depending on state.advancedFiltersEnabled.
  */
 export function renderFilters() {
@@ -676,7 +645,7 @@ function renderAdvancedSidebar() {
 		return match ? (match[2] || match[3]) : '';
 	};
 
-	const rawTitleQuery = searchVal.replace(/(universe|author|series|type|tags?)=("([^"]*)"|([^"\s]+))/gi, '').trim();
+	const rawTitleQuery = searchVal.replace(/(series|collection|universe|author|tags?|type|status)=("([^"]*)"|([^"\s]+))/gi, '').trim();
 
 	container.innerHTML = `
 		<div class="px-4 py-6 flex flex-col gap-7 bg-zinc-50/80 dark:bg-zinc-900/30 rounded-3xl border border-white/60 dark:border-white/5 backdrop-blur-xl shadow-2xl mb-8">
@@ -995,18 +964,14 @@ function renderVisibleBatch(container) {
 
 	container.innerHTML = html;
 
-	if (state.visibleLimit < filtered.length || state.appSettings?.paginationMode === 'combined') {
-		if (state.appSettings?.paginationMode === 'combined') {
-			renderPaginationFooter();
-		} else {
-			container.insertAdjacentHTML(
-				'beforeend',
-				'<div id="scroll-sentinel" class="w-full h-20 bg-transparent flex items-center justify-center pointer-events-none p-4"><div class="w-2 h-2 bg-zinc-300 dark:bg-zinc-700 rounded-full animate-bounce"></div></div>'
-			);
-			setupIntersectionObserver();
-		}
-	} else if (state.appSettings?.paginationMode === 'combined' && Math.ceil(filtered.length / getBatchSize()) > 1) {
+	if (state.appSettings?.paginationMode === 'combined') {
 		renderPaginationFooter();
+	} else if (state.visibleLimit < filtered.length) {
+		container.insertAdjacentHTML(
+			'beforeend',
+			'<div id="scroll-sentinel" class="w-full h-20 bg-transparent flex items-center justify-center pointer-events-none p-4"><div class="w-2 h-2 bg-zinc-300 dark:bg-zinc-700 rounded-full animate-bounce"></div></div>'
+		);
+		setupIntersectionObserver();
 	}
 
 	safeCreateIcons(container);

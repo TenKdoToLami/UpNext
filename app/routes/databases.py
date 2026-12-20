@@ -6,7 +6,9 @@ import sqlite3
 import tempfile
 import threading
 import uuid
+from urllib.parse import urlparse
 
+import requests
 from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy import create_engine, text
 
@@ -41,19 +43,20 @@ def _get_proxy_session():
 def _activate_local_database(db_name: str, data_dir: str) -> None:
     """Switch the local Flask SQLAlchemy engine to the specified local .db file."""
     proxy = current_app.extensions.get("remote_proxy")
-    if proxy is not None:
-        proxy.close()
-
     new_path = get_sqlite_db_path(db_name, data_dir=data_dir)
     new_uri = f"sqlite:///{new_path}"
 
     with _DB_SWITCH_LOCK:
+        if proxy is not None:
+            proxy.close()
+
         db.session.remove()
         db.engine.dispose()
 
         current_app.config["ACTIVE_SOURCE_TYPE"] = "local"
         current_app.config["REMOTE_SERVER_URL"] = None
         current_app.config["ACTIVE_REMOTE_ID"] = None
+        current_app.config["ACTIVE_REMOTE_DB"] = None
         current_app.config["SQLITE_DB_PATH"] = new_path
         current_app.config["SQLALCHEMY_DATABASE_URI"] = new_uri
 
@@ -259,7 +262,7 @@ def select_database():
 
         active_remote_db = target_db or probe.get("activeDb") or DEFAULT_DB_NAME
         _activate_remote_database(entry, target_db=active_remote_db)
-        save_config(
+        if not save_config(
             {
                 "active_source": {
                     "type": "remote",
@@ -268,7 +271,16 @@ def select_database():
                 }
             },
             data_dir=data_dir,
-        )
+        ):
+            return (
+                jsonify(
+                    {
+                        "status": "error",
+                        "message": "Connected, but failed to persist configuration",
+                    }
+                ),
+                500,
+            )
         logger.info(
             "Switched to remote UpNext server: %s", entry.get("name") or entry["url"]
         )
@@ -294,13 +306,22 @@ def select_database():
 
     try:
         _activate_local_database(db_name, data_dir)
-        save_config(
+        if not save_config(
             {
                 "last_db": db_name,
                 "active_source": {"type": "local", "db_name": db_name},
             },
             data_dir=data_dir,
-        )
+        ):
+            return (
+                jsonify(
+                    {
+                        "status": "error",
+                        "message": "Switched database, but failed to persist selection",
+                    }
+                ),
+                500,
+            )
 
         try:
             config = load_config(data_dir=data_dir)
@@ -345,6 +366,17 @@ def get_db_schema():
 @bp.route("/create", methods=["POST"])
 def create_database():
     """Create a new database file with initialized UpNext schema tables."""
+    if not is_local_client_request():
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": "Database creation is only allowed from localhost",
+                }
+            ),
+            403,
+        )
+
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify({"status": "error", "message": "Invalid JSON payload"}), 400
@@ -368,8 +400,6 @@ def create_database():
         )
 
     try:
-        import app.models  # noqa: F401
-
         temp_engine = create_engine(f"sqlite:///{new_path}")
         try:
             Base.metadata.create_all(temp_engine)
@@ -393,6 +423,17 @@ def create_database():
 @bp.route("/delete", methods=["POST"])
 def delete_database():
     """Delete an inactive database file safely within the active data directory."""
+    if not is_local_client_request():
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": "Database deletion is only allowed from localhost",
+                }
+            ),
+            403,
+        )
+
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify({"status": "error", "message": "Invalid JSON payload"}), 400
@@ -410,7 +451,10 @@ def delete_database():
     active_db = current_app.config.get("ACTIVE_DB") or os.path.basename(
         get_active_db_path()
     )
-    if active_db == db_name:
+    if (
+        current_app.config.get("ACTIVE_SOURCE_TYPE", "local") == "local"
+        and active_db == db_name
+    ):
         return (
             jsonify(
                 {
@@ -498,22 +542,15 @@ def import_database():
             409,
         )
 
-    raw_bytes = uploaded.read()
-    if len(raw_bytes) < 100 or not raw_bytes.startswith(b"SQLite format 3\x00"):
-        return (
-            jsonify(
-                {
-                    "status": "error",
-                    "message": "Uploaded file is not a valid SQLite 3 database",
-                }
-            ),
-            400,
-        )
-
     tmp_fd, tmp_path = tempfile.mkstemp(prefix=".import_", suffix=".db", dir=data_dir)
+    os.close(tmp_fd)
     try:
-        with os.fdopen(tmp_fd, "wb") as handle:
-            handle.write(raw_bytes)
+        uploaded.save(tmp_path)
+        file_size = os.path.getsize(tmp_path)
+        with open(tmp_path, "rb") as header_handle:
+            magic = header_handle.read(16)
+        if file_size < 100 or magic != b"SQLite format 3\x00":
+            raise ValueError("Uploaded file is not a valid SQLite 3 database")
 
         conn = sqlite3.connect(f"file:{tmp_path}?mode=ro", uri=True)
         try:
@@ -530,6 +567,10 @@ def import_database():
         finally:
             conn.close()
 
+        for suffix in ("-wal", "-shm"):
+            sidecar = target_path + suffix
+            if os.path.exists(sidecar):
+                os.remove(sidecar)
         os.replace(tmp_path, target_path)
     except ValueError as exc:
         if os.path.exists(tmp_path):
@@ -544,13 +585,22 @@ def import_database():
     should_select = request.form.get("select", "1") != "0"
     if should_select:
         _activate_local_database(db_name, data_dir)
-        save_config(
+        if not save_config(
             {
                 "last_db": db_name,
                 "active_source": {"type": "local", "db_name": db_name},
             },
             data_dir=data_dir,
-        )
+        ):
+            return (
+                jsonify(
+                    {
+                        "status": "error",
+                        "message": "Switched database, but failed to persist selection",
+                    }
+                ),
+                500,
+            )
 
     current_app.config["AVAILABLE_DBS"] = list_available_databases(data_dir=data_dir)
     return jsonify(
@@ -649,9 +699,7 @@ def add_remote_database():
         and remote_db in (probe.get("availableDbs") or [])
     ):
         try:
-            import requests as _requests
-
-            sess = proxy_session or _requests
+            sess = proxy_session or requests
             sel_resp = sess.post(
                 f"{normalized_url.rstrip('/')}/api/database/select",
                 json={"db_name": remote_db},
@@ -685,8 +733,6 @@ def add_remote_database():
 
     raw_name = str(payload.get("name") or "").strip()[:80]
     if not raw_name:
-        from urllib.parse import urlparse
-
         raw_name = urlparse(normalized_url).hostname or normalized_url
 
     data_dir = get_data_dir()
@@ -722,7 +768,16 @@ def add_remote_database():
             "remote_db": target_db,
         }
 
-    save_config(save_payload, data_dir=data_dir)
+    if not save_config(save_payload, data_dir=data_dir):
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": "Failed to persist remote server configuration",
+                }
+            ),
+            500,
+        )
     return jsonify(
         {
             "status": "success",
@@ -785,5 +840,14 @@ def remove_remote_database():
         save_payload["last_db"] = fallback_db
         save_payload["active_source"] = {"type": "local", "db_name": fallback_db}
 
-    save_config(save_payload, data_dir=data_dir)
+    if not save_config(save_payload, data_dir=data_dir):
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": "Failed to persist remote server removal",
+                }
+            ),
+            500,
+        )
     return jsonify({"status": "success", "message": "Remote server unlinked"})

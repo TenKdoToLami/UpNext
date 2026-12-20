@@ -150,7 +150,7 @@ export function renderDetailView(item, content) {
 			<div id="detailHeroContainer" class="sticky top-0 z-0 w-full h-[64dvh] lg:relative lg:z-auto lg:w-[45%] lg:h-full shrink-0 bg-zinc-950 lg:bg-zinc-100 lg:dark:bg-zinc-900 overflow-hidden group lg:border-r border-zinc-200 dark:border-zinc-800">
 				${coverUrl ? `
 					<img src="${escapeAttr(coverUrl)}" aria-hidden="true" class="lg:hidden absolute inset-0 w-full h-full object-cover blur-2xl opacity-50 scale-110 pointer-events-none select-none">
-					<img id="detailHeroImg" src="${escapeAttr(coverUrl)}" loading="lazy" alt="${escapeAttr(item.title || 'Cover')}" class="w-full h-full object-contain relative z-[1] lg:bg-zinc-50 lg:dark:bg-zinc-950/50 will-change-transform">
+					<img id="detailHeroImg" src="${escapeAttr(coverUrl)}" alt="${escapeAttr(item.title || 'Cover')}" class="w-full h-full object-contain relative z-[1] lg:bg-zinc-50 lg:dark:bg-zinc-950/50 will-change-transform">
 					<div class="lg:hidden absolute inset-x-0 bottom-0 h-24 z-[2] bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none"></div>
 				` : '<div class="w-full h-full flex items-center justify-center text-zinc-400 dark:text-zinc-700 bg-zinc-100 dark:bg-zinc-900"><i data-lucide="image" class="w-24 h-24 opacity-20"></i></div>'}
 				<div id="detailCoverShade" class="lg:hidden absolute inset-0 z-[3] bg-black pointer-events-none" style="opacity: 0;"></div>

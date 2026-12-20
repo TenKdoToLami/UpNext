@@ -164,6 +164,9 @@ AGENTS.md
 # Local release note drafts (never commit)
 RELEASE_v*.md
 
+# Local deferred schema migration notes (never commit)
+TODO_SCHEMA_MIGRATION.md
+
 # Android packaging build artifacts
 packaging/android/.gradle/
 packaging/android/build/

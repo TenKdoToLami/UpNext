@@ -65,4 +65,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ github.ref_name }}" dist-apk/UpNext-android-arm64.apk --clobber || true
+          gh release upload "${{ github.ref_name }}" dist-apk/UpNext-android-arm64.apk --clobber

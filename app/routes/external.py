@@ -6,6 +6,7 @@ import threading
 from flask import Blueprint, Response, jsonify, request
 
 from app.config import get_data_dir
+from app.services.remote_db import is_local_client_request
 from app.utils.config_manager import load_config, save_config
 from app.utils.constants import MEDIA_TYPES
 from app.utils.security import fetch_safe_external_image, sanitize_external_id
@@ -72,24 +73,7 @@ def external_search():
 
     try:
         service = _get_external_api_service()
-        resolved_source = source
-        if not resolved_source:
-            config = load_config(data_dir=get_data_dir())
-            priorities = config.get("searchPriorities", {})
-            default_map = {
-                "Anime": "anilist",
-                "Manga": "mangadex",
-                "Book": "openlibrary",
-                "Movie": "tmdb",
-                "Series": "tmdb",
-            }
-            resolved_source = (
-                str(priorities.get(media_type) or default_map[media_type])
-                .strip()
-                .lower()
-            )
-
-        if resolved_source == "tmdb" and not service.tmdb.api_key:
+        if source == "tmdb" and not service.tmdb.api_key:
             return (
                 jsonify(
                     {
@@ -163,6 +147,12 @@ def external_details():
 @bp.route("/external/update-key", methods=["POST"])
 def update_external_api_key():
     """Update or clear external API keys at runtime."""
+    if not is_local_client_request():
+        return (
+            jsonify({"error": "API key updates are only allowed from localhost"}),
+            403,
+        )
+
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "Invalid JSON payload"}), 400
@@ -196,6 +186,14 @@ def update_external_api_key():
 @bp.route("/external/priority", methods=["POST"])
 def update_search_priority():
     """Update the preferred default search provider for a media type."""
+    if not is_local_client_request():
+        return (
+            jsonify(
+                {"error": "Search priority updates are only allowed from localhost"}
+            ),
+            403,
+        )
+
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "Invalid JSON payload"}), 400

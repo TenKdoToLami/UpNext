@@ -19,10 +19,11 @@ from xml.etree.ElementTree import Element, SubElement, tostring
 
 from flask import Blueprint, jsonify, render_template, request, send_file
 
-from app.config import BASE_DIR, STATIC_DIR, get_active_db_path
+from app.config import BASE_DIR, STATIC_DIR, get_active_db_path, get_data_dir
 from app.database import db
 from app.models import MediaCover
 from app.services.data_manager import DataManager
+from app.services.remote_db import is_local_client_request
 from app.utils.constants import MEDIA_COLOR_MAP, RATING_MAP, STATUS_TEXT_MAP
 
 bp = Blueprint("export", __name__, url_prefix="/api")
@@ -103,8 +104,13 @@ EXCLUDE_FILE_NAMES = frozenset(
         "UpNext-server",
         "UpNext-server.exe",
         "UpNext.desktop",
+        "deploy_demo.ps1",
+        "AGENTS.md",
+        "TODO_SCHEMA_MIGRATION.md",
     }
 )
+
+_ZIP_SPOOL_MAX_BYTES = 10 * 1024 * 1024
 
 _XML_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]")
 _XML_TAG_INVALID_RE = re.compile(r"[^A-Za-z0-9_.-]")
@@ -256,15 +262,17 @@ def _process_items_for_export(
     return processed
 
 
-def create_zip_response(filename: str, memory_file: io.BytesIO):
-    """Stream an in-memory ZIP archive as an attachment download."""
-    memory_file.seek(0)
-    return send_file(
-        memory_file,
+def create_zip_response(filename: str, zip_buffer):
+    """Stream a spooled or in-memory ZIP archive as an attachment download."""
+    zip_buffer.seek(0)
+    response = send_file(
+        zip_buffer,
         mimetype="application/zip",
         as_attachment=True,
         download_name=filename,
     )
+    response.call_on_close(zip_buffer.close)
+    return response
 
 
 def generate_filename(prefix: str, extension: str) -> str:
@@ -290,14 +298,12 @@ def export_json(
     )
     json_data = json.dumps(export_items, indent=2, ensure_ascii=False)
 
-    memory_file = io.BytesIO()
-    with zipfile.ZipFile(memory_file, "w", zipfile.ZIP_DEFLATED) as zf:
+    spooled = tempfile.SpooledTemporaryFile(max_size=_ZIP_SPOOL_MAX_BYTES)
+    with zipfile.ZipFile(spooled, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("upnext_library.json", json_data)
         _add_images_to_zip(zf, cover_map)
 
-    return create_zip_response(
-        generate_filename("upnext_raw_export", "zip"), memory_file
-    )
+    return create_zip_response(generate_filename("upnext_raw_export", "zip"), spooled)
 
 
 def export_csv(
@@ -336,14 +342,12 @@ def export_csv(
         writer.writerow(row)
 
     csv_bytes = output.getvalue().encode("utf-8-sig")
-    memory_file = io.BytesIO()
-    with zipfile.ZipFile(memory_file, "w", zipfile.ZIP_DEFLATED) as zf:
+    spooled = tempfile.SpooledTemporaryFile(max_size=_ZIP_SPOOL_MAX_BYTES)
+    with zipfile.ZipFile(spooled, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("upnext_library.csv", csv_bytes)
         _add_images_to_zip(zf, cover_map)
 
-    return create_zip_response(
-        generate_filename("upnext_csv_export", "zip"), memory_file
-    )
+    return create_zip_response(generate_filename("upnext_csv_export", "zip"), spooled)
 
 
 def _serialize_list_to_xml(parent_el: Element, key: str, value_list: list) -> None:
@@ -395,14 +399,12 @@ def export_xml(
         root, encoding="unicode"
     )
 
-    memory_file = io.BytesIO()
-    with zipfile.ZipFile(memory_file, "w", zipfile.ZIP_DEFLATED) as zf:
+    spooled = tempfile.SpooledTemporaryFile(max_size=_ZIP_SPOOL_MAX_BYTES)
+    with zipfile.ZipFile(spooled, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("upnext_library.xml", xml_data.encode("utf-8"))
         _add_images_to_zip(zf, cover_map)
 
-    return create_zip_response(
-        generate_filename("upnext_xml_export", "zip"), memory_file
-    )
+    return create_zip_response(generate_filename("upnext_xml_export", "zip"), spooled)
 
 
 def export_db():
@@ -421,22 +423,29 @@ def export_db():
         finally:
             dst_conn.close()
             src_conn.close()
+    except Exception:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        raise
 
-        with open(tmp_path, "rb") as handle:
-            db_bytes = io.BytesIO(handle.read())
-    finally:
+    def _cleanup_tmp() -> None:
         if os.path.exists(tmp_path):
             try:
                 os.remove(tmp_path)
             except OSError:
                 pass
 
-    return send_file(
-        db_bytes,
+    response = send_file(
+        tmp_path,
         mimetype="application/x-sqlite3",
         as_attachment=True,
         download_name=generate_filename("library_backup", "db"),
     )
+    response.call_on_close(_cleanup_tmp)
+    return response
 
 
 def export_html(
@@ -544,32 +553,66 @@ def export_full():
     Export a full portable backup ZIP of the application and database files.
 
     Excludes virtualenvs, caches, logs, pre-restore artifacts, nested backup
-    archives, and ``data/config.json`` (which may contain third-party API keys).
+    archives, secrets, and ``config.json`` (which may contain third-party API keys).
     """
+    if not is_local_client_request():
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": "Full backup export is only allowed from localhost",
+                }
+            ),
+            403,
+        )
+
     try:
         target_root = BASE_DIR
+        active_config_real = os.path.realpath(
+            os.path.join(get_data_dir(), "config.json")
+        )
 
-        def is_excluded_rel_path(rel_path: str) -> bool:
+        def is_excluded_rel_path(rel_path: str, full_path: str) -> bool:
             parts = Path(rel_path).parts
             if any(part in EXCLUDE_DIR_NAMES for part in parts[:-1]):
                 return True
             filename = parts[-1] if parts else ""
             if filename in EXCLUDE_FILE_NAMES:
                 return True
-            if filename.endswith((".pyc", ".pyo", ".log", ".pre_restore")):
+            if filename.startswith(".env.") or (
+                filename.startswith("RELEASE_v") and filename.endswith(".md")
+            ):
+                return True
+            if filename.endswith(
+                (
+                    ".pyc",
+                    ".pyo",
+                    ".log",
+                    ".pre_restore",
+                    ".pem",
+                    ".key",
+                    ".jks",
+                    ".keystore",
+                )
+            ):
                 return True
             if rel_path.replace("\\", "/") == "data/config.json":
                 return True
+            try:
+                if os.path.realpath(full_path) == active_config_real:
+                    return True
+            except OSError:
+                pass
             return False
 
-        memory_file = io.BytesIO()
-        with zipfile.ZipFile(memory_file, "w", zipfile.ZIP_DEFLATED) as zf:
+        spooled = tempfile.SpooledTemporaryFile(max_size=_ZIP_SPOOL_MAX_BYTES)
+        with zipfile.ZipFile(spooled, "w", zipfile.ZIP_DEFLATED) as zf:
             for root, dirs, files in os.walk(target_root):
                 dirs[:] = [d for d in dirs if d not in EXCLUDE_DIR_NAMES]
                 for filename in files:
                     file_path = os.path.join(root, filename)
                     rel_path = os.path.relpath(file_path, target_root)
-                    if is_excluded_rel_path(rel_path):
+                    if is_excluded_rel_path(rel_path, file_path):
                         continue
                     try:
                         zf.write(file_path, arcname=rel_path)
@@ -581,7 +624,7 @@ def export_full():
             zf.writestr("BACKUP_README.md", _generate_backup_readme())
 
         return create_zip_response(
-            generate_filename("upnext_full_backup", "zip"), memory_file
+            generate_filename("upnext_full_backup", "zip"), spooled
         )
     except Exception:
         logger.exception("Full export error")

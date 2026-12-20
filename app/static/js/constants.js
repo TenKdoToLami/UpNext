@@ -47,14 +47,6 @@ export const RATING_LABELS = {
 	4: 'Masterpiece'
 };
 
-/** Rating background colors */
-export const RATING_COLORS = {
-	1: 'bg-red-500 shadow-red-500/30',
-	2: 'bg-amber-500 shadow-amber-500/30',
-	3: 'bg-blue-500 shadow-blue-500/30',
-	4: 'bg-emerald-500 shadow-emerald-500/30'
-};
-
 /** Rating text colors */
 export const TEXT_COLORS = {
 	1: 'text-red-600 dark:text-red-500',
@@ -120,22 +112,6 @@ export const TYPE_COLOR_MAP = {
 // ============================================================================
 // WIZARD CONFIGURATION
 // ============================================================================
-
-/** Wizard step titles */
-export const STEP_TITLES = {
-	1: 'Media Type',
-	2: 'Status',
-	3: 'Basic Information',
-	4: 'Cover Image',
-	5: 'Synopsis / Description',
-	6: 'External Links',
-	7: 'Current Progress',
-	8: 'Review & Verdict',
-	9: 'Personal Notes',
-	10: 'Seasons / Volumes',
-	11: 'Privacy Setting',
-	12: 'Calendar Event'
-};
 
 /** Suggested external links by media type */
 export const LINK_SUGGESTIONS = {

@@ -1137,17 +1137,18 @@ window.saveEntry = async () => {
 			return;
 		}
 
+		const wasEditMode = state.isEditMode;
 		state.isDirty = false;
 		closeModal();
 		await loadItems();
 		window.refreshLibraryUI();
 
-		const actionMsg = state.isEditMode
+		const actionMsg = wasEditMode
 			? 'Item updated successfully.'
 			: (calendarCreated ? 'Added to library & calendar.' : 'Added to library.');
 
 		showRichToast({
-			title: state.isEditMode ? `Updated '${savedItem.item.title}'` : `Added '${savedItem.item.title}'`,
+			title: wasEditMode ? `Updated '${savedItem.item.title}'` : `Added '${savedItem.item.title}'`,
 			message: actionMsg,
 			coverUrl: savedItem.item.coverUrl,
 			type: 'success'
@@ -1192,8 +1193,6 @@ function updateDetailNavButtons() {
 	const mobileNext = document.getElementById('detailMobileNavNext');
 	if (mobilePrev) mobilePrev.disabled = isPrevDisabled;
 	if (mobileNext) mobileNext.disabled = isNextDisabled;
-
-	safeCreateIcons(document.getElementById('detailModal'));
 }
 
 function applyDetailThemeColor(item) {
@@ -1394,7 +1393,10 @@ function closeTopmostModal(activeEl) {
 		return true;
 	}
 	if (isVisible('optimizationModal')) {
-		window.closeOptimizationModal?.();
+		const optCloseBtn = document.getElementById('optCloseBtn');
+		if (!optCloseBtn?.disabled) {
+			window.closeOptimizationModal?.();
+		}
 		return true;
 	}
 	if (isVisible('externalSearchModal')) {
@@ -1499,9 +1501,10 @@ async function initApp() {
 	addListener('type', 'change', updateWizardUI);
 	addListener('status', 'change', updateWizardUI);
 
+	const debouncedSearchRender = debounce(() => renderGrid(), 150);
 	addListener('searchInput', 'input', (e) => {
 		document.getElementById('clearSearchBtn')?.classList.toggle('hidden', e.target.value.length === 0);
-		renderGrid();
+		debouncedSearchRender();
 	});
 	addListener('searchInput', 'keydown', (e) => {
 		if (e.key === 'Enter' || e.key === 'Escape') e.target.blur();
@@ -1511,7 +1514,7 @@ async function initApp() {
 		const desktopInput = document.getElementById('searchInput');
 		if (desktopInput) desktopInput.value = e.target.value;
 		document.getElementById('mobileClearSearchBtn')?.classList.toggle('hidden', e.target.value.length === 0);
-		renderGrid();
+		debouncedSearchRender();
 		if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
 	});
 	addListener('mobileSearchInput', 'focus', () => {
@@ -1590,7 +1593,9 @@ async function initApp() {
 
 		const detailModal = document.getElementById('detailModal');
 		const isDetailModalOpen = detailModal && !detailModal.classList.contains('hidden');
-		if (isDetailModalOpen && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+		const targetTag = e.target.tagName;
+		const isEditable = targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT' || e.target.isContentEditable;
+		if (isDetailModalOpen && !isEditable) {
 			const isCtrl = e.ctrlKey || e.metaKey;
 			const key = e.key.toLowerCase();
 
@@ -1616,7 +1621,7 @@ async function initApp() {
 			}
 		}
 
-		if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+		if (isEditable) return;
 
 		if (isAnyModalOpen) {
 			const extSearch = document.getElementById('externalSearchModal');
@@ -1639,20 +1644,23 @@ async function initApp() {
 
 		const key = e.key.toLowerCase();
 		const isCtrl = e.ctrlKey || e.metaKey;
+		const hasModifier = isCtrl || e.altKey;
 
-		if (key === 'n') window.openModal();
-		if (key === 't' && !state.appSettings?.disabledFeatures?.includes('stats')) window.openStatsModal?.();
-		if (key === 'c' && !state.appSettings?.disabledFeatures?.includes('calendar')) window.openCalendarModal?.();
-		if (key === 'o') window.toggleSortMenu();
-		if (key === 'f') {
-			e.preventDefault();
-			const searchInput = document.getElementById('searchInput');
-			const container = document.getElementById('searchBarContainer');
-			if (container?.classList.contains('hidden')) {
-				container.classList.remove('hidden');
-				container.classList.add('flex', ...MOBILE_SEARCH_CLASSES);
+		if (!hasModifier) {
+			if (key === 'n') window.openModal();
+			if (key === 't' && !state.appSettings?.disabledFeatures?.includes('stats')) window.openStatsModal?.();
+			if (key === 'c' && !state.appSettings?.disabledFeatures?.includes('calendar')) window.openCalendarModal?.();
+			if (key === 'o') window.toggleSortMenu();
+			if (key === 'f') {
+				e.preventDefault();
+				const searchInput = document.getElementById('searchInput');
+				const container = document.getElementById('searchBarContainer');
+				if (container?.classList.contains('hidden')) {
+					container.classList.remove('hidden');
+					container.classList.add('flex', ...MOBILE_SEARCH_CLASSES);
+				}
+				searchInput?.focus();
 			}
-			searchInput?.focus();
 		}
 
 		const scrollBehavior = e.repeat ? 'auto' : 'smooth';
@@ -1761,7 +1769,7 @@ window.syncSidebarTitleSearch = (value) => {
 	const searchInput = document.getElementById('searchInput');
 	if (!searchInput) return;
 
-	const filterRegex = /(universe|author|series|type|tags?)=("([^"]*)"|([^"\s]+))/gi;
+	const filterRegex = /(series|collection|universe|author|tags?|type|status)=("([^"]*)"|([^"\s]+))/gi;
 	const filters = (searchInput.value || '').match(filterRegex) || [];
 	searchInput.value = `${value.trim()} ${filters.join(' ')}`.trim();
 	renderGrid();

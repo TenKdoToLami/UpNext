@@ -5,7 +5,7 @@
  * @module settings_logic
  */
 
-import { state, saveAppSettings, cancelPendingSave } from './state.js';
+import { state, cancelPendingSave } from './state.js';
 import { safeCreateIcons } from './dom_utils.js';
 import { renderGrid, renderFilters } from './render_utils.js';
 import { showToast } from './toast.js';
@@ -144,7 +144,6 @@ export async function saveSettingsAndClose() {
 	const configUpdate = {};
 	if (pendingAppSettings) {
 		configUpdate.appSettings = pendingAppSettings;
-		state.appSettings = { ...state.appSettings, ...pendingAppSettings };
 	}
 
 	const prioritiesObj = {};
@@ -167,7 +166,12 @@ export async function saveSettingsAndClose() {
 				hasError = true;
 				showToast('Failed to save settings', 'error');
 			} else if (pendingAppSettings) {
-				saveAppSettings(pendingAppSettings);
+				state.appSettings = { ...state.appSettings, ...pendingAppSettings };
+				try {
+					localStorage.setItem('upnext_appSettings', JSON.stringify(state.appSettings));
+				} catch {
+					// Ignore storage quota errors
+				}
 			}
 		} catch (err) {
 			hasError = true;
@@ -829,4 +833,3 @@ window.resetToRecommended = (key, value) => {
 		setItemsPerPage(key, value);
 	}
 };
-window.openStatsModal = window.openStatsModal || (() => {});

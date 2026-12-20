@@ -164,7 +164,7 @@ class TMDBClient(BaseAPIClient):
             "title": title,
             "alternate_titles": alt_titles,
             "cover_url": cover_url,
-            "description": data.get("overview") or "",
+            "description": self.clean_html(data.get("overview")),
             "release_date": release_date,
             "avg_duration_minutes": runtime,
             "episodes": episodes,
