@@ -5,7 +5,7 @@
 
 import { state } from '../state.js';
 import {
-	TYPE_HEX_COLORS, STATUS_HEX_COLORS, RATING_HEX_COLORS, MEDIA_TYPES,
+	TYPE_COLOR_MAP, TYPE_HEX_COLORS, STATUS_HEX_COLORS, RATING_HEX_COLORS, MEDIA_TYPES,
 	ICON_MAP, STATUS_ICON_MAP, RATING_LABELS
 } from '../constants.js';
 import { escapeHtml, safeCreateIcons } from '../dom_utils.js';

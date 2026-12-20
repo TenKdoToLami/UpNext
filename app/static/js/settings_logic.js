@@ -5,7 +5,7 @@
  * @module settings_logic
  */
 
-import { state, cancelPendingSave } from './state.js';
+import { state, saveAppSettings, cancelPendingSave } from './state.js';
 import { safeCreateIcons } from './dom_utils.js';
 import { renderGrid, renderFilters } from './render_utils.js';
 import { showToast } from './toast.js';

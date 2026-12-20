@@ -4,7 +4,7 @@
  * @module wizard_logic
  */
 
-import { state } from './state.js';
+import { state, isFieldVisible } from './state.js';
 import { STATUS_TYPES } from './constants.js';
 import { safeCreateIcons, safeVal, safeHtml, safeCheck, debounce } from './dom_utils.js';
 import { formatLocalIsoDate } from './format_utils.js';
