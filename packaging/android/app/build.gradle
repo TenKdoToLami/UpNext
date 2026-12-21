@@ -110,7 +110,9 @@ chaquopy {
             install "MarkupSafe>=3.0.0,<4.0"
             install "waitress>=3.0.0,<4.0"
             install "requests>=2.32.5,<3.0"
-            install "Pillow>=12.0.0,<13.0"
+            // Chaquopy's prebuilt Android wheel index currently stops at Pillow 11.0.0;
+            // keep <13.0 so newer wheels are picked up automatically when published.
+            install "Pillow>=11.0.0,<13.0"
             install "packaging>=25.0,<27.0"
             install "python-dotenv>=1.0.1,<2.0"
         }

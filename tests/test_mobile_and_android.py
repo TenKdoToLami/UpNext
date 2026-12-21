@@ -300,7 +300,8 @@ def test_waitress_server_thread_starts_serves_and_shuts_down(tmp_path):
         assert ready is True
         assert server_ref[0] is not None
 
-        with urllib.request.urlopen(
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(
             f"http://127.0.0.1:{port}/api/database/handshake", timeout=3
         ) as resp:
             assert resp.status == 200
