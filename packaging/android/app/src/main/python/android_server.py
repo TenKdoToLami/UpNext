@@ -1,12 +1,28 @@
 """Embedded Flask server bootstrapper for the standalone UpNext Android APK."""
 
 import os
+import socket
 import threading
 from typing import Optional
+from urllib.parse import urlparse
 
 _LOCK = threading.Lock()
 _ACTIVE_URL: Optional[str] = None
 _SERVER_REF: Optional[list] = None
+
+
+def _is_server_alive(url: str) -> bool:
+    """Return True if the loopback TCP port for ``url`` accepts connections."""
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port
+        if not port:
+            return False
+        with socket.create_connection((host, port), timeout=1.0):
+            return True
+    except OSError:
+        return False
 
 
 def start_server(data_dir: str) -> str:
@@ -20,8 +36,11 @@ def start_server(data_dir: str) -> str:
     global _ACTIVE_URL, _SERVER_REF
 
     with _LOCK:
-        if _ACTIVE_URL:
+        if _ACTIVE_URL and _is_server_alive(_ACTIVE_URL):
             return _ACTIVE_URL
+
+        _ACTIVE_URL = None
+        _SERVER_REF = None
 
         os.makedirs(data_dir, exist_ok=True)
         os.environ["UPNEXT_DATA_DIR"] = data_dir

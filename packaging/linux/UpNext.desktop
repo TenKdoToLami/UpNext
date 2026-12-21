@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=UpNext
-Comment=Manage your anime, manga, books, movies, and series collection
+Comment=Manage your anime, manga, books, movies, series, games, visual novels, board games, and podcasts
 Exec="__APP_DIR__/UpNext"
 Icon=__APP_DIR__/icon.png
 Type=Application

@@ -1,11 +1,9 @@
-"""System tray integration for UpNext (Windows pystray and Linux PyQt6)."""
+"""System tray integration for UpNext via pystray (Windows, Linux, macOS)."""
 
 import logging
 import os
-import sys
-import threading
 import webbrowser
-from typing import Any
+from typing import Any, Optional
 
 from app.utils.config_manager import (
     WIN_DEFAULT_H,
@@ -32,10 +30,11 @@ def create_tray_menu(
     tray_icon_path: str,
     JsApi_class: Any,
     enable_tray: bool = True,
+    server_ref: Optional[list] = None,
 ):
-    """Build system tray action callbacks and platform setup helpers."""
+    """Build system tray action callbacks and cross-platform pystray setup."""
     pystray = None
-    if enable_tray and sys.platform != "linux":
+    if enable_tray:
         try:
             import pystray as _pystray
 
@@ -109,6 +108,7 @@ def create_tray_menu(
         shutdown_runtime_resources(
             tray=icon,
             window=window_ref[0],
+            server=server_ref[0] if server_ref else None,
             exit_process=True,
         )
 
@@ -186,74 +186,6 @@ def create_tray_menu(
             tray_icon[0] = None
             logger.error("Failed to setup tray icon: %s", exc)
 
-    def setup_linux_qt_tray() -> None:
-        """Configure QSystemTrayIcon on Linux before starting the Qt event loop."""
-        if not enable_tray or sys.platform != "linux":
-            return
-        if not os.path.isfile(tray_icon_path):
-            logger.error("Linux Tray: Icon not found at %s", tray_icon_path)
-            return
-
-        try:
-            from PyQt6.QtGui import QAction, QIcon
-            from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
-
-            app = QApplication.instance() or QApplication(sys.argv)
-            app.setQuitOnLastWindowClosed(False)
-
-            tray = QSystemTrayIcon(QIcon(tray_icon_path), app)
-            tray.setToolTip("UpNext")
-            menu = QMenu()
-
-            def run_async(fn, *args) -> None:
-                threading.Thread(target=fn, args=args, daemon=True).start()
-
-            action_open = QAction("Open", menu)
-            action_open.triggered.connect(
-                lambda: run_async(on_restore_native, None, None)
-            )
-
-            action_browser = QAction("Open in Browser", menu)
-            action_browser.triggered.connect(
-                lambda: run_async(on_open_browser, None, None)
-            )
-
-            action_add = QAction("Add", menu)
-            action_add.triggered.connect(lambda: on_quick_add(None, None))
-
-            action_switch = QAction("Switch Library", menu)
-            action_switch.triggered.connect(lambda: run_async(on_switch_db, None, None))
-
-            def linux_exit() -> None:
-                tray.hide()
-                on_exit(None, None)
-
-            action_exit = QAction("Exit", menu)
-            action_exit.triggered.connect(linux_exit)
-
-            menu.addAction(action_open)
-            menu.addAction(action_browser)
-            menu.addSeparator()
-            menu.addAction(action_add)
-            menu.addSeparator()
-            menu.addAction(action_switch)
-            menu.addSeparator()
-            menu.addAction(action_exit)
-
-            tray.setContextMenu(menu)
-            tray.show()
-
-            def on_tray_activated(reason) -> None:
-                if reason == QSystemTrayIcon.ActivationReason.Trigger:
-                    on_open(None, None)
-
-            tray.activated.connect(on_tray_activated)
-            tray_icon[0] = tray
-            tray_available[0] = True
-        except Exception as exc:
-            tray_available[0] = False
-            logger.error("Failed to setup Linux tray: %s", exc, exc_info=True)
-
     return {
         "on_open": on_open,
         "on_restore_native": on_restore_native,
@@ -262,5 +194,4 @@ def create_tray_menu(
         "on_quick_add": on_quick_add,
         "on_switch_db": on_switch_db,
         "setup_pystray_tray": setup_pystray_tray,
-        "setup_linux_qt_tray": setup_linux_qt_tray,
     }

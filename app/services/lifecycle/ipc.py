@@ -14,9 +14,25 @@ from typing import Optional, Tuple
 logger = logging.getLogger("app_lifecycle.ipc")
 
 _SAFE_USER = re.sub(r"[^A-Za-z0-9_-]", "_", getpass.getuser() or "user")
-LOCK_FILE_PATH = os.path.join(
-    tempfile.gettempdir(), f"upnext_instance_{_SAFE_USER}.lock"
-)
+
+
+def _resolve_lock_dir() -> str:
+    """Return a user-private directory for the IPC lock file when available."""
+    xdg_runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if xdg_runtime and os.path.isdir(xdg_runtime) and os.access(xdg_runtime, os.W_OK):
+        return xdg_runtime
+    try:
+        from app.config import get_data_dir
+
+        data_dir = get_data_dir()
+        if data_dir and os.path.isdir(data_dir) and os.access(data_dir, os.W_OK):
+            return data_dir
+    except Exception:
+        pass
+    return tempfile.gettempdir()
+
+
+LOCK_FILE_PATH = os.path.join(_resolve_lock_dir(), f"upnext_instance_{_SAFE_USER}.lock")
 UPNEXT_PROTOCOL_ID = b"UPNEXT_IPC_V1"
 
 
@@ -26,7 +42,7 @@ def _is_process_running(pid: int) -> bool:
         import ctypes
         from ctypes import wintypes
 
-        kernel32 = ctypes.windll.kernel32
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         kernel32.OpenProcess.restype = wintypes.HANDLE
         kernel32.GetExitCodeProcess.argtypes = [
@@ -106,10 +122,18 @@ def check_existing_instance() -> bool:
 
 
 def create_lock_file(port: int) -> bool:
-    """Create the single-instance lock file with current PID and bound IPC port."""
+    """Create the single-instance lock file safely with current PID and bound IPC port."""
     try:
-        with open(LOCK_FILE_PATH, "w", encoding="utf-8") as handle:
-            json.dump({"pid": os.getpid(), "port": port}, handle)
+        payload = json.dumps({"pid": os.getpid(), "port": port}).encode("utf-8")
+        if os.path.islink(LOCK_FILE_PATH):
+            logger.warning("Refusing to write IPC lock through symlink")
+            return False
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(LOCK_FILE_PATH, flags, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
         return True
     except Exception as exc:
         logger.warning("Could not create lock file: %s", exc)

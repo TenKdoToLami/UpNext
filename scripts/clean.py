@@ -17,7 +17,6 @@ def clean_project() -> None:
         "dist",
         ".pytest_cache",
         ".ruff_cache",
-        os.path.join("data", "browser_profile"),
     ]
     files_to_remove = [
         "UpNext",

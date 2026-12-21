@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     name: Code Quality, Security, and Test Suite
@@ -29,19 +32,19 @@ jobs:
 
       - name: Verify Isort Import Order
         run: |
-          isort --check app scripts manage.py tests
+          isort --check app scripts manage.py tests packaging/android/app/src/main/python/android_server.py
 
       - name: Verify Black Formatting
         run: |
-          black --check app scripts manage.py tests
+          black --check app scripts manage.py tests packaging/android/app/src/main/python/android_server.py
 
       - name: Run Ruff Linter
         run: |
-          ruff check app scripts manage.py tests
+          ruff check app scripts manage.py tests packaging/android/app/src/main/python/android_server.py
 
       - name: Run Bandit Security Scan
         run: |
-          bandit -c pyproject.toml -r app scripts manage.py
+          bandit -c pyproject.toml -r app scripts manage.py packaging/android/app/src/main/python/android_server.py
 
       - name: Run Pytest Suite
         run: |

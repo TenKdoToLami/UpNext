@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import urllib.error
 import urllib.request
 from typing import Any, Optional
 from urllib.parse import urljoin, urlparse
@@ -19,6 +20,72 @@ except ImportError:  # Headless/server environments without pywebview
 from app.utils.config_manager import load_config, save_window_geometry
 
 logger = logging.getLogger("app_lifecycle.gui")
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Prevent local download requests from following external redirects."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(
+            req.full_url, code, f"Redirect blocked ({msg})", headers, fp
+        )
+
+
+def _copy_windows_clipboard_unicode(text: str) -> bool:
+    """Write Unicode text directly to the Windows clipboard via CF_UNICODETEXT."""
+    import ctypes
+    from ctypes import wintypes
+
+    CF_UNICODETEXT = 13
+    GMEM_MOVEABLE = 0x0002
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.OpenClipboard.restype = wintypes.BOOL
+    user32.EmptyClipboard.argtypes = []
+    user32.EmptyClipboard.restype = wintypes.BOOL
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    user32.SetClipboardData.restype = wintypes.HANDLE
+    user32.CloseClipboard.argtypes = []
+    user32.CloseClipboard.restype = wintypes.BOOL
+
+    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalLock.restype = wintypes.LPVOID
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalUnlock.restype = wintypes.BOOL
+    kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalFree.restype = wintypes.HGLOBAL
+
+    encoded = (text + "\0").encode("utf-16le")
+    hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(encoded))
+    if not hmem:
+        return False
+
+    ptr = kernel32.GlobalLock(hmem)
+    if not ptr:
+        kernel32.GlobalFree(hmem)
+        return False
+    try:
+        ctypes.memmove(ptr, encoded, len(encoded))
+    finally:
+        kernel32.GlobalUnlock(hmem)
+
+    if not user32.OpenClipboard(None):
+        kernel32.GlobalFree(hmem)
+        return False
+    try:
+        user32.EmptyClipboard()
+        if not user32.SetClipboardData(CF_UNICODETEXT, hmem):
+            kernel32.GlobalFree(hmem)
+            return False
+        # Ownership of hmem transfers to the OS on SetClipboardData success.
+        return True
+    finally:
+        user32.CloseClipboard()
 
 
 class JsApi:
@@ -92,13 +159,17 @@ class JsApi:
             )
             target_parsed = urlparse(full_url)
             if (
-                target_parsed.scheme != base_parsed.scheme
+                target_parsed.scheme not in ("http", "https")
+                or target_parsed.scheme != base_parsed.scheme
                 or target_parsed.netloc != base_parsed.netloc
             ):
                 return "ERROR: Invalid download URL"
 
+            opener = urllib.request.build_opener(
+                _NoRedirectHandler(), urllib.request.ProxyHandler({})
+            )
             with (
-                urllib.request.urlopen(full_url, timeout=30) as response,  # nosec B310
+                opener.open(full_url, timeout=30) as response,
                 open(save_path, "wb") as out_file,
             ):
                 shutil.copyfileobj(response, out_file)
@@ -144,13 +215,15 @@ class JsApi:
         process = None
         try:
             if sys.platform == "win32":
+                if _copy_windows_clipboard_unicode(text):
+                    return True
                 creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
                 process = subprocess.Popen(
                     ["clip.exe"],
                     stdin=subprocess.PIPE,
                     creationflags=creationflags,
                 )
-                process.communicate(input=text.encode("utf-16le"), timeout=5)
+                process.communicate(input=text.encode("utf-16"), timeout=5)
                 return process.returncode == 0
 
             if sys.platform == "darwin":

@@ -14,9 +14,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -40,7 +42,7 @@ import java.util.concurrent.Executors
  * Minimal standalone Android shell for UpNext.
  *
  * Boots the embedded Python/Flask backend on 127.0.0.1 via Chaquopy (storing local
- * SQLite libraries inside filesDir/data) and hosts the touch-optimized /mobile WebView
+ * SQLite libraries inside filesDir/data) and hosts the responsive UpNext WebView
  * with native file uploads, Downloads saving, external browser intents, and Back navigation.
  */
 class MainActivity : ComponentActivity() {
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var loadingSpinner: ProgressBar
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val downloadExecutor = Executors.newSingleThreadExecutor()
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -78,7 +81,9 @@ class MainActivity : ComponentActivity() {
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         )
+        @Suppress("DEPRECATION")
         window.statusBarColor = Color.parseColor("#09090B")
+        @Suppress("DEPRECATION")
         window.navigationBarColor = Color.parseColor("#09090B")
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
@@ -141,6 +146,36 @@ class MainActivity : ComponentActivity() {
                 webView.visibility = View.VISIBLE
             }
 
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    loadingSpinner.visibility = View.GONE
+                    webView.visibility = View.VISIBLE
+                    Toast.makeText(
+                        applicationContext,
+                        "Unable to load UpNext: ${error?.description ?: "Connection error"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                Toast.makeText(
+                    applicationContext,
+                    "Display process restarted; reloading UpNext...",
+                    Toast.LENGTH_SHORT
+                ).show()
+                recreate()
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
@@ -185,6 +220,7 @@ class MainActivity : ComponentActivity() {
                     fileChooserLauncher.launch(intent)
                     true
                 } catch (_: Exception) {
+                    fileUploadCallback?.onReceiveValue(null)
                     fileUploadCallback = null
                     false
                 }
@@ -227,18 +263,22 @@ class MainActivity : ComponentActivity() {
                 }
                 val py = Python.getInstance()
                 val serverModule = py.getModule("android_server")
-                val mobileUrl = serverModule.callAttr("start_server", dataDir).toString()
+                val appUrl = serverModule.callAttr("start_server", dataDir).toString()
                 runOnUiThread {
-                    webView.loadUrl(mobileUrl)
+                    if (!isFinishing && !isDestroyed) {
+                        webView.loadUrl(appUrl)
+                    }
                 }
             } catch (exc: Exception) {
                 runOnUiThread {
-                    loadingSpinner.visibility = View.GONE
-                    Toast.makeText(
-                        this,
-                        "Failed to start UpNext engine: ${exc.message}",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    if (!isFinishing && !isDestroyed) {
+                        loadingSpinner.visibility = View.GONE
+                        Toast.makeText(
+                            this,
+                            "Failed to start UpNext engine: ${exc.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             }
         }
@@ -249,16 +289,38 @@ class MainActivity : ComponentActivity() {
         contentDisposition: String?,
         mimeType: String?
     ) {
+        val parsedUri = Uri.parse(url)
+        val scheme = parsedUri.scheme?.lowercase() ?: ""
+        val host = parsedUri.host?.lowercase() ?: ""
+        if (scheme != "http" && scheme != "https") {
+            Toast.makeText(
+                this,
+                "In-memory download URL ($scheme:) is not supported directly; use an HTTP export.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        if (host != "127.0.0.1" && host != "localhost") {
+            Toast.makeText(
+                this,
+                "Blocked download from non-local host: $host",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
         val resolvedMime = mimeType?.ifBlank { null } ?: "application/octet-stream"
         val filename = URLUtil.guessFileName(url, contentDisposition, resolvedMime)
         Toast.makeText(this, "Saving $filename...", Toast.LENGTH_SHORT).show()
 
-        ioExecutor.execute {
+        downloadExecutor.execute {
             var conn: HttpURLConnection? = null
+            var insertedUri: Uri? = null
             try {
                 conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10000
                     readTimeout = 30000
+                    instanceFollowRedirects = false
                 }
                 val code = conn.responseCode
                 if (code !in 200..299) {
@@ -278,6 +340,7 @@ class MainActivity : ComponentActivity() {
                             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                             values
                         ) ?: throw IllegalStateException("Could not create Download entry")
+                        insertedUri = uri
                         val output = contentResolver.openOutputStream(uri)
                             ?: throw IllegalStateException("Could not open Download stream")
                         output.use { stream -> input.copyTo(stream) }
@@ -297,6 +360,9 @@ class MainActivity : ComponentActivity() {
                     ).show()
                 }
             } catch (exc: Exception) {
+                insertedUri?.let { uri ->
+                    runCatching { contentResolver.delete(uri, null, null) }
+                }
                 runOnUiThread {
                     Toast.makeText(
                         applicationContext,
@@ -312,6 +378,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         ioExecutor.shutdownNow()
+        downloadExecutor.shutdownNow()
         webView.destroy()
         super.onDestroy()
     }

@@ -160,3 +160,81 @@ def test_database_import_validation_and_security(tmp_path, monkeypatch):
     items = client.get("/api/items").get_json()
     assert len(items) == 1
     assert items[0]["title"] == "Imported From Phone"
+
+
+def test_android_server_liveness_probe_restarts_dead_server(tmp_path, monkeypatch):
+    """android_server.start_server should probe cached URL liveness and restart if dead."""
+    import importlib.util
+    from pathlib import Path
+
+    server_script = (
+        Path(__file__).resolve().parent.parent
+        / "packaging"
+        / "android"
+        / "app"
+        / "src"
+        / "main"
+        / "python"
+        / "android_server.py"
+    )
+    spec = importlib.util.spec_from_file_location("android_server_mod", server_script)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+
+    started = []
+
+    def fake_start(create_app_fn, host, port):
+        started.append((host, port))
+        return None, [object()]
+
+    monkeypatch.setattr(
+        "app.services.lifecycle.server.start_flask_server_thread", fake_start
+    )
+    monkeypatch.setattr(
+        "app.services.lifecycle.server.wait_for_server", lambda *a, **kw: True
+    )
+    monkeypatch.setattr("app.config.find_available_port", lambda host: 54321)
+
+    # Simulate stale cached URL that is no longer alive
+    mod._ACTIVE_URL = "http://127.0.0.1:1/"
+    monkeypatch.setattr(mod, "_is_server_alive", lambda url: False)
+
+    url = mod.start_server(str(tmp_path / "android_data"))
+    assert url == "http://127.0.0.1:54321/"
+    assert len(started) == 1
+
+    # When alive, cached URL is returned without restarting
+    monkeypatch.setattr(mod, "_is_server_alive", lambda url: True)
+    url2 = mod.start_server(str(tmp_path / "android_data"))
+    assert url2 == url
+    assert len(started) == 1
+
+
+def test_ipc_lock_file_lifecycle_and_gui_download_validation(tmp_path, monkeypatch):
+    """IPC lock file should create/remove cleanly and JsApi.download_file reject off-origin URLs."""
+    from app.services.lifecycle import gui, ipc
+
+    lock_path = tmp_path / "upnext_test.lock"
+    monkeypatch.setattr(ipc, "LOCK_FILE_PATH", str(lock_path))
+
+    assert ipc.create_lock_file(51234) is True
+    assert lock_path.exists()
+    data = json.loads(lock_path.read_text(encoding="utf-8"))
+    assert data["port"] == 51234
+    ipc.remove_lock_file()
+    assert not lock_path.exists()
+
+    class _FakeWindow:
+        def create_file_dialog(self, *args, **kwargs):
+            return str(tmp_path / "out.json")
+
+    api = gui.JsApi([_FakeWindow()], "http://127.0.0.1:5000", [None])
+    assert (
+        api.download_file("https://evil.example/leak", "out.json")
+        == "ERROR: Invalid download URL"
+    )
+    assert (
+        api.download_file("file:///etc/passwd", "out.json")
+        == "ERROR: Invalid download URL"
+    )

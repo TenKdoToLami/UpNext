@@ -37,6 +37,11 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description="UpNext Application")
     parser.add_argument("--headless", action="store_true", help="Run in headless mode")
+    parser.add_argument(
+        "--mobile",
+        action="store_true",
+        help="Bind to 0.0.0.0 in headless mode for LAN/mobile browser access",
+    )
     parser.add_argument("--minimized", action="store_true", help="Start minimized")
     parser.add_argument(
         "--host",
@@ -57,9 +62,13 @@ def main() -> None:
     args, _unknown = parser.parse_known_args()
 
     is_headless = (
-        args.headless or default_headless or os.environ.get("UPNEXT_HEADLESS") == "1"
+        args.headless
+        or args.mobile
+        or default_headless
+        or os.environ.get("UPNEXT_HEADLESS") == "1"
     )
-    host = resolve_runtime_host(args.host, default_server=default_headless)
+    host_arg = args.host or ("0.0.0.0" if args.mobile else None)  # nosec B104
+    host = resolve_runtime_host(host_arg, default_server=default_headless)
     port = resolve_runtime_port(host, cli_port=args.port)
 
     run_application_stack(

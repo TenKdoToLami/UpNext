@@ -30,9 +30,17 @@ if [ ! -f "$TEMPLATE_PATH" ]; then
     exit 1
 fi
 
+if [ ! -f "$APP_DIR/icon.png" ]; then
+    echo "Warning: '$APP_DIR/icon.png' not found; desktop entry icon may be missing."
+fi
+
 echo "Generating desktop entry..."
-ESCAPED_APP_DIR=$(printf '%s\n' "$APP_DIR" | sed 's/[&|\\]/\\&/g')
-sed "s|__APP_DIR__|$ESCAPED_APP_DIR|g" "$TEMPLATE_PATH" > "$TARGET_DESKTOP_PATH"
+# Escape XDG Desktop Entry Exec double-quoted special chars (\, ", $, `, %)
+XDG_EXEC_DIR=$(printf '%s' "$APP_DIR" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g; s/%/%%/g')
+SED_EXEC_DIR=$(printf '%s' "$XDG_EXEC_DIR" | sed 's/[&|\\]/\\&/g')
+SED_ICON_DIR=$(printf '%s' "$APP_DIR" | sed 's/[&|\\]/\\&/g')
+sed -e "s|Exec=\"__APP_DIR__/UpNext\"|Exec=\"$SED_EXEC_DIR/UpNext\"|g" \
+    -e "s|__APP_DIR__|$SED_ICON_DIR|g" "$TEMPLATE_PATH" > "$TARGET_DESKTOP_PATH"
 
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APPLICATIONS_DIR" 2>/dev/null || true

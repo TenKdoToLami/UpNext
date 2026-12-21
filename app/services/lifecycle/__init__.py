@@ -126,10 +126,8 @@ def run_application_stack(
         tray_icon_path=tray_icon_path,
         JsApi_class=JsApi,
         enable_tray=ENABLE_TRAY,
+        server_ref=server_ref,
     )
-
-    if ENABLE_TRAY and sys.platform == "linux":
-        actions["setup_linux_qt_tray"]()
 
     config = load_config()
     app_settings = config.get("appSettings", {})
@@ -137,7 +135,7 @@ def run_application_stack(
     if not minimized and not open_on_start:
         minimized = True
 
-    can_start_minimized = ENABLE_TRAY and (tray_available[0] or sys.platform == "win32")
+    can_start_minimized = ENABLE_TRAY and tray_available[0]
     if minimized and not can_start_minimized:
         logger.warning(
             "Cannot start minimized because System Tray is unavailable. Starting normally."
@@ -172,13 +170,12 @@ def run_application_stack(
     )
     window_ref[0] = window
 
-    if ENABLE_TRAY:
-        window.events.closing += setup_window_closing_handler(
-            window_ref=window_ref,
-            is_dormant=is_dormant,
-            tray_available=tray_available,
-            tray_icon=tray_icon,
-        )
+    window.events.closing += setup_window_closing_handler(
+        window_ref=window_ref,
+        is_dormant=is_dormant,
+        tray_available=tray_available,
+        tray_icon=tray_icon,
+    )
 
     def on_loaded() -> None:
         if window_ref[0] and not is_dormant[0]:
@@ -189,8 +186,18 @@ def run_application_stack(
 
     window.events.loaded += on_loaded
 
-    if ENABLE_TRAY and sys.platform != "linux":
+    if ENABLE_TRAY:
         actions["setup_pystray_tray"]()
+        if minimized and not tray_available[0]:
+            logger.warning(
+                "System Tray initialization failed; restoring window from minimized start."
+            )
+            is_dormant[0] = False
+            try:
+                window.load_url(target_url)
+                window.show()
+            except Exception:
+                pass
 
     ipc_port, ipc_stop_event = start_single_instance_listener(
         window_ref, target_url, is_dormant
@@ -207,7 +214,7 @@ def run_application_stack(
         except Exception:
             pass
 
-    gui_engine = "qt" if sys.platform == "linux" else None
+    gui_engine = "gtk" if sys.platform == "linux" else None
     is_frozen = getattr(sys, "frozen", False)
     debug_mode = not is_frozen or os.environ.get("UPNEXT_DEBUG") == "1"
 
