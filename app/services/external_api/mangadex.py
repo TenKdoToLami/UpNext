@@ -1,21 +1,29 @@
 """MangaDex REST API client for Manga."""
 
+import math
+import threading
 from typing import Any, Dict, List, Optional
 
 from app.utils.security import sanitize_external_id
 
-from .base import BaseAPIClient
+from .base import BaseAPIClient, pace_rate_limit
+
+_RATE_LOCK = threading.Lock()
+_last_md_request = [0.0]
+_MD_MIN_INTERVAL = 0.25
 
 
 def _parse_positive_count(raw: Any) -> Optional[int]:
-    """Parse integer or decimal chapter/volume strings, rejecting zero or negatives."""
+    """Parse integer or decimal chapter/volume strings, rejecting zero, negatives, NaN, or Inf."""
     if raw is None or raw == "":
         return None
     try:
         value = float(str(raw).strip())
     except ValueError:
         return None
-    return int(value) if value > 0 else None
+    if not math.isfinite(value) or value <= 0:
+        return None
+    return int(value)
 
 
 class MangaDexClient(BaseAPIClient):
@@ -62,6 +70,7 @@ class MangaDexClient(BaseAPIClient):
         self, query: str, media_type: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Search MangaDex for manga titles."""
+        pace_rate_limit(_RATE_LOCK, _last_md_request, _MD_MIN_INTERVAL)
         params = {
             "title": query,
             "limit": 10,
@@ -119,7 +128,7 @@ class MangaDexClient(BaseAPIClient):
         alt_titles: List[str] = []
         for t_map in attrs.get("altTitles") or []:
             val = self._pick_localized(t_map, default="")
-            if val and val not in alt_titles:
+            if val and val != title and val not in alt_titles:
                 alt_titles.append(val)
 
         desc = self.clean_html(
@@ -143,6 +152,7 @@ class MangaDexClient(BaseAPIClient):
 
         year = self.extract_year(attrs.get("year"))
         release_date = f"{year:04d}-01-01" if year else None
+        precision = "year" if year else ""
 
         chapters = _parse_positive_count(attrs.get("lastChapter"))
         volumes = _parse_positive_count(attrs.get("lastVolume"))
@@ -155,6 +165,7 @@ class MangaDexClient(BaseAPIClient):
             "cover_url": cover_url,
             "description": desc,
             "release_date": release_date,
+            "release_date_precision": precision,
             "authors": self._extract_authors(item),
             "tags": tags[:10],
             "chapters": chapters,

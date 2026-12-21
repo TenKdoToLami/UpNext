@@ -22,7 +22,6 @@ class GoogleBooksClient(BaseAPIClient):
         req_params = dict(params or {})
         if self.api_key:
             req_params["key"] = self.api_key
-        req_params["hl"] = "en"
         data = self.request_json("GET", f"{self.BASE_URL}{endpoint}", params=req_params)
         return data if isinstance(data, dict) else None
 
@@ -30,9 +29,7 @@ class GoogleBooksClient(BaseAPIClient):
         self, query: str, media_type: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Search Google Books by title/keyword."""
-        data = self._request(
-            "/volumes", {"q": query, "maxResults": 10, "langRestrict": "en"}
-        )
+        data = self._request("/volumes", {"q": query, "maxResults": 10})
         if not data or not isinstance(data.get("items"), list):
             return []
 
@@ -82,6 +79,9 @@ class GoogleBooksClient(BaseAPIClient):
 
         categories = [c for c in (info.get("categories") or []) if isinstance(c, str)]
 
+        release_date, precision = self.normalize_date_with_precision(
+            info.get("publishedDate")
+        )
         return {
             "id": str(data["id"]),
             "source": "googlebooks",
@@ -89,7 +89,8 @@ class GoogleBooksClient(BaseAPIClient):
             "alternate_titles": [info["subtitle"]] if info.get("subtitle") else [],
             "cover_url": cover_url,
             "description": self.clean_html(info.get("description")),
-            "release_date": self.normalize_date(info.get("publishedDate")),
+            "release_date": release_date,
+            "release_date_precision": precision,
             "authors": info.get("authors") or [],
             "publisher": info.get("publisher"),
             "page_count": info.get("pageCount"),

@@ -54,7 +54,7 @@ class ComicVineClient(BaseAPIClient):
     ) -> List[Dict[str, Any]]:
         """Search Comic Vine volumes."""
         data = self._request(
-            "/search", {"query": query, "resources": "volume", "limit": 10}
+            "/search/", {"query": query, "resources": "volume", "limit": 10}
         )
         raw_results = (data or {}).get("results")
         if not isinstance(raw_results, list):
@@ -94,6 +94,7 @@ class ComicVineClient(BaseAPIClient):
 
         year = self.extract_year(item.get("start_year"))
         release_date = f"{year:04d}-01-01" if year else None
+        precision = "year" if year else ""
 
         desc_raw = item.get("description") or item.get("deck") or ""
         image_data = item.get("image") or {}
@@ -109,6 +110,7 @@ class ComicVineClient(BaseAPIClient):
             "cover_url": image_data.get("original_url") or image_data.get("medium_url"),
             "description": self.clean_html(desc_raw),
             "release_date": release_date,
+            "release_date_precision": precision,
             "publisher": publisher,
             "authors": authors,
             "volumes": 1,

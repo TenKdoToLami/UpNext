@@ -1,10 +1,15 @@
 """TVMaze REST API client for TV Series."""
 
+import threading
 from typing import Any, Dict, List, Optional
 
 from app.utils.security import sanitize_external_id
 
-from .base import BaseAPIClient, safe_int
+from .base import BaseAPIClient, pace_rate_limit, safe_int
+
+_RATE_LOCK = threading.Lock()
+_last_tvmaze_request = [0.0]
+_TVMAZE_MIN_INTERVAL = 0.55
 
 
 class TVMazeClient(BaseAPIClient):
@@ -19,6 +24,7 @@ class TVMazeClient(BaseAPIClient):
         if media_type and media_type not in ("Series", "Anime"):
             return []
 
+        pace_rate_limit(_RATE_LOCK, _last_tvmaze_request, _TVMAZE_MIN_INTERVAL)
         data = self.request_json(
             "GET", f"{self.BASE_URL}/search/shows", params={"q": query}
         )
@@ -26,7 +32,7 @@ class TVMazeClient(BaseAPIClient):
             return []
 
         results = []
-        for entry in data:
+        for entry in data[:10]:
             if not isinstance(entry, dict):
                 continue
             show = entry.get("show") or {}
@@ -92,6 +98,9 @@ class TVMazeClient(BaseAPIClient):
             )
 
         image_data = show.get("image") or {}
+        release_date, precision = self.normalize_date_with_precision(
+            show.get("premiered")
+        )
         return {
             "id": str(show["id"]),
             "source": "tvmaze",
@@ -99,7 +108,8 @@ class TVMazeClient(BaseAPIClient):
             "alternate_titles": [],
             "cover_url": image_data.get("original") or image_data.get("medium"),
             "description": self.clean_html(show.get("summary")),
-            "release_date": self.normalize_date(show.get("premiered")),
+            "release_date": release_date,
+            "release_date_precision": precision,
             "avg_duration_minutes": show.get("averageRuntime"),
             "genres": show.get("genres") or [],
             "external_link": show.get("url"),

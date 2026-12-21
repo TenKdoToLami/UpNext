@@ -1,4 +1,4 @@
-"""Unified External API Service routing searches and details across all 7 providers."""
+"""Unified External API Service routing searches and details across all 12 providers."""
 
 import logging
 from typing import Any, Dict, List, Optional
@@ -7,12 +7,17 @@ from app.config import get_data_dir
 from app.utils.config_manager import load_config
 
 from .anilist import AniListClient
+from .bgg import BGGClient
 from .comicvine import ComicVineClient
 from .googlebooks import GoogleBooksClient
+from .itunes import ITunesPodcastClient
 from .mangadex import MangaDexClient
 from .openlibrary import OpenLibraryClient
+from .rawg import RAWGClient
+from .steam import SteamClient
 from .tmdb import TMDBClient
 from .tvmaze import TVMazeClient
+from .vndb import VNDBClient
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +30,8 @@ class ExternalAPIService:
         tmdb_api_key: Optional[str] = None,
         google_books_api_key: Optional[str] = None,
         comic_vine_api_key: Optional[str] = None,
+        rawg_api_key: Optional[str] = None,
+        bgg_api_key: Optional[str] = None,
     ) -> None:
         config = load_config(data_dir=get_data_dir())
         api_keys = config.get("apiKeys", {})
@@ -40,6 +47,11 @@ class ExternalAPIService:
         self.comicvine = ComicVineClient(
             api_key=comic_vine_api_key or api_keys.get("comicvine")
         )
+        self.steam = SteamClient()
+        self.rawg = RAWGClient(api_key=rawg_api_key or api_keys.get("rawg"))
+        self.vndb = VNDBClient()
+        self.bgg = BGGClient(api_key=bgg_api_key or api_keys.get("bgg"))
+        self.itunes = ITunesPodcastClient()
 
     def search(
         self, query: str, media_type: str, source: Optional[str] = None
@@ -91,6 +103,24 @@ class ExternalAPIService:
                     if media_type in ("Book", "Manga")
                     else []
                 )
+            if source == "steam":
+                return self.steam.search(cleaned_query) if media_type == "Game" else []
+            if source == "rawg":
+                return self.rawg.search(cleaned_query) if media_type == "Game" else []
+            if source == "vndb":
+                return (
+                    self.vndb.search(cleaned_query)
+                    if media_type == "Visual Novel"
+                    else []
+                )
+            if source == "bgg":
+                return (
+                    self.bgg.search(cleaned_query) if media_type == "Board Game" else []
+                )
+            if source == "itunes":
+                return (
+                    self.itunes.search(cleaned_query) if media_type == "Podcast" else []
+                )
             return []
 
         config = load_config(data_dir=get_data_dir())
@@ -134,6 +164,20 @@ class ExternalAPIService:
                 return self.comicvine.search(cleaned_query, "Book")
             return self.openlibrary.search(cleaned_query)
 
+        if media_type == "Game":
+            if priority_source == "rawg" and self.rawg.api_key:
+                return self.rawg.search(cleaned_query)
+            return self.steam.search(cleaned_query)
+
+        if media_type == "Visual Novel":
+            return self.vndb.search(cleaned_query)
+
+        if media_type == "Board Game":
+            return self.bgg.search(cleaned_query)
+
+        if media_type == "Podcast":
+            return self.itunes.search(cleaned_query)
+
         logger.warning("Unknown media type for search: %s", media_type)
         return []
 
@@ -156,6 +200,16 @@ class ExternalAPIService:
             return self.googlebooks.get_details(external_id)
         if source == "comicvine":
             return self.comicvine.get_details(external_id)
+        if source == "steam":
+            return self.steam.get_details(external_id)
+        if source == "rawg":
+            return self.rawg.get_details(external_id)
+        if source == "vndb":
+            return self.vndb.get_details(external_id)
+        if source == "bgg":
+            return self.bgg.get_details(external_id)
+        if source == "itunes":
+            return self.itunes.get_details(external_id)
 
         logger.warning("Unknown source: %s", source)
         return None
@@ -168,6 +222,10 @@ class ExternalAPIService:
             self.googlebooks.api_key = keys["googlebooks"]
         if "comicvine" in keys:
             self.comicvine.api_key = keys["comicvine"]
+        if "rawg" in keys:
+            self.rawg.api_key = keys["rawg"]
+        if "bgg" in keys:
+            self.bgg.api_key = keys["bgg"]
 
     def close(self) -> None:
         """Close all underlying provider HTTP sessions."""
@@ -179,5 +237,10 @@ class ExternalAPIService:
             self.mangadex,
             self.googlebooks,
             self.comicvine,
+            self.steam,
+            self.rawg,
+            self.vndb,
+            self.bgg,
+            self.itunes,
         ):
             client.close()

@@ -77,7 +77,8 @@ class TMDBClient(BaseAPIClient):
         is_movie = media_type == "Movie"
         endpoint = f"/movie/{safe_id}" if is_movie else f"/tv/{safe_id}"
 
-        data = self._request(endpoint, {"append_to_response": "credits"})
+        params = {"append_to_response": "credits"} if is_movie else None
+        data = self._request(endpoint, params)
         if not data or data.get("id") is None:
             return None
 
@@ -88,7 +89,7 @@ class TMDBClient(BaseAPIClient):
         )
 
         date_str = data.get("release_date") or data.get("first_air_date") or ""
-        release_date = self.normalize_date(date_str)
+        release_date, precision = self.normalize_date_with_precision(date_str)
 
         poster_path = data.get("poster_path")
         cover_url = f"{self.IMAGE_BASE}/w780{poster_path}" if poster_path else None
@@ -166,6 +167,7 @@ class TMDBClient(BaseAPIClient):
             "cover_url": cover_url,
             "description": self.clean_html(data.get("overview")),
             "release_date": release_date,
+            "release_date_precision": precision,
             "avg_duration_minutes": runtime,
             "episodes": episodes,
             "volumes": seasons,

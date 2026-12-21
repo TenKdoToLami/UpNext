@@ -207,3 +207,277 @@ def test_external_routes_mask_keys_and_enforce_tmdb_key(client, monkeypatch):
     client.post("/api/external/update-key", json={"tmdb": ""})
     cfg_after = client.get("/api/config").get_json()
     assert cfg_after["apiKeys"]["tmdb"] is False
+
+
+def test_new_optional_media_type_providers(monkeypatch):
+    """Steam, RAWG, VNDB, BGG, and iTunes clients should normalize Game, VN, Board Game, and Podcast data."""
+    service = ExternalAPIService(rawg_api_key="rawg-secret", bgg_api_key="bgg-secret")
+
+    # Steam (Game - keyless)
+    monkeypatch.setattr(
+        service.steam,
+        "request_json",
+        lambda method, url, **kwargs: (
+            {
+                "items": [
+                    {
+                        "id": 1245620,
+                        "name": "ELDEN RING",
+                        "tiny_image": "https://cdn.example/er.jpg",
+                    }
+                ]
+            }
+            if "storesearch" in url
+            else {
+                "1245620": {
+                    "success": True,
+                    "data": {
+                        "steam_appid": 1245620,
+                        "name": "ELDEN RING",
+                        "short_description": "Rise, Tarnished.",
+                        "header_image": "https://cdn.example/er-header.jpg",
+                        "developers": ["FromSoftware Inc."],
+                        "genres": [{"description": "Action"}, {"description": "RPG"}],
+                        "release_date": {"date": "Feb 25, 2022"},
+                    },
+                }
+            }
+        ),
+    )
+    steam_hits = service.search("Elden Ring", "Game", source="steam")
+    assert len(steam_hits) == 1
+    assert steam_hits[0]["id"] == "1245620"
+    assert steam_hits[0]["source"] == "steam"
+    steam_details = service.get_details("1245620", "Game", "steam")
+    assert steam_details is not None
+    assert steam_details["authors"] == ["FromSoftware Inc."]
+    assert steam_details["release_date"] == "2022-02-25"
+    assert steam_details["release_date_precision"] == "day"
+
+    # RAWG (Game - optional key)
+    monkeypatch.setattr(
+        service.rawg,
+        "request_json",
+        lambda method, url, **kwargs: (
+            {
+                "results": [
+                    {
+                        "id": 3498,
+                        "name": "Hollow Knight",
+                        "released": "2017-02-24",
+                        "background_image": "https://media.rawg.io/hk.jpg",
+                        "playtime": 32,
+                    }
+                ]
+            }
+            if url.endswith("/games")
+            else {
+                "id": 3498,
+                "name": "Hollow Knight",
+                "slug": "hollow-knight",
+                "description_raw": "Forge your own path in Hollow Knight.",
+                "released": "2017-02-24",
+                "background_image": "https://media.rawg.io/hk.jpg",
+                "playtime": 32,
+                "developers": [{"name": "Team Cherry"}],
+                "genres": [{"name": "Indie"}, {"name": "Platformer"}],
+            }
+        ),
+    )
+    rawg_hits = service.search("Hollow Knight", "Game", source="rawg")
+    assert rawg_hits[0]["id"] == "3498"
+    rawg_details = service.get_details("3498", "Game", "rawg")
+    assert rawg_details is not None
+    assert rawg_details["avg_duration_minutes"] == 32 * 60
+    assert rawg_details["authors"] == ["Team Cherry"]
+
+    # VNDB (Visual Novel - keyless)
+    monkeypatch.setattr(
+        service.vndb,
+        "request_json",
+        lambda method, url, **kwargs: {
+            "results": [
+                {
+                    "id": "v2002",
+                    "title": "Steins;Gate",
+                    "alttitle": "STEINS;GATE",
+                    "aliases": ["SG"],
+                    "released": "2009-10-15",
+                    "length_minutes": 1850,
+                    "description": "Microwave time machine.",
+                    "image": {"url": "https://t.vndb.org/cv/sg.jpg"},
+                    "developers": [{"name": "5pb."}],
+                    "tags": [{"name": "Time Travel", "rating": 3.0}],
+                }
+            ]
+        },
+    )
+    vndb_hits = service.search("Steins;Gate", "Visual Novel", source="vndb")
+    assert vndb_hits[0]["id"] == "v2002"
+    vndb_details = service.get_details("v2002", "Visual Novel", "vndb")
+    assert vndb_details is not None
+    assert vndb_details["avg_duration_minutes"] == 1850
+    assert vndb_details["release_date"] == "2009-10-15"
+    assert vndb_details["authors"] == ["5pb."]
+
+    # BoardGameGeek (Board Game - Bearer token on bare boardgamegeek.com)
+    seen_bgg_calls = []
+
+    def fake_bgg_xml(method, url, **kwargs):
+        seen_bgg_calls.append((url, kwargs.get("headers") or {}))
+        if "/search" in url:
+            return (
+                '<items total="1">'
+                '<item type="boardgame" id="13">'
+                '<name type="primary" value="CATAN"/>'
+                '<yearpublished value="1995"/>'
+                "</item></items>"
+            )
+        return (
+            '<items><item type="boardgame" id="13">'
+            '<name type="primary" value="CATAN"/>'
+            '<name type="alternate" value="The Settlers of Catan"/>'
+            '<yearpublished value="1995"/>'
+            '<playingtime value="120"/>'
+            "<image>https://cf.geekdo-images.com/catan.jpg</image>"
+            "<description>Trade sheep for brick.</description>"
+            '<link type="boardgamedesigner" value="Klaus Teuber"/>'
+            '<link type="boardgamecategory" value="Negotiation"/>'
+            "</item></items>"
+        )
+
+    monkeypatch.setattr(service.bgg, "request_text", fake_bgg_xml)
+    bgg_hits = service.search("Catan", "Board Game", source="bgg")
+    assert bgg_hits[0]["id"] == "13"
+    assert seen_bgg_calls[0][0].startswith("https://boardgamegeek.com/xmlapi2/")
+    assert seen_bgg_calls[0][1].get("Authorization") == "Bearer bgg-secret"
+    bgg_details = service.get_details("13", "Board Game", "bgg")
+    assert bgg_details is not None
+    assert bgg_details["avg_duration_minutes"] == 120
+    assert bgg_details["release_date"] == "1995-01-01"
+    assert bgg_details["release_date_precision"] == "year"
+    assert bgg_details["authors"] == ["Klaus Teuber"]
+
+    # iTunes (Podcast - keyless)
+    monkeypatch.setattr(
+        service.itunes,
+        "request_json",
+        lambda method, url, **kwargs: {
+            "results": [
+                {
+                    "collectionId": 123456,
+                    "collectionName": "Darknet Diaries",
+                    "artistName": "Jack Rhysider",
+                    "artworkUrl600": "https://is1-ssl.mzstatic.com/dd.jpg",
+                    "genres": ["Technology", "Podcasts"],
+                    "trackCount": 145,
+                    "releaseDate": "2017-09-22T00:00:00Z",
+                    "collectionViewUrl": "https://podcasts.apple.com/podcast/id123456",
+                }
+            ]
+        },
+    )
+    pod_hits = service.search("Darknet Diaries", "Podcast", source="itunes")
+    assert pod_hits[0]["id"] == "123456"
+    pod_details = service.get_details("123456", "Podcast", "itunes")
+    assert pod_details is not None
+    assert pod_details["episodes"] == 145
+    assert pod_details["authors"] == ["Jack Rhysider"]
+    assert "Technology" in pod_details["tags"]
+
+
+def test_tmdb_and_provider_edge_cases(monkeypatch):
+    """TMDB search/details, MangaDex 'inf' guard, and OpenLibrary pagination parsing."""
+    from app.services.external_api.mangadex import _parse_positive_count
+
+    assert _parse_positive_count("inf") is None
+    assert _parse_positive_count("nan") is None
+    assert _parse_positive_count("12.5") == 12
+
+    service = ExternalAPIService(tmdb_api_key="tmdb-key")
+    monkeypatch.setattr(
+        service.tmdb,
+        "request_json",
+        lambda method, url, **kwargs: (
+            {
+                "results": [
+                    {
+                        "id": 27205,
+                        "title": "Inception",
+                        "release_date": "2010-07-16",
+                        "poster_path": "/inception.jpg",
+                        "overview": "Dream heist.",
+                    }
+                ]
+            }
+            if "/search/" in url
+            else {
+                "id": 27205,
+                "title": "Inception",
+                "release_date": "2010-07-16",
+                "runtime": 148,
+                "poster_path": "/inception.jpg",
+                "overview": "Dream heist.",
+                "genres": [{"name": "Sci-Fi"}],
+                "credits": {"crew": [{"job": "Director", "name": "Christopher Nolan"}]},
+            }
+        ),
+    )
+    hits = service.search("Inception", "Movie", source="tmdb")
+    assert hits[0]["id"] == "27205"
+    details = service.get_details("27205", "Movie", "tmdb")
+    assert details is not None
+    assert details["avg_duration_minutes"] == 148
+    assert details["authors"] == ["Christopher Nolan"]
+
+    # OpenLibrary should not parse physical dimensions ("24 cm") as page count
+    monkeypatch.setattr(
+        service.openlibrary,
+        "request_json",
+        lambda method, url, **kwargs: {
+            "title": "Atlas",
+            "pagination": "24 cm",
+            "first_publish_date": "1999",
+        },
+    )
+    ol_det = service.openlibrary.get_details("OL99W")
+    assert ol_det is not None
+    assert ol_det["page_count"] is None
+    assert ol_det["release_date_precision"] == "year"
+
+
+def test_external_routes_key_checks_and_priority_validation(client, monkeypatch):
+    """Routes should enforce keys for comicvine/rawg/bgg and validate (type, source) priorities."""
+    # Ensure keys are cleared
+    client.post(
+        "/api/external/update-key",
+        json={"tmdb": "", "comicvine": "", "rawg": "", "bgg": ""},
+    )
+
+    assert (
+        client.get(
+            "/api/external/search?q=Batman&type=Book&source=comicvine"
+        ).status_code
+        == 400
+    )
+    assert (
+        client.get("/api/external/search?q=Hades&type=Game&source=rawg").status_code
+        == 400
+    )
+    assert (
+        client.get(
+            "/api/external/search?q=Catan&type=Board Game&source=bgg"
+        ).status_code
+        == 400
+    )
+
+    # Unsupported (type, source) pair in priority must be rejected
+    bad_prio = client.post(
+        "/api/external/priority", json={"type": "Game", "source": "mangadex"}
+    )
+    assert bad_prio.status_code == 400
+
+    good_prio = client.post(
+        "/api/external/priority", json={"type": "Game", "source": "steam"}
+    )
+    assert good_prio.status_code == 200

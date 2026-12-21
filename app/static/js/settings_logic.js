@@ -111,13 +111,17 @@ export async function saveSettingsAndClose() {
 	let hasError = false;
 
 	const keysToUpdate = {};
-	const tmdbKey = document.getElementById('setting-tmdbApiKey')?.value?.trim();
-	const googleBooksKey = document.getElementById('setting-googlebooksApiKey')?.value?.trim();
-	const comicVineKey = document.getElementById('setting-comicvineApiKey')?.value?.trim();
-
-	if (tmdbKey) keysToUpdate.tmdb = tmdbKey;
-	if (googleBooksKey) keysToUpdate.googlebooks = googleBooksKey;
-	if (comicVineKey) keysToUpdate.comicvine = comicVineKey;
+	const API_KEY_FIELDS = [
+		['tmdb', 'setting-tmdbApiKey'],
+		['googlebooks', 'setting-googlebooksApiKey'],
+		['comicvine', 'setting-comicvineApiKey'],
+		['rawg', 'setting-rawgApiKey'],
+		['bgg', 'setting-bggApiKey']
+	];
+	API_KEY_FIELDS.forEach(([keyName, inputId]) => {
+		const val = document.getElementById(inputId)?.value?.trim();
+		if (val) keysToUpdate[keyName] = val;
+	});
 
 	if (Object.keys(keysToUpdate).length > 0) {
 		try {
@@ -130,9 +134,16 @@ export async function saveSettingsAndClose() {
 				hasError = true;
 				showToast('Failed to save API keys', 'error');
 			} else {
-				if (tmdbKey) document.getElementById('setting-tmdbApiKey').value = '';
-				if (googleBooksKey) document.getElementById('setting-googlebooksApiKey').value = '';
-				if (comicVineKey) document.getElementById('setting-comicvineApiKey').value = '';
+				API_KEY_FIELDS.forEach(([keyName, inputId]) => {
+					if (keysToUpdate[keyName]) {
+						const el = document.getElementById(inputId);
+						if (el) {
+							el.value = '';
+							el.placeholder = '••••••••••••••••';
+						}
+						document.getElementById(`clear-${keyName}ApiKey`)?.classList.remove('hidden');
+					}
+				});
 			}
 		} catch (err) {
 			hasError = true;
@@ -147,8 +158,18 @@ export async function saveSettingsAndClose() {
 	}
 
 	const prioritiesObj = {};
-	['Anime', 'Manga', 'Book', 'Series', 'Movie'].forEach((type) => {
-		const select = document.getElementById(`priority-${type.toLowerCase()}`);
+	[
+		['Anime', 'priority-anime'],
+		['Manga', 'priority-manga'],
+		['Book', 'priority-book'],
+		['Series', 'priority-series'],
+		['Movie', 'priority-movie'],
+		['Game', 'priority-game'],
+		['Visual Novel', 'priority-visual-novel'],
+		['Board Game', 'priority-board-game'],
+		['Podcast', 'priority-podcast']
+	].forEach(([type, selectId]) => {
+		const select = document.getElementById(selectId);
 		if (select) prioritiesObj[type] = select.value;
 	});
 	if (Object.keys(prioritiesObj).length > 0) {
@@ -650,6 +671,38 @@ window.checkForUpdates = async function () {
 	}
 };
 
+export async function clearApiKey(keyName) {
+	try {
+		const res = await fetch('/api/external/update-key', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ [keyName]: '' })
+		});
+		if (!res.ok) {
+			showToast('Failed to clear API key', 'error');
+			return;
+		}
+		const placeholders = {
+			tmdb: 'Enter your TMDB API key...',
+			googlebooks: 'Enter your Google Books API key...',
+			comicvine: 'Enter your Comic Vine API key...',
+			rawg: 'Enter your RAWG API key...',
+			bgg: 'Enter your BGG Bearer token...'
+		};
+		const input = document.getElementById(`setting-${keyName}ApiKey`);
+		if (input) {
+			input.value = '';
+			input.placeholder = placeholders[keyName] || 'Enter API key...';
+		}
+		document.getElementById(`clear-${keyName}ApiKey`)?.classList.add('hidden');
+		showToast('API key cleared', 'success');
+	} catch (err) {
+		console.error('Failed to clear API key:', err);
+		showToast('Failed to clear API key', 'error');
+	}
+}
+window.clearApiKey = clearApiKey;
+
 export async function loadExternalConfig() {
 	try {
 		const response = await fetch('/api/config');
@@ -657,26 +710,35 @@ export async function loadExternalConfig() {
 		const config = await response.json();
 
 		const keys = config.apiKeys || {};
-		const tmdbInput = document.getElementById('setting-tmdbApiKey');
-		if (tmdbInput) {
-			tmdbInput.value = '';
-			tmdbInput.placeholder = keys.tmdb ? '••••••••••••••••' : 'Enter your TMDB API key...';
-		}
-		const gbInput = document.getElementById('setting-googlebooksApiKey');
-		if (gbInput) {
-			gbInput.value = '';
-			gbInput.placeholder = keys.googlebooks ? '••••••••••••••••' : 'Enter your Google Books API key...';
-		}
-		const cvInput = document.getElementById('setting-comicvineApiKey');
-		if (cvInput) {
-			cvInput.value = '';
-			cvInput.placeholder = keys.comicvine ? '••••••••••••••••' : 'Enter your Comic Vine API key...';
-		}
+		[
+			['tmdb', 'Enter your TMDB API key...'],
+			['googlebooks', 'Enter your Google Books API key...'],
+			['comicvine', 'Enter your Comic Vine API key...'],
+			['rawg', 'Enter your RAWG API key...'],
+			['bgg', 'Enter your BGG Bearer token...']
+		].forEach(([keyName, fallbackPlaceholder]) => {
+			const input = document.getElementById(`setting-${keyName}ApiKey`);
+			if (input) {
+				input.value = '';
+				input.placeholder = keys[keyName] ? '••••••••••••••••' : fallbackPlaceholder;
+			}
+			document.getElementById(`clear-${keyName}ApiKey`)?.classList.toggle('hidden', !keys[keyName]);
+		});
 
 		const priorities = config.searchPriorities || {};
-		['Anime', 'Manga', 'Book', 'Series', 'Movie'].forEach((type) => {
+		[
+			['Anime', 'priority-anime'],
+			['Manga', 'priority-manga'],
+			['Book', 'priority-book'],
+			['Series', 'priority-series'],
+			['Movie', 'priority-movie'],
+			['Game', 'priority-game'],
+			['Visual Novel', 'priority-visual-novel'],
+			['Board Game', 'priority-board-game'],
+			['Podcast', 'priority-podcast']
+		].forEach(([type, selectId]) => {
 			if (priorities[type]) {
-				const select = document.getElementById(`priority-${type.toLowerCase()}`);
+				const select = document.getElementById(selectId);
 				if (select) select.value = priorities[type];
 			}
 		});

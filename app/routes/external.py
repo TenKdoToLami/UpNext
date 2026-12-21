@@ -7,7 +7,7 @@ from flask import Blueprint, Response, current_app, has_app_context, jsonify, re
 
 from app.config import get_data_dir
 from app.utils.config_manager import load_config, save_config
-from app.utils.constants import MEDIA_TYPES
+from app.utils.constants import MEDIA_TYPE_REGISTRY, MEDIA_TYPES
 from app.utils.security import (
     fetch_safe_external_image,
     require_local_client,
@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 _SERVICE_LOCK = threading.Lock()
 _external_api_service = None
+_external_api_data_dir = None
 
 VALID_SOURCES = frozenset(
     {
@@ -29,41 +30,92 @@ VALID_SOURCES = frozenset(
         "mangadex",
         "googlebooks",
         "comicvine",
+        "steam",
+        "rawg",
+        "vndb",
+        "bgg",
+        "itunes",
     }
 )
 
+MANAGED_API_KEYS = ("tmdb", "googlebooks", "comicvine", "rawg", "bgg")
+
+_KEY_REQUIRED_MESSAGES = {
+    "tmdb": (
+        "TMDB API key not configured",
+        "Please add your TMDB API key in Settings -> API Keys.",
+    ),
+    "comicvine": (
+        "Comic Vine API key not configured",
+        "Please add your Comic Vine API key in Settings -> API Keys.",
+    ),
+    "rawg": (
+        "RAWG API key not configured",
+        "Please add your RAWG API key in Settings -> API Keys.",
+    ),
+    "bgg": (
+        "BoardGameGeek API token not configured",
+        "BoardGameGeek requires a registered application Bearer token. Add it in Settings -> API Keys.",
+    ),
+}
+
 
 def _get_external_api_service():
-    """Return the thread-safe singleton ExternalAPIService initialized from config."""
-    global _external_api_service
+    """Return the thread-safe singleton ExternalAPIService initialized from active DATA_DIR."""
+    global _external_api_service, _external_api_data_dir
+    current_dir = get_data_dir()
     with _SERVICE_LOCK:
-        if _external_api_service is None:
+        if _external_api_service is None or _external_api_data_dir != current_dir:
             from app.services.external_api import ExternalAPIService
 
-            config = load_config(data_dir=get_data_dir())
+            if _external_api_service is not None:
+                try:
+                    _external_api_service.close()
+                except Exception:
+                    pass
+            config = load_config(data_dir=current_dir)
             keys = config.get("apiKeys", {})
             _external_api_service = ExternalAPIService(
                 tmdb_api_key=keys.get("tmdb", ""),
                 google_books_api_key=keys.get("googlebooks", ""),
                 comic_vine_api_key=keys.get("comicvine", ""),
+                rawg_api_key=keys.get("rawg", ""),
+                bgg_api_key=keys.get("bgg", ""),
             )
+            _external_api_data_dir = current_dir
         if has_app_context():
             current_app.extensions["external_api"] = _external_api_service
         return _external_api_service
 
 
-def _check_source_key(service, source):
-    """Return an error JSON response tuple when an explicitly requested key is missing."""
-    if source == "tmdb" and not service.tmdb.api_key:
-        return (
-            jsonify(
-                {
-                    "error": "TMDB API key not configured",
-                    "message": "Please add your TMDB API key in Settings.",
-                }
-            ),
-            400,
-        )
+def _effective_source_for_type(media_type, explicit_source):
+    """Resolve the active provider source for key-requirement checks."""
+    if explicit_source:
+        return explicit_source
+    config = load_config(data_dir=get_data_dir())
+    priorities = config.get("searchPriorities", {})
+    prio = str(priorities.get(media_type) or "").strip().lower()
+    if prio in VALID_SOURCES:
+        return prio
+    reg = MEDIA_TYPE_REGISTRY.get(media_type) or {}
+    return reg.get("defaultProvider")
+
+
+def _check_source_key(service, source, *, explicit: bool = True, media_type: str = ""):
+    """Return an error JSON response tuple when a required API key is missing."""
+    if not source or source not in _KEY_REQUIRED_MESSAGES:
+        return None
+    # Non-explicit defaults for Series/Anime/Game gracefully fall back to keyless providers
+    if not explicit and (
+        (source == "tmdb" and media_type in ("Series", "Anime"))
+        or (source == "rawg" and media_type == "Game")
+    ):
+        return None
+
+    client = getattr(service, source, None)
+    if client is not None and not getattr(client, "api_key", None):
+        err, msg = _KEY_REQUIRED_MESSAGES[source]
+        return jsonify({"error": err, "message": msg, "source": source}), 400
     return None
 
 
@@ -93,7 +145,13 @@ def external_search():
 
     try:
         service = _get_external_api_service()
-        key_err = _check_source_key(service, source)
+        effective_source = _effective_source_for_type(media_type, source)
+        key_err = _check_source_key(
+            service,
+            effective_source,
+            explicit=source is not None,
+            media_type=media_type,
+        )
         if key_err is not None:
             return key_err
 
@@ -136,7 +194,9 @@ def external_details():
 
     try:
         service = _get_external_api_service()
-        key_err = _check_source_key(service, source)
+        key_err = _check_source_key(
+            service, source, explicit=True, media_type=media_type
+        )
         if key_err is not None:
             return key_err
 
@@ -167,7 +227,7 @@ def update_external_api_key():
         api_keys = dict(config.get("apiKeys", {}))
 
         updates = {}
-        for key_name in ("tmdb", "googlebooks", "comicvine"):
+        for key_name in MANAGED_API_KEYS:
             if key_name in data:
                 val = data.get(key_name)
                 cleaned = str(val).strip() if val is not None else ""
@@ -197,14 +257,25 @@ def update_search_priority():
         return jsonify({"error": "Invalid JSON payload"}), 400
 
     media_type = data.get("type")
-    source = data.get("source")
-    if media_type not in MEDIA_TYPES or str(source or "").lower() not in VALID_SOURCES:
+    source = str(data.get("source") or "").strip().lower()
+    if media_type not in MEDIA_TYPES or source not in VALID_SOURCES:
         return jsonify({"error": "Invalid media type or source"}), 400
+
+    allowed_sources = (MEDIA_TYPE_REGISTRY.get(media_type) or {}).get("providers", [])
+    if source not in allowed_sources:
+        return (
+            jsonify(
+                {
+                    "error": f"Source '{source}' is not supported for media type '{media_type}'"
+                }
+            ),
+            400,
+        )
 
     data_dir = get_data_dir()
     config = load_config(data_dir=data_dir)
     priorities = dict(config.get("searchPriorities", {}))
-    priorities[media_type] = str(source).lower()
+    priorities[media_type] = source
 
     if not save_config({"searchPriorities": priorities}, data_dir=data_dir):
         return jsonify({"error": "Failed to persist search priority"}), 500

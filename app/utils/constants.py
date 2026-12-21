@@ -61,13 +61,17 @@ DEFAULT_SEARCH_PRIORITIES = {
     "Book": "openlibrary",
     "Movie": "tmdb",
     "Series": "tmdb",
+    "Game": "steam",
+    "Visual Novel": "vndb",
+    "Board Game": "bgg",
+    "Podcast": "itunes",
 }
 
 MEDIA_TYPE_REGISTRY = {
     "Anime": {
         "color": MEDIA_COLOR_MAP["Anime"],
         "defaultProvider": "anilist",
-        "providers": ["anilist", "tmdb"],
+        "providers": ["anilist", "tmdb", "tvmaze"],
         "unitPrefix": "Ep ",
         "childLabel": "Seasons",
         "statusLabels": {"Reading/Watching": "Watching"},
@@ -97,7 +101,7 @@ MEDIA_TYPE_REGISTRY = {
     "Movie": {
         "color": MEDIA_COLOR_MAP["Movie"],
         "defaultProvider": "tmdb",
-        "providers": ["tmdb"],
+        "providers": ["tmdb", "anilist"],
         "unitPrefix": "",
         "childLabel": "Parts",
         "statusLabels": {"Reading/Watching": "Watching"},
@@ -107,7 +111,7 @@ MEDIA_TYPE_REGISTRY = {
     "Series": {
         "color": MEDIA_COLOR_MAP["Series"],
         "defaultProvider": "tmdb",
-        "providers": ["tmdb", "tvmaze"],
+        "providers": ["tmdb", "tvmaze", "anilist"],
         "unitPrefix": "Ep ",
         "childLabel": "Seasons",
         "statusLabels": {"Reading/Watching": "Watching"},
@@ -116,8 +120,8 @@ MEDIA_TYPE_REGISTRY = {
     },
     "Game": {
         "color": MEDIA_COLOR_MAP["Game"],
-        "defaultProvider": None,
-        "providers": [],
+        "defaultProvider": "steam",
+        "providers": ["steam", "rawg"],
         "unitPrefix": "",
         "childLabel": "DLCs & Expansions",
         "statusLabels": {"Reading/Watching": "Playing"},
@@ -126,8 +130,8 @@ MEDIA_TYPE_REGISTRY = {
     },
     "Visual Novel": {
         "color": MEDIA_COLOR_MAP["Visual Novel"],
-        "defaultProvider": None,
-        "providers": [],
+        "defaultProvider": "vndb",
+        "providers": ["vndb"],
         "unitPrefix": "",
         "childLabel": "Routes",
         "statusLabels": {"Reading/Watching": "Reading"},
@@ -136,8 +140,8 @@ MEDIA_TYPE_REGISTRY = {
     },
     "Board Game": {
         "color": MEDIA_COLOR_MAP["Board Game"],
-        "defaultProvider": None,
-        "providers": [],
+        "defaultProvider": "bgg",
+        "providers": ["bgg"],
         "unitPrefix": "",
         "childLabel": "Expansions",
         "statusLabels": {"Reading/Watching": "Playing"},
@@ -146,8 +150,8 @@ MEDIA_TYPE_REGISTRY = {
     },
     "Podcast": {
         "color": MEDIA_COLOR_MAP["Podcast"],
-        "defaultProvider": None,
-        "providers": [],
+        "defaultProvider": "itunes",
+        "providers": ["itunes"],
         "unitPrefix": "Ep ",
         "childLabel": "Seasons",
         "statusLabels": {"Reading/Watching": "Listening"},

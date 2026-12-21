@@ -57,7 +57,7 @@ export const MEDIA_TYPE_REGISTRY = {
 	Anime: {
 		color: '#8b5cf6',
 		defaultProvider: 'anilist',
-		providers: ['anilist', 'tmdb'],
+		providers: ['anilist', 'tmdb', 'tvmaze'],
 		unitPrefix: 'Ep ',
 		childLabel: 'Seasons',
 		statusLabels: { 'Reading/Watching': 'Watching' },
@@ -87,7 +87,7 @@ export const MEDIA_TYPE_REGISTRY = {
 	Movie: {
 		color: '#ef4444',
 		defaultProvider: 'tmdb',
-		providers: ['tmdb'],
+		providers: ['tmdb', 'anilist'],
 		unitPrefix: '',
 		childLabel: 'Parts',
 		statusLabels: { 'Reading/Watching': 'Watching' },
@@ -97,7 +97,7 @@ export const MEDIA_TYPE_REGISTRY = {
 	Series: {
 		color: '#f59e0b',
 		defaultProvider: 'tmdb',
-		providers: ['tmdb', 'tvmaze'],
+		providers: ['tmdb', 'tvmaze', 'anilist'],
 		unitPrefix: 'Ep ',
 		childLabel: 'Seasons',
 		statusLabels: { 'Reading/Watching': 'Watching' },
@@ -106,8 +106,8 @@ export const MEDIA_TYPE_REGISTRY = {
 	},
 	Game: {
 		color: '#10b981',
-		defaultProvider: null,
-		providers: [],
+		defaultProvider: 'steam',
+		providers: ['steam', 'rawg'],
 		unitPrefix: '',
 		childLabel: 'DLCs & Expansions',
 		statusLabels: { 'Reading/Watching': 'Playing' },
@@ -116,8 +116,8 @@ export const MEDIA_TYPE_REGISTRY = {
 	},
 	'Visual Novel': {
 		color: '#06b6d4',
-		defaultProvider: null,
-		providers: [],
+		defaultProvider: 'vndb',
+		providers: ['vndb'],
 		unitPrefix: '',
 		childLabel: 'Routes',
 		statusLabels: { 'Reading/Watching': 'Reading' },
@@ -126,8 +126,8 @@ export const MEDIA_TYPE_REGISTRY = {
 	},
 	'Board Game': {
 		color: '#f97316',
-		defaultProvider: null,
-		providers: [],
+		defaultProvider: 'bgg',
+		providers: ['bgg'],
 		unitPrefix: '',
 		childLabel: 'Expansions',
 		statusLabels: { 'Reading/Watching': 'Playing' },
@@ -136,8 +136,8 @@ export const MEDIA_TYPE_REGISTRY = {
 	},
 	Podcast: {
 		color: '#6366f1',
-		defaultProvider: null,
-		providers: [],
+		defaultProvider: 'itunes',
+		providers: ['itunes'],
 		unitPrefix: 'Ep ',
 		childLabel: 'Seasons',
 		statusLabels: { 'Reading/Watching': 'Listening' },

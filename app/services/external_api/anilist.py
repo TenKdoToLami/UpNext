@@ -21,7 +21,7 @@ class AniListClient(BaseAPIClient):
     SEARCH_QUERY = """
     query ($search: String, $type: MediaType, $page: Int, $perPage: Int) {
         Page(page: $page, perPage: $perPage) {
-            media(search: $search, type: $type, sort: POPULARITY_DESC) {
+            media(search: $search, type: $type, sort: SEARCH_MATCH) {
                 id
                 title {
                     romaji
@@ -226,18 +226,31 @@ class AniListClient(BaseAPIClient):
         alt_titles = []
         if titles.get("romaji") and titles["romaji"] != title:
             alt_titles.append(titles["romaji"])
-        if titles.get("native") and titles["native"] not in alt_titles:
+        if (
+            titles.get("native")
+            and titles["native"] != title
+            and titles["native"] not in alt_titles
+        ):
             alt_titles.append(titles["native"])
         for syn in (item.get("synonyms") or [])[:5]:
-            if syn and syn not in alt_titles:
+            if syn and syn != title and syn not in alt_titles:
                 alt_titles.append(syn)
 
         start_date = item.get("startDate") or {}
         release_date = None
+        precision = ""
         year = safe_int(start_date.get("year"))
         if year:
-            month = safe_int(start_date.get("month")) or 1
-            day = safe_int(start_date.get("day")) or 1
+            raw_month = safe_int(start_date.get("month"))
+            raw_day = safe_int(start_date.get("day"))
+            if raw_month and raw_day:
+                precision = "day"
+            elif raw_month:
+                precision = "month"
+            else:
+                precision = "year"
+            month = raw_month or 1
+            day = raw_day or 1
             release_date = f"{year:04d}-{month:02d}-{day:02d}"
 
         cover_img = item.get("coverImage") or {}
@@ -256,6 +269,7 @@ class AniListClient(BaseAPIClient):
             "cover_url": cover_img.get("extraLarge") or cover_img.get("large"),
             "description": self.clean_html(item.get("description")),
             "release_date": release_date,
+            "release_date_precision": precision,
             "episodes": item.get("episodes"),
             "chapters": item.get("chapters"),
             "volumes": item.get("volumes"),

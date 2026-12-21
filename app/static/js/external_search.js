@@ -13,16 +13,22 @@ import { resetWizardFields } from './wizard_logic.js';
 
 const SOURCE_CONFIG = {
 	anilist: { name: 'AniList', icon: 'sparkles', color: 'text-blue-400' },
-	tmdb: { name: 'TMDB', icon: 'film', color: 'text-green-400' },
+	tmdb: { name: 'TMDB', icon: 'film', color: 'text-green-400', keyUrl: 'https://www.themoviedb.org/settings/api', keyLabel: 'TMDB API Key' },
 	openlibrary: { name: 'Open Library', icon: 'book-open', color: 'text-amber-400' },
 	tvmaze: { name: 'TVMaze', icon: 'tv', color: 'text-teal-400' },
 	mangadex: { name: 'MangaDex', icon: 'book', color: 'text-orange-400' },
 	googlebooks: { name: 'Google Books', icon: 'search', color: 'text-blue-500' },
-	comicvine: { name: 'Comic Vine', icon: 'zap', color: 'text-yellow-400' }
+	comicvine: { name: 'Comic Vine', icon: 'zap', color: 'text-yellow-400', keyUrl: 'https://comicvine.gamespot.com/api/', keyLabel: 'Comic Vine API Key' },
+	steam: { name: 'Steam', icon: 'gamepad-2', color: 'text-emerald-400' },
+	rawg: { name: 'RAWG', icon: 'gamepad-2', color: 'text-emerald-500', keyUrl: 'https://rawg.io/apidocs', keyLabel: 'RAWG API Key' },
+	vndb: { name: 'VNDB', icon: 'book-open', color: 'text-cyan-400' },
+	bgg: { name: 'BoardGameGeek', icon: 'dices', color: 'text-orange-400', keyUrl: 'https://boardgamegeek.com/applications', keyLabel: 'BoardGameGeek Bearer Token' },
+	itunes: { name: 'Apple Podcasts', icon: 'mic', color: 'text-indigo-400' }
 };
 
 let searchDebounceTimer = null;
 let activeSearchController = null;
+let openModalToken = 0;
 let currentSearchType = '';
 let currentSearchSource = '';
 let searchPriorities = {};
@@ -68,18 +74,18 @@ export function openExternalSearchModal(mediaType) {
 
 	setTimeout(() => input?.focus(), 100);
 
+	const myToken = ++openModalToken;
 	fetch('/api/config')
-		.then((res) => res.json())
+		.then((res) => {
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			return res.json();
+		})
 		.then((config) => {
+			if (myToken !== openModalToken) return;
 			searchPriorities = config.searchPriorities || {};
-			currentSearchSource = searchPriorities[mediaType] || null;
+			const regEntry = (config.mediaTypeRegistry || state.mediaTypeRegistry)?.[mediaType];
+			currentSearchSource = searchPriorities[mediaType] || regEntry?.defaultProvider || null;
 
-			if (!currentSearchSource) {
-				if (mediaType === 'Anime') currentSearchSource = 'anilist';
-				else if (mediaType === 'Manga') currentSearchSource = 'mangadex';
-				else if (mediaType === 'Movie' || mediaType === 'Series') currentSearchSource = 'tmdb';
-				else if (mediaType === 'Book') currentSearchSource = 'openlibrary';
-			}
 			if (!currentSearchSource && resultsContainer) {
 				resultsContainer.innerHTML = `<div class="text-center py-10 px-4 text-zinc-400 text-sm">Online metadata search is not configured for <strong>${escapeHtml(mediaType)}</strong> yet. Close this dialog to add details manually.</div>`;
 			}
@@ -92,7 +98,7 @@ export function openExternalSearchModal(mediaType) {
 
 function createSearchModal() {
 	const modalHtml = `
-		<div id="externalSearchModal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/60 backdrop-blur-sm">
+		<div id="externalSearchModal" role="dialog" aria-modal="true" aria-labelledby="externalSearchHeading" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/60 backdrop-blur-sm">
 			<div class="relative w-full max-w-2xl mx-4 bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-700 overflow-hidden">
 				<div class="flex items-center justify-between p-4 border-b border-zinc-700">
 					<div class="flex items-center gap-3">
@@ -100,11 +106,11 @@ function createSearchModal() {
 							<i data-lucide="search" class="w-5 h-5 text-indigo-400"></i>
 						</div>
 						<div>
-							<h3 class="font-bold text-white">Search Online</h3>
+							<h3 id="externalSearchHeading" class="font-bold text-white">Search Online</h3>
 							<p class="text-xs text-zinc-400">Searching for <span id="externalSearchType" class="text-indigo-400 font-medium">Anime</span></p>
 						</div>
 					</div>
-					<button type="button" onclick="window.closeExternalSearchModal()" class="p-2 rounded-lg hover:bg-zinc-800 transition-colors">
+					<button type="button" aria-label="Close Search Online" onclick="window.closeExternalSearchModal()" class="p-2 rounded-lg hover:bg-zinc-800 transition-colors">
 						<i data-lucide="x" class="w-5 h-5 text-zinc-400"></i>
 					</button>
 				</div>
@@ -137,8 +143,8 @@ function createSearchModal() {
 				</div>
 
 				<div class="p-3 border-t border-zinc-800 bg-zinc-900/50">
-					<p class="text-xs text-zinc-500 text-center">
-						Powered by <span class="text-blue-400">AniList</span>, <span class="text-green-400">TMDB</span>, <span class="text-blue-500">TVMaze</span>, <span class="text-amber-400">Open Library</span>, <span class="text-pink-500">MangaDex</span>, <span class="text-indigo-400">Google Books</span>, and <span class="text-zinc-300">Comic Vine</span>
+					<p class="text-[11px] text-zinc-500 text-center leading-relaxed">
+						Powered by <span class="text-blue-400">AniList</span>, <span class="text-green-400">TMDB</span>, <span class="text-teal-400">TVMaze</span>, <span class="text-amber-400">Open Library</span>, <span class="text-pink-400">MangaDex</span>, <span class="text-blue-500">Google Books</span>, <span class="text-yellow-400">Comic Vine</span>, <span class="text-emerald-400">Steam</span>, <span class="text-emerald-500">RAWG</span>, <span class="text-cyan-400">VNDB</span>, <span class="text-orange-400">BGG</span> &amp; <span class="text-indigo-400">iTunes</span>
 					</p>
 				</div>
 			</div>
@@ -217,8 +223,10 @@ async function performSearch(query) {
 		const data = await response.json();
 
 		if (!response.ok) {
-			if (data.error === 'TMDB API key not configured') {
-				resultsContainer.innerHTML = renderApiKeyMissing();
+			if (data.source && SOURCE_CONFIG[data.source]?.keyUrl) {
+				resultsContainer.innerHTML = renderApiKeyMissing(data.source, data.message);
+			} else if (data.error === 'TMDB API key not configured') {
+				resultsContainer.innerHTML = renderApiKeyMissing('tmdb', data.message);
 			} else {
 				resultsContainer.innerHTML = renderError(data.message || data.error || 'Search failed');
 			}
@@ -261,15 +269,25 @@ async function performSecondarySearch(source, detailsEl) {
 	const spinner = document.getElementById(`secondary-spinner-${source}`);
 	if (spinner) spinner.classList.remove('hidden');
 
+	const expectedQuery = query;
+	const expectedType = currentSearchType;
+
 	try {
 		const response = await fetch(
 			`/api/external/search?q=${encodeURIComponent(query)}&type=${encodeURIComponent(currentSearchType)}&source=${encodeURIComponent(source)}`
 		);
 		const data = await response.json();
 
+		if (
+			document.getElementById('externalSearchInput')?.value?.trim() !== expectedQuery
+			|| currentSearchType !== expectedType
+		) {
+			return;
+		}
+
 		if (!response.ok) {
 			if (resultsContainer) {
-				resultsContainer.innerHTML = `<div class="p-3 text-red-400 text-xs text-center">${escapeHtml(data.message || 'Search failed')}</div>`;
+				resultsContainer.innerHTML = `<div class="p-3 text-amber-400 text-xs text-center">${escapeHtml(data.message || data.error || 'Search failed')}</div>`;
 			}
 			return;
 		}
@@ -303,15 +321,8 @@ async function performSecondarySearch(source, detailsEl) {
 function renderSecondarySearchOptions(query) {
 	if (!query) return '';
 
-	const sourcesForType = {
-		Anime: ['anilist', 'tmdb', 'tvmaze'],
-		Series: ['tmdb', 'tvmaze', 'anilist'],
-		Movie: ['tmdb', 'anilist'],
-		Manga: ['mangadex', 'anilist', 'comicvine'],
-		Book: ['openlibrary', 'googlebooks', 'comicvine']
-	};
-
-	const candidates = sourcesForType[currentSearchType] || [];
+	const regEntry = state.mediaTypeRegistry?.[currentSearchType];
+	const candidates = Array.isArray(regEntry?.providers) ? regEntry.providers : [];
 	const secondarySources = candidates
 		.filter((id) => id !== currentSearchSource && SOURCE_CONFIG[id])
 		.map((id) => ({ id, ...SOURCE_CONFIG[id] }));
@@ -380,21 +391,25 @@ function renderError(message) {
 	`;
 }
 
-function renderApiKeyMissing() {
+function renderApiKeyMissing(source = 'tmdb', customMessage = '') {
+	const cfg = SOURCE_CONFIG[source] || SOURCE_CONFIG.tmdb;
+	const label = cfg.keyLabel || `${cfg.name} API Key`;
+	const keyUrl = sanitizeUrl(cfg.keyUrl || 'https://www.themoviedb.org/settings/api', '#');
+	const desc = customMessage || `To search ${cfg.name}, add your free ${label} in Settings.`;
 	return `
 		<div class="flex flex-col items-center justify-center py-12 text-center">
 			<div class="p-4 rounded-full bg-amber-500/20 mb-4">
 				<i data-lucide="key" class="w-8 h-8 text-amber-400"></i>
 			</div>
-			<p class="text-amber-400 font-medium">TMDB API Key Required</p>
+			<p class="text-amber-400 font-medium">${escapeHtml(label)} Required</p>
 			<p class="text-zinc-500 text-sm mt-2 max-w-xs">
-				To search for movies and series, you need a free TMDB API key.
+				${escapeHtml(desc)}
 			</p>
-			<a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer"
+			<a href="${escapeAttr(keyUrl)}" target="_blank" rel="noopener noreferrer"
 				class="mt-4 px-4 py-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 rounded-lg text-sm font-medium transition-colors">
 				Get API Key →
 			</a>
-			<p class="text-zinc-600 text-xs mt-3">Then add it in Settings → API Keys</p>
+			<p class="text-zinc-600 text-xs mt-3">Then add it in Settings → Other → External API Keys</p>
 		</div>
 	`;
 }
@@ -626,6 +641,11 @@ async function prefillWizardFromExternal(data) {
 	const releaseDateInput = document.getElementById('releaseDate');
 	if (releaseDateInput && data.release_date) releaseDateInput.value = data.release_date;
 
+	const releasePrecisionInput = document.getElementById('releaseDatePrecision');
+	if (releasePrecisionInput && data.release_date_precision) {
+		releasePrecisionInput.value = data.release_date_precision;
+	}
+
 	const episodeInput = document.getElementById('episodeCount');
 	if (episodeInput && data.episodes) episodeInput.value = data.episodes;
 
@@ -644,7 +664,7 @@ async function prefillWizardFromExternal(data) {
 		pageInput.dispatchEvent(new Event('input', { bubbles: true }));
 	}
 
-	if (['Anime', 'Series'].includes(currentSearchType)) {
+	if (['Anime', 'Series', 'Podcast'].includes(currentSearchType)) {
 		if (!state.currentChildren) state.currentChildren = [];
 
 		if (Array.isArray(data.seasons) && data.seasons.length > 0) {
@@ -690,23 +710,8 @@ async function prefillWizardFromExternal(data) {
 
 	if (data.external_link) {
 		if (!state.currentLinks) state.currentLinks = [];
-		const sourceMap = {
-			tvmaze: 'TVMaze',
-			anilist: 'AniList',
-			tmdb: 'TMDB',
-			openlibrary: 'Open Library',
-			mangadex: 'MangaDex',
-			googlebooks: 'Google Books',
-			comicvine: 'Comic Vine'
-		};
-
-		let sourceName = sourceMap[data.source?.toLowerCase()] || 'External';
-		if (sourceName === 'External') {
-			if (currentSearchType === 'Book') sourceName = 'Open Library';
-			else if (currentSearchType === 'Anime') sourceName = 'AniList';
-			else if (currentSearchType === 'Manga') sourceName = 'MangaDex';
-			else if (['Movie', 'Series'].includes(currentSearchType)) sourceName = 'TMDB';
-		}
+		const srcKey = String(data.source || '').toLowerCase();
+		const sourceName = SOURCE_CONFIG[srcKey]?.name || 'External';
 
 		state.currentLinks.push({ label: sourceName, url: data.external_link });
 		window.renderLinks?.();

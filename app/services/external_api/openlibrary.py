@@ -2,29 +2,17 @@
 
 import re
 import threading
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional
 
-import requests
-
-from app.utils.constants import APP_VERSION
 from app.utils.security import sanitize_external_id
 
-from .base import BaseAPIClient
+from .base import BaseAPIClient, pace_rate_limit
 
 _PAGES_LABEL_RE = re.compile(r"\b(\d{1,5})\s*(?:p\.?|pages?)\b", re.I)
-_PAGES_FALLBACK_RE = re.compile(r"\b(\d{1,5})\b")
-_THREAD_LOCAL = threading.local()
-
-
-def _get_worker_session() -> requests.Session:
-    """Return a thread-local requests.Session for concurrent author fetches."""
-    sess = getattr(_THREAD_LOCAL, "session", None)
-    if sess is None:
-        sess = requests.Session()
-        sess.headers.update({"User-Agent": f"UpNext/{APP_VERSION}"})
-        _THREAD_LOCAL.session = sess
-    return sess
+_PAGES_BARE_NUM_RE = re.compile(r"^\s*(\d{1,5})\s*$")
+_RATE_LOCK = threading.Lock()
+_last_ol_request = [0.0]
+_OL_MIN_INTERVAL = 0.25
 
 
 class OpenLibraryClient(BaseAPIClient):
@@ -94,17 +82,12 @@ class OpenLibraryClient(BaseAPIClient):
             safe_author_id = sanitize_external_id(author_id)
         except ValueError:
             return None
-        try:
-            response = _get_worker_session().get(
-                f"{self.WORKS_URL}/authors/{safe_author_id}.json",
-                timeout=self.DEFAULT_TIMEOUT,
-            )
-            response.raise_for_status()
-            author_data = response.json()
-            if isinstance(author_data, dict):
-                return author_data.get("name")
-        except Exception:
-            return None
+        pace_rate_limit(_RATE_LOCK, _last_ol_request, _OL_MIN_INTERVAL)
+        author_data = self.request_json(
+            "GET", f"{self.WORKS_URL}/authors/{safe_author_id}.json"
+        )
+        if isinstance(author_data, dict):
+            return author_data.get("name")
         return None
 
     def get_details(self, external_id: str) -> Optional[Dict[str, Any]]:
@@ -135,13 +118,14 @@ class OpenLibraryClient(BaseAPIClient):
                 author_keys.append(author_obj["key"])
 
         authors: List[str] = []
-        if author_keys:
-            with ThreadPoolExecutor(max_workers=min(5, len(author_keys))) as pool:
-                for name in pool.map(self._fetch_author_name, author_keys):
-                    if name:
-                        authors.append(name)
+        for author_key in author_keys[:3]:
+            name = self._fetch_author_name(author_key)
+            if name:
+                authors.append(name)
 
-        release_date = self.normalize_date(data.get("first_publish_date"))
+        release_date, precision = self.normalize_date_with_precision(
+            data.get("first_publish_date")
+        )
 
         raw_subjects = list(data.get("subjects") or [])[:10]
         subjects = [
@@ -155,7 +139,7 @@ class OpenLibraryClient(BaseAPIClient):
             page_count = raw_pages
         elif isinstance(data.get("pagination"), str):
             pagination = data["pagination"]
-            match = _PAGES_LABEL_RE.search(pagination) or _PAGES_FALLBACK_RE.search(
+            match = _PAGES_LABEL_RE.search(pagination) or _PAGES_BARE_NUM_RE.fullmatch(
                 pagination
             )
             if match:
@@ -169,6 +153,7 @@ class OpenLibraryClient(BaseAPIClient):
             "cover_url": cover_url,
             "description": self.clean_html(str(description)),
             "release_date": release_date,
+            "release_date_precision": precision,
             "authors": authors,
             "tags": subjects[:5],
             "page_count": page_count,
