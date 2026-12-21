@@ -315,3 +315,99 @@ def test_remote_self_loop_and_item_validation(client, sample_item_payload):
         content_type="multipart/form-data",
     )
     assert resp2.status_code == 400
+
+
+def test_proxy_image_system_routes_and_trust_proxy(app, client, monkeypatch):
+    """Test /api/proxy/image, /api/system/check_update, /api/system/shutdown, and UPNEXT_TRUST_PROXY."""
+    from app.routes import external as ext_routes
+    from app.routes import system as sys_routes
+
+    # 1. /api/proxy/image validates URL and returns proxied bytes
+    bad_proxy = client.get("/api/proxy/image?url=http://127.0.0.1/secret.png")
+    assert bad_proxy.status_code == 400
+
+    monkeypatch.setattr(
+        ext_routes,
+        "fetch_safe_external_image",
+        lambda url, timeout=15: (b"\x89PNG\r\n\x1a\n", "image/png"),
+    )
+    ok_proxy = client.get("/api/proxy/image?url=https://example.com/cover.png")
+    assert ok_proxy.status_code == 200
+    assert ok_proxy.mimetype == "image/png"
+
+    # 2. /api/system/check_update compares mocked GitHub release version
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "tag_name": "v99.0.0",
+                "html_url": "https://github.com/TenKdoToLami/UpNext/releases/tag/v99.0.0",
+                "body": "Big release",
+            }
+
+    import requests
+
+    monkeypatch.setattr(requests, "get", lambda *a, **kw: _FakeResp())
+    upd = client.get("/api/system/check_update")
+    assert upd.status_code == 200
+    upd_data = upd.get_json()
+    assert upd_data["update_available"] is True
+    assert upd_data["latest_version"] == "99.0.0"
+
+    # 3. /api/system/shutdown blocks non-local & headless callers and runs cleanly on local desktop
+    app.config["TESTING"] = False
+    try:
+        monkeypatch.delenv("UPNEXT_HEADLESS", raising=False)
+        non_local = client.post(
+            "/api/system/shutdown",
+            headers={
+                "X-Forwarded-For": "203.0.113.5",
+                "Origin": "http://localhost",
+            },
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+        )
+        assert non_local.status_code == 403
+
+        monkeypatch.setenv("UPNEXT_HEADLESS", "1")
+        headless_sd = client.post(
+            "/api/system/shutdown",
+            headers={"Origin": "http://localhost"},
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+        )
+        assert headless_sd.status_code == 403
+
+        monkeypatch.delenv("UPNEXT_HEADLESS", raising=False)
+        triggered = []
+
+        class _FakeThread:
+            def __init__(self, target=None, daemon=None):
+                self.target = target
+
+            def start(self):
+                triggered.append(True)
+
+        monkeypatch.setattr(sys_routes, "shutdown_runtime_resources", lambda **kw: None)
+        monkeypatch.setattr(sys_routes.threading, "Thread", _FakeThread)
+        local_sd = client.post(
+            "/api/system/shutdown",
+            headers={"Origin": "http://localhost"},
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+        )
+        assert local_sd.status_code == 200
+        assert triggered == [True]
+
+        # 4. UPNEXT_TRUST_PROXY=1 allows Origin matching X-Forwarded-Host
+        monkeypatch.setenv("UPNEXT_TRUST_PROXY", "1")
+        proxied_csrf = client.post(
+            "/api/config",
+            json={"theme": "dark"},
+            headers={
+                "X-Forwarded-Host": "upnext.example.com",
+                "X-Forwarded-Proto": "https",
+                "Origin": "https://upnext.example.com",
+            },
+        )
+        assert proxied_csrf.status_code == 200
+    finally:
+        app.config["TESTING"] = True

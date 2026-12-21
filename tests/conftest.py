@@ -61,7 +61,7 @@ def sample_item_payload():
         "alternateTitles": ["Steins Gate"],
         "episodeCount": 24,
         "avgDurationMinutes": 24,
-        "externalLinks": [{"name": "AniList", "url": "https://anilist.co/anime/9253"}],
+        "externalLinks": [{"label": "AniList", "url": "https://anilist.co/anime/9253"}],
         "children": [
             {
                 "id": "child-1",

@@ -169,7 +169,7 @@ def main() -> None:
     run_parser.add_argument(
         "--mobile",
         action="store_true",
-        help="Serve the touch-native /mobile UI by default (great for touchscreen testing)",
+        help="Set UPNEXT_ANDROID=1 for Android/touch testing on the unified / UI",
     )
     run_parser.add_argument(
         "--host",

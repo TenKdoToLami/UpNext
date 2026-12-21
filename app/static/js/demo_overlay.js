@@ -598,7 +598,7 @@
 					});
 					ids.push(id);
 					if (freq === 'daily') currDate = addDaysIso(currDate, 1);
-					else if (freq === 'monthly') currDate = addMonthsIso(currDate, 1);
+					else if (freq === 'monthly') currDate = addMonthsIso(String(payload.date), i + 1);
 					else currDate = addDaysIso(currDate, 7);
 				}
 				saveOverlay(overlay);

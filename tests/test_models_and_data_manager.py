@@ -2,6 +2,7 @@
 
 import io
 import json
+import time
 import urllib.parse
 import uuid
 from datetime import date
@@ -76,10 +77,11 @@ def test_data_manager_crud_lifecycle(app, sample_item_payload):
         after_note = dm.get_item(item_id)
         assert after_note["lastActivityAt"] == prev_activity
 
-        # Updating progress bumps lastActivityAt
+        # Updating progress strictly bumps lastActivityAt
+        time.sleep(0.015)
         assert dm.update_item(item_id, {"progress": "14"}) is True
         after_prog = dm.get_item(item_id)
-        assert after_prog["lastActivityAt"] >= prev_activity
+        assert after_prog["lastActivityAt"] > prev_activity
 
         # Explicit release date precision override persists
         assert (
@@ -231,3 +233,43 @@ def test_optional_media_types_supported_with_current_schema(client):
         assert item["type"] == mtype
         assert item["avgDurationMinutes"] == 120
         assert len(item["children"]) == 1
+
+
+def test_quick_add_item_update_and_gzip_compression(client, sample_item_payload):
+    """GET /quick_add should render cleanly, POST /api/items update existing items, and large JSON gzip."""
+    qa_resp = client.get("/quick_add")
+    assert qa_resp.status_code == 200
+    assert b"quick_add" in qa_resp.data or b"entryForm" in qa_resp.data
+
+    # Create then update existing item via POST /api/items
+    png_bytes = _make_png_bytes()
+    created = client.post(
+        "/api/items",
+        data={
+            "data": json.dumps(sample_item_payload),
+            "image": (io.BytesIO(png_bytes), "cover.png"),
+        },
+        content_type="multipart/form-data",
+    ).get_json()["item"]
+
+    update_payload = dict(sample_item_payload)
+    update_payload["id"] = created["id"]
+    update_payload["notes"] = "Updated via API " + ("x" * 1500)
+    updated_resp = client.post(
+        "/api/items",
+        data={"data": json.dumps(update_payload)},
+        content_type="multipart/form-data",
+    )
+    assert updated_resp.status_code == 200
+    assert updated_resp.get_json()["item"]["notes"] == update_payload["notes"]
+
+    # Large JSON response (>1 KB) should gzip cleanly with weak ETag when accepted
+    gz_resp = client.get("/api/items", headers={"Accept-Encoding": "gzip"})
+    assert gz_resp.status_code == 200
+    assert gz_resp.headers.get("Content-Encoding") == "gzip"
+    assert gz_resp.headers.get("ETag", "").startswith("W/")
+    import gzip
+
+    decompressed = json.loads(gzip.decompress(gz_resp.data).decode("utf-8"))
+    assert len(decompressed) == 1
+    assert decompressed[0]["id"] == created["id"]

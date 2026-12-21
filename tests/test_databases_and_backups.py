@@ -216,6 +216,8 @@ def test_migrate_v2_to_v3_adds_columns_and_preserves_data(tmp_path):
         )
         assert final_ver == LATEST_SCHEMA_VERSION == 3
         assert get_sqlite_user_version(str(db_path)) == 3
+        pre_mig_backups = list((tmp_path / "backups").rglob("*_pre_v3_*.db"))
+        assert len(pre_mig_backups) == 1
     finally:
         engine.dispose()
 
@@ -319,3 +321,77 @@ def test_corrupted_db_restore_pruning_protection_and_atomic_backup(tmp_path):
         {"appSettings": {"imageSettings": {"quality": float("nan")}}}
     )
     assert 10 <= qual_nan <= 100
+
+
+def test_run_auto_backup_interval_and_remote_db_routes(client, tmp_path, monkeypatch):
+    """run_auto_backup should respect intervals and remote DB test/add/remove routes should work cleanly."""
+    from app.routes import databases as db_routes
+    from app.services.db_lifecycle import create_database_file
+    from app.utils import backup_manager
+
+    data_dir = str(tmp_path / "autobk")
+    (tmp_path / "autobk").mkdir(parents=True, exist_ok=True)
+    create_database_file("auto.db", data_dir)
+
+    settings = {"enabled": True, "frequencyDays": 7, "maxBackups": 3}
+    first = backup_manager.run_auto_backup("auto.db", settings, data_dir=data_dir)
+    assert first is not None and first["status"] == "success"
+
+    # Immediate second call within frequencyDays should skip (return None)
+    second = backup_manager.run_auto_backup("auto.db", settings, data_dir=data_dir)
+    assert second is None
+
+    # Mock remote server probe for /remote/test, /remote/add (with api_token), and /remote/remove
+    seen_tokens = []
+
+    def fake_probe(base_url, local_app, session=None, api_token=None):
+        seen_tokens.append(api_token)
+        return {
+            "reachable": True,
+            "exists": True,
+            "readable": True,
+            "writable": True,
+            "schemaCompatible": True,
+            "remoteAppVersion": "2.0.2",
+            "activeDb": "library.db",
+            "availableDbs": ["library.db"],
+            "revision": "rev123",
+            "ready": True,
+            "message": "OK",
+        }
+
+    monkeypatch.setattr(db_routes, "probe_remote_server", fake_probe)
+
+    test_resp = client.post(
+        "/api/database/remote/test",
+        json={"url": "http://100.64.0.10:5000", "api_token": "tok-test"},
+    )
+    assert test_resp.status_code == 200
+    assert test_resp.get_json()["ready"] is True
+    assert seen_tokens[-1] == "tok-test"
+
+    add_resp = client.post(
+        "/api/database/remote/add",
+        json={
+            "url": "http://100.64.0.10:5000",
+            "name": "HomeHub",
+            "api_token": "tok-secret",
+            "connect": False,
+        },
+    )
+    assert add_resp.status_code == 200
+    add_data = add_resp.get_json()
+    assert add_data["server"]["hasApiToken"] is True
+    assert "api_token" not in add_data["server"]
+    remote_id = add_data["server"]["id"]
+
+    # Status masks api_token while reporting hasApiToken
+    status_data = client.get("/api/database/status").get_json()
+    assert len(status_data["remoteServers"]) == 1
+    assert "api_token" not in status_data["remoteServers"][0]
+    assert status_data["remoteServers"][0]["hasApiToken"] is True
+
+    # Remove remote link
+    rm_resp = client.post("/api/database/remote/remove", json={"id": remote_id})
+    assert rm_resp.status_code == 200
+    assert client.get("/api/database/status").get_json()["remoteServers"] == []

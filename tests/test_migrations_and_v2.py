@@ -1,4 +1,4 @@
-"""Tests for SQLite schema v2 migrations, version guards, ETag, revisions, and type registry."""
+"""Tests for SQLite schema v2/v3 migrations, version guards, ETag, revisions, and type registry."""
 
 import io
 import json
@@ -165,6 +165,28 @@ def test_legacy_v0_auto_migrates_to_v2_with_backup_and_constraints(tmp_path: Pat
                 "SELECT cover_image FROM media_covers WHERE item_id='item-1'"
             ).fetchone()[0]
             assert cover_blob == b"\x89PNG"
+
+            # Verify v3 columns exist after v0 -> v3 migration
+            item_cols = {
+                row[1]
+                for row in conn.execute("PRAGMA table_info(media_items)").fetchall()
+            }
+            assert "release_date_precision" in item_cols
+            ud_cols = {
+                row[1]
+                for row in conn.execute("PRAGMA table_info(media_user_data)").fetchall()
+            }
+            assert {"started_at", "last_activity_at"}.issubset(ud_cols)
+            cov_cols = {
+                row[1]
+                for row in conn.execute("PRAGMA table_info(media_covers)").fetchall()
+            }
+            assert {
+                "cover_thumb",
+                "cover_thumb_mime",
+                "cover_width",
+                "cover_height",
+            }.issubset(cov_cols)
 
             # CHECK constraint blocks out-of-range rating.
             with pytest.raises(sqlite3.IntegrityError):

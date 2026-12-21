@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to **UpNext** are documented in this file.
+
+## [Unreleased]
+
+### Added
+- **Entry Wizard Overhaul**: Adaptive dense 9-type grid layout with scrollable steps, full Step 10 metrics for all 9 media types, mobile Edit Mode jump bar, `startedAt` toggle, unrated `0` slider option, and Step 12 calendar time & monthly recurrence.
+- **5 New External Metadata Providers** (12 total): **Steam** (keyless Games), **RAWG** (optional-key Games), **VNDB** (keyless Visual Novels), **BoardGameGeek** (Bearer-token Board Games), and **Apple Podcasts / iTunes** (keyless Podcasts), plus Settings API key inputs, Clear buttons, and priority selectors.
+- **Production WSGI & Remote Security**: Switched embedded server from Werkzeug to **Waitress**, added opt-in `UPNEXT_API_TOKEN` Bearer authentication (`@require_local_or_token`) with remote client UI support, centralized `UPNEXT_PUBLIC_DEMO=1` lockdown, and sliding-window image proxy rate limiting.
+- **Opt-In SQLite WAL Mode**: Added `UPNEXT_SQLITE_WAL=1` for concurrent headless servers while keeping single-file `.db` portability as the default.
+- **Repository Hygiene**: Added `.env.example`, `CHANGELOG.md`, and `SECURITY.md`.
+
+### Fixed
+- **Security**: Hardened SSRF validation (blocking non-global/CGNAT IPs, IPv4-mapped loopback, URL credentials, redirects, ambient proxies), strict `Origin`/`Referer`/`Sec-Fetch-Site` CSRF validation, strict allowlist `sanitizeRichHtml()` & `sanitizeUrl()`, HTML export XSS & Zip Slip prevention, CSV formula sanitization, and masked API secrets in `JsApi.get_app_config()` and `/api/database/status`.
+- **Data Integrity & Core**: Fixed SQLite engine switch race (`db.engines[None]` atomic swap with pre-swap migration), corrupt-DB-safe backup restoration, pre-migration backup pruning protection, atomic temp-staged backups, `v0`→`v3` column preservation, SSE image optimizer lock release on disconnect, and alpha preservation in `image_processor.py` and `image_editor.js`.
+- **Export Modal**: Fixed crash in `export_utils.js`, hidden-item export filtering parity, light-mode contrast, and safe frozen-mode `export_full()`.
+- **Packaging & CI**: Standardized Linux desktop builds on **WebKitGTK** with `pystray` and geometry persistence; hardened Android APK (`allowBackup="false"`, safe downloads/file chooser, WebView error recovery, server liveness probe, release signing guard); tightened GitHub Actions workflows with SHA256 checksums and test gates.
+- **Frontend & Accessibility**: Fixed Detail View keyboard scrolling & arrow clamping, Calendar pagination/`TODAY` divider/status/placeholder/Monthly recurrence, Statistics optional-type colors/Strict Mode/in-progress minutes/chevrons, `demo_overlay.js` config/releases/tags/export parity, keyboard shortcut conflicts, modal ARIA roles + focus trapping, vendored `lucide.min.js`, and dead code.
+- **Documentation & In-App Help**: Overhauled `info_modal.html`, `stats_modal.html` tooltips, `README.md`, `ARCHITECTURE.md`, `packaging/android/README.md`, and `manifest.json`.
+
+## [2.0.2]
+- Schema v3 (`started_at`, `last_activity_at`, `release_date_precision`, cover thumbnails & dimensions), opt-in `Game` / `Visual Novel` / `Board Game` / `Podcast` types, unified responsive UI + standalone Android APK, remote DB proxying with smart revision caching, and browser-local public demo mode.
+
+## [2.0.0]
+- Normalized 6-table SQLite schema, `PRAGMA user_version` migrations, Release Calendar, Statistics dashboard, Backup Manager, and multi-database support.

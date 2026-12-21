@@ -336,7 +336,7 @@ def create_release() -> Tuple[Response, int]:
             current_date = release_date
             current_count = start_count
 
-            for _ in range(count):
+            for idx in range(count):
                 if use_counter and prefix:
                     final_content = f"{prefix} {current_count} {content_base}".strip()
                 else:
@@ -357,7 +357,7 @@ def create_release() -> Tuple[Response, int]:
                 elif freq == "daily":
                     current_date += timedelta(days=1)
                 else:
-                    current_date = _add_months(current_date, 1)
+                    current_date = _add_months(release_date, idx + 1)
 
                 current_count += 1
 

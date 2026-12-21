@@ -140,22 +140,22 @@
 											<div class="space-y-3">
 												<div class="flex flex-col border-b border-zinc-800/50 pb-2">
 													<div class="flex justify-between items-baseline mb-1">
-														<span class="text-zinc-400 font-medium text-[10px]">Anime / Series</span>
-														<span class="font-bold text-zinc-200 text-[10px]">Eps × 24m</span>
+														<span class="text-zinc-400 font-medium text-[10px]">Anime / Series / Podcast</span>
+														<span class="font-bold text-zinc-200 text-[10px]">Eps &times; Avg Dur</span>
 													</div>
 													<div class="flex justify-between items-center text-[9px] text-zinc-500">
-														<span>No metadata default:</span>
-														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">4.8 Hours</span>
+														<span>Defaults (Strict OFF):</span>
+														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">12 ep &times; 24m (45m Pod)</span>
 													</div>
 												</div>
 												<div class="flex flex-col border-b border-zinc-800/50 pb-2">
 													<div class="flex justify-between items-baseline mb-1">
 														<span class="text-zinc-400 font-medium text-[10px]">Manga</span>
-														<span class="font-bold text-zinc-200 text-[10px]">Chapters × 5m</span>
+														<span class="font-bold text-zinc-200 text-[10px]">Chapters &times; 5m</span>
 													</div>
 													<div class="flex justify-between items-center text-[9px] text-zinc-500">
-														<span>No metadata default:</span>
-														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">5.0 Hours</span>
+														<span>Default (Strict OFF):</span>
+														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">60 ch (5.0h)</span>
 													</div>
 												</div>
 												<div class="flex flex-col border-b border-zinc-800/50 pb-2">
@@ -164,23 +164,33 @@
 														<span class="font-bold text-zinc-200 text-[10px]">Words / 250</span>
 													</div>
 													<div class="flex justify-between items-center text-[9px] text-zinc-500">
-														<span>No metadata default:</span>
-														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">6.7 Hours</span>
+														<span>Default (Strict OFF):</span>
+														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">100k words (6.7h)</span>
 													</div>
 												</div>
 												<div class="flex flex-col border-b border-zinc-800/50 pb-2">
 													<div class="flex justify-between items-baseline mb-1">
 														<span class="text-zinc-400 font-medium text-[10px]">Movies</span>
-														<span class="font-bold text-zinc-200 text-[10px]">Total Duration</span>
+														<span class="font-bold text-zinc-200 text-[10px]">Total Runtime</span>
 													</div>
 													<div class="flex justify-between items-center text-[9px] text-zinc-500">
-														<span>No metadata default:</span>
-														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">1.7 Hours</span>
+														<span>Default (Strict OFF):</span>
+														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">100m (1.7h)</span>
+													</div>
+												</div>
+												<div class="flex flex-col pb-1">
+													<div class="flex justify-between items-baseline mb-1">
+														<span class="text-zinc-400 font-medium text-[10px]">Games / VNs / Board Games</span>
+														<span class="font-bold text-zinc-200 text-[10px]">Entered Playtime</span>
+													</div>
+													<div class="flex justify-between items-center text-[9px] text-zinc-500">
+														<span>No default estimate:</span>
+														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">Uses logged mins</span>
 													</div>
 												</div>
 											</div>
-											<p class="mt-4 text-[10px] leading-relaxed text-zinc-400 italic bg-amber-500/5 p-2 rounded-xl border border-amber-500/20">
-												*Default estimates used <b>only when Strict Tracking is OFF</b>. 
+											<p class="mt-3 text-[10px] leading-relaxed text-zinc-400 italic bg-amber-500/5 p-2 rounded-xl border border-amber-500/20">
+												Counts <b>Completed</b>, <b>Anticipating</b>, and <b>Reading/Watching</b> progress (multiplied by replays/rereads). <b>Strict mode</b> excludes items missing explicit counts or durations.
 											</p>
 										</div>
 									</div>
@@ -228,7 +238,7 @@
 												<p class="font-black text-white uppercase tracking-wider text-[10px]">Release Breakdown Logic</p>
 											</div>
 											<p class="p-2.5 rounded-xl border border-amber-500/20 bg-amber-500/5 text-[10px] leading-relaxed text-zinc-300">
-												For entries containing volumes/seasons, it only computes the vintage using the release date of the absolute first season filled.
+												Groups library entries by the release year parsed from their Release Date field (supports YYYY, YYYY-MM, and YYYY-MM-DD). Entries without a release date are omitted.
 											</p>
 										</div>
 									</div>
@@ -366,22 +376,22 @@
 											<div class="space-y-3">
 												<div class="flex flex-col border-b border-zinc-800/50 pb-2">
 													<div class="flex justify-between items-baseline mb-1">
-														<span class="text-zinc-400 font-medium">Anime / Series</span>
-														<span class="font-bold text-zinc-200">Eps × 24m</span>
+														<span class="text-zinc-400 font-medium">Anime / Series / Podcast</span>
+														<span class="font-bold text-zinc-200">Eps &times; Avg Dur</span>
 													</div>
 													<div class="flex justify-between items-center text-[9px] text-zinc-500">
-														<span>No metadata default:</span>
-														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">4.8 Hours</span>
+														<span>Defaults (Strict OFF):</span>
+														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">12 ep &times; 24m (45m Pod)</span>
 													</div>
 												</div>
 												<div class="flex flex-col border-b border-zinc-800/50 pb-2">
 													<div class="flex justify-between items-baseline mb-1">
 														<span class="text-zinc-400 font-medium">Manga</span>
-														<span class="font-bold text-zinc-200">Chapters × 5m</span>
+														<span class="font-bold text-zinc-200">Chapters &times; 5m</span>
 													</div>
 													<div class="flex justify-between items-center text-[9px] text-zinc-500">
-														<span>No metadata default:</span>
-														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">5.0 Hours</span>
+														<span>Default (Strict OFF):</span>
+														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">60 ch (5.0h)</span>
 													</div>
 												</div>
 												<div class="flex flex-col border-b border-zinc-800/50 pb-2">
@@ -390,24 +400,34 @@
 														<span class="font-bold text-zinc-200">Words / 250</span>
 													</div>
 													<div class="flex justify-between items-center text-[9px] text-zinc-500">
-														<span>No metadata default:</span>
-														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">6.7 Hours</span>
+														<span>Default (Strict OFF):</span>
+														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">100k words (6.7h)</span>
 													</div>
 												</div>
 												<div class="flex flex-col border-b border-zinc-800/50 pb-2">
 													<div class="flex justify-between items-baseline mb-1">
 														<span class="text-zinc-400 font-medium">Movies</span>
-														<span class="font-bold text-zinc-200">Total Duration</span>
+														<span class="font-bold text-zinc-200">Total Runtime</span>
 													</div>
 													<div class="flex justify-between items-center text-[9px] text-zinc-500">
-														<span>No metadata default:</span>
-														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">1.7 Hours</span>
+														<span>Default (Strict OFF):</span>
+														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">100m (1.7h)</span>
+													</div>
+												</div>
+												<div class="flex flex-col pb-1">
+													<div class="flex justify-between items-baseline mb-1">
+														<span class="text-zinc-400 font-medium">Games / VNs / Board Games</span>
+														<span class="font-bold text-zinc-200">Entered Playtime</span>
+													</div>
+													<div class="flex justify-between items-center text-[9px] text-zinc-500">
+														<span>No default estimate:</span>
+														<span class="font-mono bg-zinc-800/50 px-1.5 py-0.5 rounded text-zinc-400">Uses logged mins</span>
 													</div>
 												</div>
 											</div>
-											<p class="mt-4 text-[10px] leading-relaxed text-zinc-400 italic bg-amber-500/5 p-2 rounded-xl border border-amber-500/20">
+											<p class="mt-3 text-[10px] leading-relaxed text-zinc-400 italic bg-amber-500/5 p-2 rounded-xl border border-amber-500/20">
 												<i data-lucide="alert-circle" class="w-3 h-3 inline-block -mt-0.5 mr-1 text-amber-500/50"></i>
-												Default values used <b>only when Strict Tracking is OFF</b>. Strict mode ignores items missing duration/word counts.
+												Counts <b>Completed</b>, <b>Anticipating</b>, and <b>Reading/Watching</b> progress. Strict mode ignores items missing explicit counts/durations.
 											</p>
 										</div>
 									</div>

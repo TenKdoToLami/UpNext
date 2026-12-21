@@ -1,43 +1,39 @@
 # UpNext - Personal Media Tracker
 
-**UpNext** is a sophisticated, local-first web application designed for tracking your personal media consumption. Whether it's Anime, Manga, Novels, Movies, or Series, UpNext provides a beautifully crafted glassmorphism interface to organize your collections, track your progress, and visualize your habits.
+**UpNext** is a local-first web application designed for tracking your personal media consumption. Whether it's Anime, Manga, Books, Movies, Series, Games, Visual Novels, Board Games, or Podcasts, UpNext provides a glassmorphism interface to organize your collections, track your progress, and visualize your habits.
 
-> 🌐 **[Try the Live Demo](https://upnextdemo.duckdns.org)** — hosted with `showcase.db` (reset periodically).
+> 🌐 **[Try the Live Demo](https://upnextdemo.duckdns.org)** — hosted read-only with `showcase.db` (browser-local demo edits reset anytime via **Reset Demo**).
 
 ---
 
 ## ✨ Features
 
--   **Multi-Type Tracking**: Deep support for **Anime**, **Manga**, **Books**, **Movies**, and **Series** with metadata tailored to each medium.
--   **Universal Discovery**:
-    -   **AniList**: Instant metadata, franchise relations, and cover art for Anime and Manga.
-    -   **TMDB**: Movies and TV Series (seasons, episodes, runtimes) via user API key.
-    -   **TVMaze**: Built-in Series lookup without requiring an API key.
-    -   **MangaDex**: Detailed Manga search and chapter metadata.
-    -   **OpenLibrary & Google Books**: Catalog lookups for Books and Novels.
-    -   **Comic Vine**: Graphic novels, comics, and volume metadata via user API key.
--   **100% Offline Frontend**: Bundled, locally vendored UI dependencies (`Chart.js`, `SortableJS`, `Marked`, `Lucide`) and precompiled `tailwind.min.css` — zero external CDN runtime requests.
--   **Modern Wizard Entry**: A dynamic 12-step wizard that adapts its questions based on the media type and status you select.
--   **Integrated Image Editor**: A native tool for cropping, resizing, and optimizing cover images. Includes a **Resolution Warning** system to ensure your library always looks premium.
--   **Advanced Search & Filtering**: 
-    -   Omnisearch by Title or Alternate Titles.
-    -   Prefix-based filtering: `universe="MCU"`, `series="One Piece"`, `author="Oda"`, `tag="Action"`.
-    -   Compound filtering mode for complex queries.
--   **Status Workflow**: Manage content through a lifecycle: Planning → Reading/Watching → Completed, or use statuses like "Anticipating" (waiting for release) and "On Hold".
--   **Automated Technical Stats**: Automatically calculate total chapters, episode counts, and durations from child items (seasons/volumes) with manual override support.
+-   **Multi-Type Tracking**: Deep support for **Anime**, **Manga**, **Books**, **Movies**, and **Series** by default, plus opt-in **Games**, **Visual Novels**, **Board Games**, and **Podcasts** in **Settings → Content**, with tailored metadata and labels per medium.
+-   **Universal Discovery (12 Providers)**:
+    -   **Keyless (out of the box)**: **AniList** (Anime, Manga, Movies, Series), **MangaDex** (Manga), **Open Library** (Books), **Google Books** (Books; optional API key raises quotas), **TVMaze** (Series, Anime), **Steam** (Games), **VNDB** (Visual Novels), and **Apple Podcasts / iTunes** (Podcasts).
+    -   **Optional / Keyed (configured in Settings → Other)**: **TMDB** (Movies, Series, Anime), **Comic Vine** (Manga, Books), **RAWG** (cross-platform Games), and **BoardGameGeek** (Board Games via registered Bearer token).
+-   **100% Offline Frontend**: Bundled, locally vendored UI dependencies (`Chart.js`, `chartjs-plugin-datalabels`, `SortableJS`, `Marked`, `Lucide`) and precompiled `tailwind.min.css` — zero external CDN runtime requests.
+-   **Modern Wizard Entry**: A dynamic 12-step wizard that adapts its questions based on the media type and status you select, with inline Edit Mode and mobile jump navigation.
+-   **Integrated Image Editor & Optimizer**: Native canvas cropper/resizer with a **Resolution Warning** system, plus batch WebP/AVIF/JPEG/PNG recompression under **Settings → Images**.
+-   **Advanced Search, Filtering & Grouping**:
+    -   Omnisearch across Titles, Alternate Titles, Abbreviations, Authors/Studios, Series, Universe, and Tags.
+    -   Prefix-based filtering: `universe="MCU"`, `series="One Piece"`, `collection="Cosmere"`, `author="Oda"`, `tag="Action"`, `type="Game"`, `status="Completed"`.
+    -   **Group By Commonalities** mode aggregating entries by Author/Studio, Series, Universe, or Tag with 4-cover mosaics.
+-   **Status Workflow**: Manage content across **Planning**, **Reading/Watching**, **Completed**, **Anticipating**, **On Hold**, and **Dropped** (labels adapt per media type).
+-   **Automated Technical Stats**: Automatically calculate total chapters, episode counts, and durations/playtime from child items (seasons/volumes/DLCs) with manual override support.
 -   **Tag Customization**: Create custom tags with persistent colors and descriptions to categorize your library beyond media types.
--   **Release Calendar**: A dedicated calendar view to track upcoming releases with support for recurring events (weekly/daily) and overdue notifications with a "Catch-up" workflow.
--   **Library Statistics**: Visualize your consumption habits with interactive Chart.js graphs (Rating distribution, Type breakdown, and Growth over time).
--   **Privacy & Privacy Mode**: Mark sensitive entries as "Hidden" and use the global "Privacy Mode" toggle (Shield icon) to instantly conceal them.
--   **Multi-Database & Remote Server Linking**: Easily switch between local libraries (e.g., "Main", "Vault") or link a remote UpNext server. Remote databases appear as uniform library cards with `Remote • <server>` badges, revision-based smart caching, immediate write-through, remote backup management, and a manual refresh button to re-probe local libraries and remote hosts.
--   **Automatic Backups**: Runs a background auto-backup scheduler respecting your configured retention and interval settings, alongside manual online SQLite backups and restore.
--   **Mobile-First Responsive UI & Android APK**: Unified responsive interface with a condensed 6-button bottom dock, full-width top search bar with safe-area padding, touch-friendly menu/filter sheets, sticky parallax detail covers, and hardware Back navigation in the standalone Android APK.
--   **Browser-Local Demo Mode**: Public demo deployments run read-only against a showcase SQLite database (`immutable=1`), with browser-local mutations and a **Reset Demo** control leaving server data untouched.
--   **Headless Server Mode**: Run `UpNext` as a standalone headless server (`--server`) for NAS/VPS hosting alongside the native desktop window.
--   **Dynamic Export & Clipboard**: 
-    -   **Visual Export**: Generate beautiful HTML card grids or lists.
-    -   **Raw Data**: Export to JSON, CSV, or XML.
-    -   **Clipboard Building Blocks**: A powerful system to visually reorder fields using drag-and-drop for clean sharing.
+-   **Release Calendar**: Track upcoming releases in Month or Upcoming timeline views with recurring events (`daily`, `weekly`, `monthly`) and overdue notifications with a **Catch Up** workflow.
+-   **Library Statistics**: Visualize your consumption habits with interactive Chart.js graphs (Type, Status, Rating, Time Spent with Strict Mode, Release Vintage, and Cumulative Growth).
+-   **Privacy & Hidden Vault**: Mark sensitive entries as **Hidden**, toggle global Hidden visibility (Shield icon), or inspect hidden entries exclusively with **Show ONLY Hidden**.
+-   **Multi-Database, Remote Server Linking & Auth**: Switch between isolated local SQLite libraries (e.g., "Main", "Vault") or link a remote `UpNext-server` over LAN/Tailscale/HTTPS with optional Bearer token authentication (`UPNEXT_API_TOKEN`), revision-based smart caching, immediate write-through, and remote backup/optimizer management.
+-   **Automatic Backups**: Runs a background auto-backup scheduler respecting your configured retention and interval settings, alongside atomic online SQLite backups and corrupt-DB-safe restore.
+-   **Mobile-First Responsive UI & Android APK**: Unified responsive interface with a condensed 6-button bottom dock, full-width top search bar with safe-area padding, touch-friendly sheets, sticky parallax detail covers, and hardware Back navigation in the standalone Android APK.
+-   **Browser-Local Demo Mode**: Public demo deployments run read-only against a showcase SQLite database (`immutable=1`) with server-side write lockdown and browser-local mutations via `demo_overlay.js`.
+-   **Production WSGI Headless Server**: Powered by **Waitress** (`--headless` or standalone `UpNext-server`) for NAS/VPS hosting alongside the native desktop window.
+-   **Dynamic Export & Clipboard**:
+    -   **Visual Export**: Generate self-contained HTML card grids, detailed lists, or expandable accordions.
+    -   **Raw Data**: Export to SQLite (`.db`), JSON, CSV (formula-safe), or XML.
+    -   **Clipboard Building Blocks**: Visually reorder fields using drag-and-drop for clean sharing.
 
 ---
 
@@ -58,9 +54,11 @@ Speed up your workflow with global shortcuts:
 -   **[F]**: Focus Search Bar
 -   **[T]**: Open Library Statistics
 -   **[C]**: Open Release Calendar
--   **[O]**: System Menu / Controls
--   **[W/S]**: Scroll library up/down
--   **[ESC]**: Close Modals / Menus / Clear Search
+-   **[O]**: Toggle Sort & View Menu
+-   **[W / S]** or **[↑ / ↓]**: Scroll library or Detail View (`Ctrl + ↑ / ↓` for faster step)
+-   **[A / D]** or **[← / →]** *(in Detail View)*: Previous / Next item
+-   **[Ctrl + ← / →]** *(in Entry Wizard)*: Previous / Next wizard step or edit section
+-   **[ESC]**: Close topmost modal / overlay
 -   **[Mouse Back Button]**: Close the topmost open modal, menu, or search bar (falls back to normal browser back when none are open)
 
 ---
@@ -83,7 +81,7 @@ The main interface provides multiple ways to view and interact with your collect
 *Enabled show hidden, fifth item is hidden.*
 
 ![Manga Collection](docs/assets/showcase/grid_view_manga.png)
-*A specialized flashbang view of a Manga + Movie collection with custom status indicators.*
+*Light Mode view of a Manga + Movie collection with custom status indicators.*
 
 ![Compact List View](docs/assets/showcase/list_view.png)
 *For power users: A high-density list view for managing large collections with ease.*
@@ -116,7 +114,7 @@ Export your data exactly how you want it, whether for backup or sharing with a c
 *Clipboard Builder: Use a visual drag-and-drop system to choose and reorder fields for the perfect social media snippet.*
 
 ![Supported Formats](docs/assets/showcase/export_modal_formats.png)
-*Universal Export: Native support for SQL, JSON, CSV, and XML formats to ensure your data stays yours.*
+*Universal Export: Native support for SQLite (.db), JSON, CSV, and XML formats to ensure your data stays yours.*
 
 ![Visual Styling](docs/assets/showcase/export_modal_styles.png)
 *Visual Export Options: Customize the layout and style of your exported card grids or lists.*
@@ -166,24 +164,32 @@ Accessibility and configuration are key components of the UpNext experience.
     source .venv/bin/activate
     pip install -r requirements.txt
 
+    # Headless server only (no GUI/tray dependencies)
+    pip install -r requirements-server.txt
+
     # Development / Testing (pytest, ruff, black, isort, bandit, pyinstaller)
     pip install -r requirements-dev.txt
     ```
 
 3.  **Environment Configuration**:
-    The application supports optional `.env` file configuration via `python-dotenv`. You can create a `.env` file in the root directory to customize runtime and build behavior:
+    The application supports optional `.env` file configuration via `python-dotenv` (see [`.env.example`](.env.example)). You can create a `.env` file in the root directory to customize runtime and build behavior:
 
     | Environment Variable | Type | Default | Description |
     | :--- | :--- | :--- | :--- |
-    | `UPNEXT_HEADLESS` | `int` (`0` or `1`) | `0` | If set to `1`, starts in headless mode (server only, no GUI window). |
+    | `UPNEXT_HEADLESS` | `int` (`0` or `1`) | `0` | If set to `1`, starts in headless mode (Waitress server only, no GUI window). |
     | `UPNEXT_HOST` | `str` | `127.0.0.1` (`0.0.0.0` in `UpNext-server`) | Network interface to bind (e.g. `0.0.0.0` or your Tailscale `100.x.y.z` IP). |
     | `UPNEXT_PORT` | `int` (`1`–`65535`) | `5000` (auto-fallback) | Overrides the preferred HTTP port checked before falling back to open ports. |
+    | `UPNEXT_API_TOKEN` | `str` | `""` | Optional Bearer token required for non-loopback `/api/*` and `/images/*` access, enabling authenticated remote backups & image optimization. |
+    | `UPNEXT_TRUST_PROXY` | `int` (`0` or `1`) | `0` | Set to `1` only behind a trusted reverse proxy so `X-Forwarded-Host` / `X-Forwarded-Proto` are honored for CSRF origin validation. |
+    | `UPNEXT_SQLITE_WAL` | `int` (`0` or `1`) | `0` | Set to `1` to opt into SQLite WAL journal mode (`synchronous=NORMAL`) for higher concurrent server writes (default `0` keeps `.db` files strictly single-file portable). |
     | `UPNEXT_DISABLE_TRAY` | `int` (`0` or `1`) | `0` | If set to `1`, disables system tray icon integration at runtime. |
     | `UPNEXT_DATA_DIR` | `str` | `./data` | Overrides the directory used for SQLite `.db` files, backups, and `config.json`. |
     | `UPNEXT_ANDROID` | `int` (`0` or `1`) | `0` | Enables Android-specific WebView flags (`IS_ANDROID`) on the unified `/` interface. |
-    | `UPNEXT_PUBLIC_DEMO` | `int` (`0` or `1`) | `0` | Opens SQLite read-only (`mode=ro&immutable=1`), skips auto-backups, and enables browser-local demo state (`demo_overlay.js`). |
+    | `UPNEXT_DEBUG` | `int` (`0` or `1`) | `0` | Enables `pywebview` DevTools inspector in frozen desktop builds when set to `1`. |
+    | `UPNEXT_PUBLIC_DEMO` | `int` (`0` or `1`) | `0` | Opens SQLite read-only (`mode=ro&immutable=1`), blocks server-side mutations/proxy/DB switching, skips auto-backups, and enables browser-local demo state (`demo_overlay.js`). |
     | `UPNEXT_DEMO_BANNER` | `str` | `""` | Displays a top demo notice banner with a **Reset Demo** button when set. |
     | `UPNEXT_BUILD_SERVER` | `int` (`0` or `1`) | `0` | Instructs `scripts/UpNext.spec` to compile the headless `UpNext-server` executable (`--server` sets this automatically). |
+    | `UPNEXT_BUILD_NO_TRAY` | `int` (`0` or `1`) | `0` | Instructs `scripts/UpNext.spec` to exclude system tray support (`--no-tray` sets this automatically). |
 
 4.  **Run Application**:
     ```bash

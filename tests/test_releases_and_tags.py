@@ -129,3 +129,27 @@ def test_tags_crud_and_rename(client, sample_item_payload):
     assert del_resp.status_code == 200
     assert "Speculative" not in client.get("/api/tags").get_json()
     assert client.get("/api/items").get_json()[0]["tags"] == ["Thriller"]
+
+
+def test_monthly_recurrence_clamps_month_end(client):
+    """Monthly recurrence starting Jan 31 should clamp cleanly to Feb 28/29 and Mar 31."""
+    resp = client.post(
+        "/api/releases",
+        json={
+            "date": "2026-01-31",
+            "content": "Issue",
+            "recurrence": {
+                "frequency": "monthly",
+                "count": 3,
+                "useCounter": True,
+                "startCount": 1,
+                "prefix": "Vol",
+            },
+        },
+    )
+    assert resp.status_code == 201
+    assert resp.get_json()["count"] == 3
+
+    rows = client.get("/api/releases?from=2026-01-01&to=2026-04-30").get_json()
+    assert [r["date"] for r in rows] == ["2026-01-31", "2026-02-28", "2026-03-31"]
+    assert [r["content"] for r in rows] == ["Vol 1 Issue", "Vol 2 Issue", "Vol 3 Issue"]
