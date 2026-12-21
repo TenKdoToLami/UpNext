@@ -1,85 +1,89 @@
 /** @type {import('tailwindcss').Config} */
-module.exports = {
+export default {
   content: [
-    "./app/templates/**/*.html",
-    "./app/static/js/**/*.js",
-    "!./app/static/js/lucide.min.js",
+    './app/templates/**/*.html',
+    './app/static/js/**/*.js',
+    '!./app/static/js/lucide.min.js'
   ],
-  darkMode: "class",
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {
         zinc: {
-          850: "#1f1f22",
-          900: "#18181b",
-          950: "#09090b",
-        },
+          850: '#1f1f22',
+          900: '#18181b',
+          950: '#09090b'
+        }
+      },
+      spacing: {
+        4.5: '1.125rem'
       },
       fontFamily: {
         sans: [
-          "Inter",
-          "system-ui",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "Segoe UI",
-          "Roboto",
-          "sans-serif",
+          'Inter',
+          'system-ui',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          'Segoe UI',
+          'Roboto',
+          'sans-serif'
         ],
         heading: [
-          "Outfit",
-          "Inter",
-          "system-ui",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "Segoe UI",
-          "sans-serif",
-        ],
-      },
-    },
+          'Outfit',
+          'Inter',
+          'system-ui',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          'Segoe UI',
+          'sans-serif'
+        ]
+      }
+    }
   },
   safelist: [
     {
       pattern:
-        /^bg-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-(50|100)$/,
+        /^bg-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-(50|100)$/
     },
     {
       pattern:
         /^bg-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-500\/10$/,
-      variants: ["dark"],
+      variants: ['dark']
     },
     {
       pattern:
         /^bg-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-600$/,
-      variants: ["peer-checked"],
+      variants: ['peer-checked']
     },
     {
       pattern:
         /^text-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-(100|400|500|600)$/,
-      variants: ["dark"],
+      variants: ['dark']
     },
     {
       pattern:
-        /^border-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-300$/,
+        /^border-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-300$/
     },
     {
       pattern:
         /^border-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-500\/30$/,
-      variants: ["dark"],
+      variants: ['dark']
     },
     {
       pattern:
-        /^ring-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-500\/20$/,
+        /^ring-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-500\/20$/
     },
     {
       pattern:
         /^ring-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-(300|800)$/,
-      variants: ["peer-focus", "dark:peer-focus"],
+      variants: ['peer-focus', 'dark:peer-focus']
     },
     {
       pattern:
-        /^(from|to)-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-500\/10$/,
+        /^(from|to)-(indigo|violet|fuchsia|pink|emerald|teal|cyan|sky|blue|amber|orange|red|zinc)-500\/10$/
     },
-    "2xl:grid-cols-5",
-    "2xl:grid-cols-6",
+    '2xl:grid-cols-5',
+    '2xl:grid-cols-6'
   ],
+  plugins: []
 };

@@ -6,7 +6,7 @@
 
 import { state, isFieldVisible } from './state.js';
 import { MEDIA_TYPES, STATUS_TYPES, isMediaTypeEnabled } from './constants.js';
-import { safeCreateIcons, safeVal, safeHtml, safeCheck, debounce } from './dom_utils.js';
+import { safeVal, safeHtml, safeCheck, debounce } from './dom_utils.js';
 import { formatLocalIsoDate } from './format_utils.js';
 import { showToast } from './toast.js';
 import { initImageEditor } from './image_editor.js';

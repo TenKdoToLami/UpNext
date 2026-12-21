@@ -391,7 +391,7 @@ function onPointerMove(e) {
 	drawEditor();
 }
 
-function onPointerUp(e) {
+function onPointerUp() {
 	editorState.panning = false;
 }
 

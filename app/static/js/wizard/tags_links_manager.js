@@ -6,7 +6,7 @@
 
 import { state } from '../state.js';
 import {
-	escapeHtml, escapeAttr, safeCreateIcons, getRandomPastelHex, initCustomAutocomplete
+	escapeAttr, safeCreateIcons, getRandomPastelHex, initCustomAutocomplete
 } from '../dom_utils.js';
 import { saveTag } from '../api_service.js';
 import { showToast } from '../toast.js';

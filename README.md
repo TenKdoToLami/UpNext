@@ -273,6 +273,17 @@ Runs the isolated `pytest` test suite verifying data models, security guards, AP
     ```
 *   **Parameters**: None.
 
+### Optional Frontend Dev Tooling (Node.js)
+Node.js is **not** required to run UpNext or build desktop/server/Android packages — the compiled `app/static/css/tailwind.min.css` and vanilla ES modules ship offline. For frontend development or CI checks:
+
+```bash
+npm install          # Install dev-only tooling (Tailwind CSS v3, ESLint, Vitest)
+npm run build:css    # Rebuild app/static/css/tailwind.min.css from templates & JS
+npm run watch:css    # Watch mode for Tailwind CSS v3 rebuilds
+npm run lint         # Lint app/static/js/ and tests/js/ with ESLint
+npm test             # Run frontend unit tests in tests/js/ with Vitest
+```
+
 ---
 
 ## 📄 License

@@ -73,6 +73,9 @@ export function resolveCoverUrl(coverUrl) {
 	if (/^https?:\/\//i.test(trimmed)) {
 		return sanitizeUrl(trimmed, '');
 	}
+	if (/^(javascript|data|vbscript|file):/i.test(trimmed)) {
+		return '';
+	}
 	const stripped = trimmed.startsWith('/images/') ? trimmed.slice(8) : trimmed;
 	const qIndex = stripped.indexOf('?');
 	if (qIndex === -1) {

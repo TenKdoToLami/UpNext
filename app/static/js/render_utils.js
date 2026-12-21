@@ -12,7 +12,7 @@ import {
 	RATING_LABELS, TEXT_COLORS, getBaseBgClass, isMediaTypeEnabled
 } from './constants.js';
 import {
-	escapeHtml, escapeAttr, safeCreateIcons, checkOverflow, initCustomAutocomplete
+	escapeHtml, escapeAttr, safeCreateIcons, initCustomAutocomplete
 } from './dom_utils.js';
 import {
 	getEnabledTypes, getEnabledStatuses, filterAndSortItems, groupItems, stripFilterPrefixes

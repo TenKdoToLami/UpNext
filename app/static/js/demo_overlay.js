@@ -701,7 +701,7 @@
 				}
 				const jsonData = fmt === 'json_raw'
 					? filtered
-					: filtered.map(({ coverUrl, ...rest }) => rest);
+					: filtered.map(({ coverUrl: _coverUrl, ...rest }) => rest);
 				return new Response(JSON.stringify(jsonData, null, 2), {
 					status: 200,
 					headers: {

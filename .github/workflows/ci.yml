@@ -49,3 +49,33 @@ jobs:
       - name: Run Pytest Suite
         run: |
           pytest -v
+
+  frontend:
+    name: Frontend CSS, Lint, and Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Dev Dependencies
+        run: |
+          npm install
+
+      - name: Run ESLint
+        run: |
+          npm run lint
+
+      - name: Run Vitest Suite
+        run: |
+          npm test
+
+      - name: Verify Compiled Tailwind CSS Is Fresh
+        run: |
+          npm run build:css
+          git diff --exit-code app/static/css/tailwind.min.css
