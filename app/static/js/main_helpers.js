@@ -245,18 +245,20 @@ export function closeConfirmationModal() {
 }
 
 /**
- * Updates the visual state of the rating slider and label.
- * Supports ``0`` as explicit Unrated.
- * @param {number|string} val
+ * Updates the visual state of the 4-mode rating slider and label.
+ * Passing ``0`` or ``null`` marks the slider as Unrated via ``data-unrated="1"``
+ * without shifting the 1..4 track alignment.
+ * @param {number|string|null} val
  */
 export function updateRatingVisuals(val) {
 	const rVal = parseInt(val, 10);
+	const isUnrated = Number.isNaN(rVal) || rVal < 1;
+	const clamped = isUnrated ? 2 : Math.min(4, Math.max(1, rVal));
 	const rLabel = document.getElementById('ratingLabel');
 	const ratingInput = document.getElementById('rating');
 	const clearBtn = document.getElementById('clearRatingBtn');
 
 	const ACCENT_CLASS_MAP = {
-		0: 'accent-zinc-400',
 		1: 'accent-red-500',
 		2: 'accent-amber-500',
 		3: 'accent-blue-500',
@@ -264,30 +266,49 @@ export function updateRatingVisuals(val) {
 	};
 
 	if (ratingInput) {
-		ratingInput.classList.remove('accent-zinc-400', 'accent-red-500', 'accent-amber-500', 'accent-blue-500', 'accent-emerald-500');
-		ratingInput.classList.add(ACCENT_CLASS_MAP[rVal] || 'accent-zinc-400');
+		ratingInput.classList.remove(
+			'accent-zinc-400', 'accent-red-500', 'accent-amber-500',
+			'accent-blue-500', 'accent-emerald-500', 'opacity-30'
+		);
+		if (isUnrated) {
+			ratingInput.dataset.unrated = '1';
+			ratingInput.classList.add('accent-zinc-400', 'opacity-30');
+		} else {
+			delete ratingInput.dataset.unrated;
+			ratingInput.value = String(clamped);
+			ratingInput.classList.add(ACCENT_CLASS_MAP[clamped] || 'accent-amber-500');
+		}
 	}
 
 	if (rLabel) {
-		if (!rVal || rVal <= 0) {
+		if (isUnrated) {
 			rLabel.innerText = 'Unrated';
 			rLabel.className = 'text-3xl font-black uppercase tracking-tighter text-zinc-400 dark:text-zinc-500 transition-all';
 		} else {
-			rLabel.innerText = RATING_LABELS[rVal] || RATING_LABELS[2];
-			rLabel.className = `text-4xl font-black uppercase tracking-tighter drop-shadow-2xl transition-all transform hover:scale-105 ${TEXT_COLORS[rVal] || TEXT_COLORS[2]}`;
+			rLabel.innerText = RATING_LABELS[clamped] || RATING_LABELS[2];
+			rLabel.className = `text-4xl font-black uppercase tracking-tighter drop-shadow-2xl transition-all transform hover:scale-105 ${TEXT_COLORS[clamped] || TEXT_COLORS[2]}`;
 		}
 	}
 
 	if (clearBtn) {
-		clearBtn.classList.toggle('hidden', !rVal || rVal <= 0);
+		clearBtn.classList.toggle('hidden', isUnrated);
 	}
 }
 
 /**
- * Clears the current rating to Unrated (0).
+ * Selects a specific 1..4 star tier from the clickable star legend.
+ * @param {number} val
+ */
+export function selectRatingValue(val) {
+	updateRatingVisuals(val);
+	state.isDirty = true;
+}
+window.selectRatingValue = selectRatingValue;
+
+/**
+ * Clears the current rating to Unrated while preserving the 4-mode slider alignment.
  */
 export function clearRating() {
-	safeVal('rating', 0);
 	updateRatingVisuals(0);
 	state.isDirty = true;
 }

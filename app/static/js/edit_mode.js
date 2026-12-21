@@ -328,9 +328,8 @@ export function populateFormFromItem(id) {
 	safeVal('wordCount', item.wordCount || '');
 	safeVal('avgDurationMinutes', item.avgDurationMinutes || '');
 
-	// Rating UI (0 = Unrated)
+	// Rating UI (0 = Unrated via data-unrated="1")
 	const rVal = item.rating ? Number(item.rating) : 0;
-	safeVal('rating', rVal);
 	if (window.updateRatingVisuals) window.updateRatingVisuals(rVal);
 
 	// Media Preview

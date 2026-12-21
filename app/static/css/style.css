@@ -865,3 +865,15 @@ a {
 		right: max(0.5rem, calc(50% - 47.5rem - 3rem));
 	}
 }
+
+.accent-zinc-400 {
+	accent-color: #a1a1aa;
+}
+
+#step-8 #reviewWrapper {
+	min-height: 130px;
+}
+
+#step-8 #review {
+	min-height: 100px;
+}

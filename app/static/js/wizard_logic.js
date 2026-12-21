@@ -526,7 +526,6 @@ export function selectStatus(s) {
 		if (startedAtInput && !startedAtInput.value) {
 			startedAtInput.value = formatLocalIsoDate(new Date());
 		}
-		safeVal('rating', 0);
 		window.updateRatingVisuals?.(0);
 	}
 
@@ -536,8 +535,7 @@ export function selectStatus(s) {
 			completedAtInput.value = formatLocalIsoDate(new Date());
 		}
 		const ratingEl = document.getElementById('rating');
-		if (ratingEl && parseInt(ratingEl.value, 10) === 0) {
-			safeVal('rating', 2);
+		if (ratingEl && ratingEl.dataset.unrated === '1') {
 			window.updateRatingVisuals?.(2);
 		}
 	}
@@ -605,7 +603,10 @@ export function initWizard() {
 
 	document.querySelectorAll('.wizard-step').forEach((el) => {
 		el.classList.add('absolute', 'inset-0', 'hidden');
-		el.classList.remove('relative', 'block', 'mb-6', 'w-full', 'max-w-4xl', 'mx-auto', 'flex', 'flex-col');
+		el.classList.remove(
+			'relative', 'block', 'mb-6', 'w-full', 'max-w-4xl', 'mx-auto',
+			'flex', 'flex-col', 'items-center', 'justify-center', 'text-center'
+		);
 		el.style.display = 'none';
 	});
 
@@ -665,20 +666,21 @@ function restoreStepClasses() {
 	};
 
 	const centerClasses = ['flex', 'flex-col', 'items-center', 'justify-center', 'text-center', 'overflow-y-auto', 'custom-scrollbar'];
+	const safeCenterClasses = ['flex', 'flex-col', 'items-center', 'text-center', 'overflow-y-auto', 'custom-scrollbar'];
 	const topClasses = ['flex', 'flex-col', 'overflow-y-auto', 'custom-scrollbar'];
 
-	restore('step-1', centerClasses);
-	restore('step-2', centerClasses);
+	restore('step-1', safeCenterClasses);
+	restore('step-2', safeCenterClasses);
 	restore('step-3', topClasses);
-	restore('step-4', centerClasses);
+	restore('step-4', safeCenterClasses);
 	restore('step-5', centerClasses);
 	restore('step-6', topClasses);
 	restore('step-7', centerClasses);
-	restore('step-8', centerClasses);
+	restore('step-8', topClasses);
 	restore('step-9', centerClasses);
 	restore('step-10', topClasses);
 	restore('step-11', centerClasses);
-	restore('step-12', centerClasses);
+	restore('step-12', safeCenterClasses);
 }
 
 /**

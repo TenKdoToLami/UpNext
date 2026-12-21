@@ -961,7 +961,9 @@ window.saveEntry = async () => {
 		}
 
 		const status = document.getElementById('status')?.value || 'Planning';
-		const rawRating = parseInt(document.getElementById('rating')?.value, 10);
+		const ratingEl = document.getElementById('rating');
+		const rawRating = parseInt(ratingEl?.value, 10);
+		const isUnrated = ratingEl?.dataset?.unrated === '1';
 
 		const data = {
 			id: document.getElementById('itemId')?.value || '',
@@ -977,7 +979,7 @@ window.saveEntry = async () => {
 			notes: document.getElementById('notes')?.value || '',
 			review: document.getElementById('review')?.value || '',
 			progress: document.getElementById('progress')?.value || '',
-			rating: status === 'Planning'
+			rating: status === 'Planning' || isUnrated
 				? null
 				: (Number.isNaN(rawRating) || rawRating < 1 ? null : rawRating),
 			children: [...state.currentChildren],
@@ -1532,6 +1534,11 @@ async function initApp() {
 
 	addListener('rating', 'input', function () {
 		updateRatingVisuals(this.value);
+	});
+	addListener('rating', 'pointerdown', function () {
+		if (this.dataset.unrated === '1') {
+			updateRatingVisuals(this.value);
+		}
 	});
 
 	document.addEventListener('keydown', (e) => {
