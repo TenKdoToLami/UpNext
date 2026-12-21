@@ -272,7 +272,7 @@ def test_export_zip_slip_and_full_export_safety(
     client, sample_item_payload, tmp_path, monkeypatch
 ):
     """_add_images_to_zip must block Zip Slip and /api/export/full must snapshot DATA_DIR safely."""
-    from app.routes.export import _add_images_to_zip
+    from app.services.exporter import _add_images_to_zip
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:

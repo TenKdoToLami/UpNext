@@ -65,6 +65,33 @@ def check_duplicate():
     return jsonify({"exists": match is not None, "item": match})
 
 
+def _apply_processed_cover(
+    form_data: Dict[str, Any],
+    raw_bytes: bytes,
+    cover_url: str,
+    target_width: int,
+    target_format: str,
+    target_quality: int,
+) -> str:
+    """Process cover bytes, generate a thumbnail, populate ``form_data``, and return MIME."""
+    processed_blob, actual_mime = process_image(
+        raw_bytes,
+        target_width=target_width,
+        target_format=target_format,
+        quality=target_quality,
+    )
+    thumb_blob, thumb_mime = generate_thumbnail(processed_blob)
+    cover_w, cover_h = get_image_dimensions(processed_blob)
+    form_data["cover_image"] = processed_blob
+    form_data["cover_mime"] = actual_mime
+    form_data["cover_thumb"] = thumb_blob
+    form_data["cover_thumb_mime"] = thumb_mime
+    form_data["cover_width"] = cover_w
+    form_data["cover_height"] = cover_h
+    form_data["coverUrl"] = cover_url
+    return actual_mime
+
+
 @bp.route("/items", methods=["POST"])
 def save_item():
     """Create a new media item or update an existing one."""
@@ -89,43 +116,28 @@ def save_item():
         image_file = request.files.get("image")
         warnings = []
         if image_file and image_file.filename:
-            raw_data = image_file.read()
-            processed_blob, actual_mime = process_image(
-                raw_data,
-                target_width=target_width,
-                target_format=target_format,
-                quality=target_quality,
+            actual_mime = _apply_processed_cover(
+                form_data,
+                image_file.read(),
+                "",
+                target_width,
+                target_format,
+                target_quality,
             )
-            thumb_blob, thumb_mime = generate_thumbnail(processed_blob)
-            cover_w, cover_h = get_image_dimensions(processed_blob)
-            form_data["cover_image"] = processed_blob
-            form_data["cover_mime"] = actual_mime
-            form_data["cover_thumb"] = thumb_blob
-            form_data["cover_thumb_mime"] = thumb_mime
-            form_data["cover_width"] = cover_w
-            form_data["cover_height"] = cover_h
-            form_data["coverUrl"] = ""
             logger.info("Processed uploaded image as %s", actual_mime)
         else:
             cover_url = (request.form.get("cover_url") or "").strip()
             if cover_url:
                 try:
                     raw_bytes, _ = fetch_safe_external_image(cover_url, timeout=10)
-                    processed_blob, actual_mime = process_image(
+                    actual_mime = _apply_processed_cover(
+                        form_data,
                         raw_bytes,
-                        target_width=target_width,
-                        target_format=target_format,
-                        quality=target_quality,
+                        cover_url,
+                        target_width,
+                        target_format,
+                        target_quality,
                     )
-                    thumb_blob, thumb_mime = generate_thumbnail(processed_blob)
-                    cover_w, cover_h = get_image_dimensions(processed_blob)
-                    form_data["cover_image"] = processed_blob
-                    form_data["cover_mime"] = actual_mime
-                    form_data["cover_thumb"] = thumb_blob
-                    form_data["cover_thumb_mime"] = thumb_mime
-                    form_data["cover_width"] = cover_w
-                    form_data["cover_height"] = cover_h
-                    form_data["coverUrl"] = cover_url
                     logger.info("Processed external cover image as %s", actual_mime)
                 except ValueError as exc:
                     raise ValueError(f"Invalid cover URL: {exc}") from exc

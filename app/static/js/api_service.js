@@ -21,6 +21,14 @@ async function requestJson(url, options = {}) {
 	return data;
 }
 
+function postJson(url, payload) {
+	return requestJson(url, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		...(payload !== undefined ? { body: JSON.stringify(payload) } : {})
+	});
+}
+
 export async function getDbStatus(probe = false) {
 	try {
 		return await requestJson(`/api/database/status${probe ? '?probe=1' : ''}`);
@@ -35,11 +43,7 @@ export async function selectDatabase(target) {
 		? target
 		: { db_name: target };
 	try {
-		return await requestJson('/api/database/select', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(payload)
-		});
+		return await postJson('/api/database/select', payload);
 	} catch (e) {
 		console.error('Failed to select DB:', e);
 		return { status: 'error', message: e.message };
@@ -49,11 +53,7 @@ export async function selectDatabase(target) {
 export async function testRemoteDatabase(url, api_token) {
 	try {
 		const payload = api_token ? { url, api_token } : { url };
-		return await requestJson('/api/database/remote/test', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(payload)
-		});
+		return await postJson('/api/database/remote/test', payload);
 	} catch (e) {
 		console.error('Failed to test remote DB:', e);
 		return { reachable: false, ready: false, message: e.message };
@@ -62,11 +62,7 @@ export async function testRemoteDatabase(url, api_token) {
 
 export async function addRemoteDatabase({ url, name, remote_db, api_token, connect = true }) {
 	try {
-		return await requestJson('/api/database/remote/add', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ url, name, remote_db, api_token, connect })
-		});
+		return await postJson('/api/database/remote/add', { url, name, remote_db, api_token, connect });
 	} catch (e) {
 		console.error('Failed to add remote DB:', e);
 		return { status: 'error', message: e.message };
@@ -75,11 +71,7 @@ export async function addRemoteDatabase({ url, name, remote_db, api_token, conne
 
 export async function removeRemoteDatabase(id) {
 	try {
-		return await requestJson('/api/database/remote/remove', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ id })
-		});
+		return await postJson('/api/database/remote/remove', { id });
 	} catch (e) {
 		console.error('Failed to remove remote DB:', e);
 		return { status: 'error', message: e.message };
@@ -88,11 +80,7 @@ export async function removeRemoteDatabase(id) {
 
 export async function createDatabase(dbName) {
 	try {
-		return await requestJson('/api/database/create', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ db_name: dbName })
-		});
+		return await postJson('/api/database/create', { db_name: dbName });
 	} catch (e) {
 		console.error('Failed to create DB:', e);
 		return { status: 'error', message: e.message };
@@ -101,11 +89,7 @@ export async function createDatabase(dbName) {
 
 export async function deleteDatabase(dbName) {
 	try {
-		return await requestJson('/api/database/delete', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ db_name: dbName })
-		});
+		return await postJson('/api/database/delete', { db_name: dbName });
 	} catch (e) {
 		console.error('Failed to delete DB:', e);
 		return { status: 'error', message: e.message };
@@ -124,10 +108,7 @@ export async function getBackups(dbName, signal) {
 
 export async function createBackup(dbName) {
 	try {
-		return await requestJson(`/api/backups/${encodeURIComponent(dbName)}`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' }
-		});
+		return await postJson(`/api/backups/${encodeURIComponent(dbName)}`);
 	} catch (e) {
 		console.error('Failed to create backup:', e);
 		return { status: 'error', message: e.message };
@@ -141,8 +122,7 @@ export async function restoreBackup(backupPath, dbName, force = false) {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ backup_path: backupPath, db_name: dbName, force })
 		});
-		const data = await res.json();
-		return data;
+		return await res.json();
 	} catch (e) {
 		console.error('Failed to restore backup:', e);
 		return { status: 'error', message: e.message };
@@ -172,11 +152,7 @@ export async function getBackupSettings() {
 
 export async function saveBackupSettings(settings) {
 	try {
-		return await requestJson('/api/backups/settings', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(settings)
-		});
+		return await postJson('/api/backups/settings', settings);
 	} catch (e) {
 		console.error('Failed to save backup settings:', e);
 		return { status: 'error', message: e.message };
@@ -274,22 +250,14 @@ export async function saveItem(formData) {
 }
 
 export async function saveTag(name, color, description = '') {
-	const tagData = await requestJson('/api/tags', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ name, color, description })
-	});
+	const tagData = await postJson('/api/tags', { name, color, description });
 	state.allTags[name] = tagData;
 	return tagData;
 }
 
 export async function renameTag(oldName, newName) {
 	if (oldName === newName) return null;
-	const newTagData = await requestJson('/api/tags/rename', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ oldName, newName })
-	});
+	const newTagData = await postJson('/api/tags/rename', { oldName, newName });
 	if (state.allTags[oldName]) delete state.allTags[oldName];
 	state.allTags[newName] = newTagData;
 
