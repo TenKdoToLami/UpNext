@@ -122,7 +122,7 @@ EXCLUDE_FILE_NAMES = frozenset(
         "UpNext.desktop",
         "deploy_demo.ps1",
         "AGENTS.md",
-        "TODO_SCHEMA_MIGRATION.md",
+        "TODO.md",
     }
 )
 
