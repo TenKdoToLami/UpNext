@@ -702,35 +702,79 @@ a {
 	}
 }
 
-/* Dense 6-9 type selection grid so all 9 media types fit cleanly without clipping */
-.wizard-type-grid--dense {
-	gap: clamp(0.45rem, 1.5vw, 0.75rem);
+/* Adaptive viewport-filling balanced rows for Step 1 Media Type tiles */
+.wizard-type-grid {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	flex: 1 1 0%;
+	min-height: 0;
+	gap: clamp(0.45rem, 1.8vw, 0.85rem);
 }
 
-.wizard-type-grid--dense .wizard-type-card {
-	min-height: 5.75rem;
-	padding: clamp(0.45rem, 4cqi, 0.75rem);
-	gap: clamp(0.3rem, 3.5cqi, 0.5rem);
-	border-radius: 1.25rem;
+.wizard-type-row {
+	display: flex;
+	flex: 1 1 0%;
+	min-height: 0;
+	width: 100%;
+	gap: inherit;
 }
 
-.wizard-type-grid--dense .wizard-card-icon-wrap {
-	padding: clamp(0.4rem, 4cqi, 0.625rem);
+.wizard-type-grid .wizard-type-card {
+	flex: 1 1 0%;
+	min-width: 0;
+	min-height: 0;
+	height: 100%;
+	container-type: size;
+	padding: clamp(0.35rem, 6cqmin, 1rem);
+	gap: clamp(0.25rem, 5cqmin, 0.75rem);
+	border-radius: clamp(0.9rem, 9cqmin, 1.5rem);
 }
 
-.wizard-type-grid--dense .wizard-type-icon {
-	width: clamp(1.25rem, 15cqi, 1.85rem);
-	height: clamp(1.25rem, 15cqi, 1.85rem);
+.wizard-type-grid .wizard-card-icon-wrap {
+	padding: clamp(0.35rem, 7.5cqmin, 1rem);
 }
 
-.wizard-type-grid--dense .wizard-type-label {
-	font-size: clamp(0.6rem, 8.5cqi, 0.78rem);
+.wizard-type-grid .wizard-type-icon {
+	width: clamp(1.2rem, 26cqmin, 3rem);
+	height: clamp(1.2rem, 26cqmin, 3rem);
 }
 
-@media (min-width: 640px) {
-	.wizard-type-grid--dense .wizard-type-card {
-		min-height: 8.25rem;
-	}
+.wizard-type-grid .wizard-type-label {
+	font-size: clamp(0.62rem, 10.5cqmin, 0.95rem);
+	letter-spacing: clamp(0.02em, 0.5cqmin, 0.1em);
+}
+
+/* Edit-mode (.scroll-mode) overrides so cards keep natural height when step height is auto */
+.scroll-mode .wizard-type-grid {
+	height: auto;
+	flex: 0 0 auto;
+}
+
+.scroll-mode .wizard-type-row {
+	flex: 0 0 auto;
+}
+
+.scroll-mode .wizard-type-grid .wizard-type-card {
+	container-type: inline-size;
+	height: auto;
+	min-height: 6.5rem;
+	padding: 0.875rem;
+	gap: 0.5rem;
+}
+
+.scroll-mode .wizard-type-grid .wizard-card-icon-wrap {
+	padding: 0.625rem;
+}
+
+.scroll-mode .wizard-type-grid .wizard-type-icon {
+	width: 1.75rem;
+	height: 1.75rem;
+}
+
+.scroll-mode .wizard-type-grid .wizard-type-label {
+	font-size: 0.78rem;
 }
 
 /* ==========================================================================

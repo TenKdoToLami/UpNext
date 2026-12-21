@@ -145,6 +145,36 @@ export function updateDynamicLinks(specificType) {
 	safeCreateIcons(container);
 }
 
+/**
+ * Computes downward-growing balanced row item counts (up to 3 rows per column).
+ * @param {number} count - Total number of tiles to place.
+ * @returns {number[]} Number of tiles per row, summing to ``count``.
+ */
+export function computeOptimalTileRows(count) {
+	if (!Number.isFinite(count) || count <= 0) return [];
+	const total = Math.floor(count);
+	const maxCols = Math.ceil(total / 3);
+	const rows = Math.ceil(total / maxCols);
+	const base = Math.floor(total / rows);
+	const rem = total % rows;
+
+	if (rem === 0) return Array(rows).fill(base);
+
+	if (rem === 1 && rows % 2 === 1) {
+		const rowCounts = Array(rows).fill(base);
+		rowCounts[Math.floor(rows / 2)] = base + 1;
+		return rowCounts;
+	}
+
+	if (rows - rem === 1 && rows % 2 === 1 && base >= 2) {
+		const rowCounts = Array(rows).fill(base + 1);
+		rowCounts[Math.floor(rows / 2)] = base;
+		return rowCounts;
+	}
+
+	return Array.from({ length: rows }, (_, idx) => (idx < rem ? base + 1 : base));
+}
+
 export function renderTypeSelection() {
 	const container = document.getElementById('typeSelectionContainer');
 	if (!container) return;
@@ -155,26 +185,24 @@ export function renderTypeSelection() {
 		(type) => currentType === type || isMediaTypeEnabled(type, state.appSettings)
 	);
 
-	const isDense = types.length >= 6;
-	const gridColsClass = types.length <= 4 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3';
-	const denseClass = isDense ? 'wizard-type-grid--dense' : '';
+	container.className = 'wizard-selection-grid wizard-type-grid';
+	container.style.gridAutoRows = '';
 
-	container.className = `wizard-selection-grid wizard-type-grid grid ${gridColsClass} ${denseClass} w-full ${isDense ? 'h-auto' : 'h-full'} justify-center items-stretch`.trim();
-	container.style.gridAutoRows = isDense ? 'minmax(5.75rem, 1fr)' : '1fr';
+	const rowCounts = computeOptimalTileRows(types.length);
+	container.dataset.tileLayout = `${types.join(',')}|${rowCounts.join('-')}`;
 
-	container.innerHTML = types.map((type, i) => {
-		const isLast = i === types.length - 1;
-		const isOdd = types.length % 2 !== 0;
-		const extra = (isLast && isOdd && types.length <= 4)
-			? 'col-span-2 justify-self-center w-[calc(50%-0.5rem)]'
-			: 'w-full';
-		return createTypeCardHtml(type, extra);
+	let offset = 0;
+	container.innerHTML = rowCounts.map((rowCount) => {
+		const rowTypes = types.slice(offset, offset + rowCount);
+		offset += rowCount;
+		return `<div class="wizard-type-row">${rowTypes.map((type) => createTypeCardHtml(type)).join('')}</div>`;
 	}).join('');
 
 	safeCreateIcons(container);
+	if (currentType) selectTypeVisuals(currentType);
 }
 
-function createTypeCardHtml(type, extraClasses = '') {
+function createTypeCardHtml(type) {
 	const rawClasses = TYPE_COLOR_MAP[type] || '';
 	const color = rawClasses.match(/text-([a-z]+)-400/)?.[1] || 'zinc';
 	const icon = ICON_MAP[type] || 'circle';
@@ -182,7 +210,7 @@ function createTypeCardHtml(type, extraClasses = '') {
 
 	return `
 		<button type="button" onclick="window.selectType('${type}')" id="type-card-${slug}" style="--theme-col: var(--col-${slug})"
-			class="selection-card wizard-type-card w-full h-full rounded-3xl flex flex-col items-center justify-center group transition-all duration-300 cursor-pointer border-2 hover:scale-[1.02] active:scale-95 shadow-xl relative overflow-hidden ${rawClasses} ${extraClasses} outline-none focus:ring-4 focus:ring-indigo-500/50">
+			class="selection-card wizard-type-card flex flex-col items-center justify-center group transition-all duration-300 cursor-pointer border-2 hover:scale-[1.02] active:scale-95 shadow-xl relative overflow-hidden ${rawClasses} outline-none focus:ring-4 focus:ring-indigo-500/50">
 			<div class="absolute inset-0 bg-gradient-to-br from-${color}-500/10 to-transparent opacity-100 transition-opacity"></div>
 			<div class="wizard-card-icon-wrap rounded-full bg-white dark:bg-zinc-900/50 group-hover:bg-zinc-100 dark:group-hover:bg-zinc-900/80 transition-colors shadow-lg z-10 ring-1 ring-black/5 dark:ring-white/10 shrink-0">
 				<i data-lucide="${icon}" class="wizard-type-icon transition-colors text-${color}-500 dark:text-${color}-400"></i>
