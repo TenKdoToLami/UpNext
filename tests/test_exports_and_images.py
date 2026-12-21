@@ -169,7 +169,6 @@ def test_export_privacy_xss_csv_and_html_fields(client, sample_item_payload):
     visible_item["rating"] = 4
     visible_item["extraMetadata"] = {"platform": "PC"}
     visible_item["externalLinks"] = [
-        {"label": "BadLink", "url": "javascript:alert(1)"},
         {"label": "GoodLink", "url": "https://example.com/ok"},
     ]
 
@@ -177,14 +176,26 @@ def test_export_privacy_xss_csv_and_html_fields(client, sample_item_payload):
     hidden_item["title"] = "Private Vault Secret"
     hidden_item["isHidden"] = True
 
-    assert (
-        client.post(
-            "/api/items",
-            data={"data": json.dumps(visible_item)},
-            content_type="multipart/form-data",
-        ).status_code
-        == 200
+    resp_vis = client.post(
+        "/api/items",
+        data={"data": json.dumps(visible_item)},
+        content_type="multipart/form-data",
     )
+    assert resp_vis.status_code == 200
+    vis_id = resp_vis.get_json()["item"]["id"]
+
+    # Inject a legacy/imported javascript: URL directly into DB to verify defense-in-depth HTML sanitization
+    from app.database import db
+    from app.models import MediaMetadata
+
+    with client.application.app_context():
+        meta = db.session.get(MediaMetadata, vis_id)
+        meta.external_links = [
+            {"label": "BadLink", "url": "javascript:alert(1)"},
+            {"label": "GoodLink", "url": "https://example.com/ok"},
+        ]
+        db.session.commit()
+
     assert (
         client.post(
             "/api/items",

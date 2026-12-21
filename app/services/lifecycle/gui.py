@@ -46,8 +46,22 @@ class JsApi:
         return "OK"
 
     def get_app_config(self) -> dict:
-        """Return the full persisted configuration."""
-        return load_config()
+        """Return persisted configuration with API secrets masked to booleans."""
+        cfg = dict(load_config())
+        raw_keys = cfg.get("apiKeys")
+        if isinstance(raw_keys, dict):
+            cfg["apiKeys"] = {k: bool(v) for k, v in raw_keys.items()}
+        raw_remotes = cfg.get("remote_servers")
+        if isinstance(raw_remotes, list):
+            cfg["remote_servers"] = [
+                (
+                    {k: (bool(v) if k == "api_token" else v) for k, v in entry.items()}
+                    if isinstance(entry, dict)
+                    else entry
+                )
+                for entry in raw_remotes
+            ]
+        return cfg
 
     def download_file(self, relative_url: str, filename: str) -> str:
         """Open a native Save dialog and stream a local server export to disk."""

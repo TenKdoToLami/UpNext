@@ -6,6 +6,7 @@ import re
 import uuid
 from datetime import date
 from typing import Any, Dict, Optional, Tuple
+from urllib.parse import urlsplit
 
 from flask import Blueprint, Response, jsonify, request
 
@@ -309,11 +310,13 @@ def delete_item(item_id: str):
 
 
 def _validate_item(data: Dict[str, Any], is_update: bool = False) -> None:
-    """Validate required fields, types, statuses, and rating bounds."""
+    """Validate required fields, types, statuses, URL schemes, and numeric bounds."""
     title = data.get("title")
     if not is_update or "title" in data:
         if not isinstance(title, str) or not title.strip():
             raise ValueError("Title is required")
+        if len(title) > 500:
+            raise ValueError("Title exceeds maximum length (500 characters)")
 
     item_type = data.get("type")
     if not is_update or "type" in data:
@@ -326,12 +329,63 @@ def _validate_item(data: Dict[str, Any], is_update: bool = False) -> None:
             raise ValueError(f"Invalid status: {status}")
 
     if "rating" in data and data.get("rating") is not None:
+        if isinstance(data["rating"], bool):
+            raise ValueError("Rating must be an integer")
         try:
             rating = int(data["rating"])
         except (TypeError, ValueError) as exc:
             raise ValueError("Rating must be an integer") from exc
         if rating < MIN_RATING or rating > MAX_RATING:
             raise ValueError(f"Rating must be between {MIN_RATING} and {MAX_RATING}")
+
+    for int_field in (
+        "rereadCount",
+        "episodeCount",
+        "chapterCount",
+        "volumeCount",
+        "pageCount",
+        "wordCount",
+        "avgDurationMinutes",
+    ):
+        if int_field in data and data.get(int_field) not in (None, ""):
+            raw_val = data[int_field]
+            if isinstance(raw_val, bool):
+                raise ValueError(f"{int_field} must be a non-negative integer")
+            try:
+                parsed_int = int(raw_val)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{int_field} must be a non-negative integer") from exc
+            if parsed_int < 0:
+                raise ValueError(f"{int_field} must be a non-negative integer")
+
+    for list_field in (
+        "authors",
+        "tags",
+        "alternateTitles",
+        "abbreviations",
+        "children",
+        "externalLinks",
+    ):
+        if list_field in data and data.get(list_field) is not None:
+            if not isinstance(data[list_field], list):
+                raise ValueError(f"{list_field} must be a list")
+
+    if "externalLinks" in data and isinstance(data.get("externalLinks"), list):
+        for link in data["externalLinks"]:
+            if not isinstance(link, dict):
+                raise ValueError("Each external link must be an object")
+            raw_url = str(link.get("url") or "").strip()
+            if raw_url:
+                parsed = urlsplit(raw_url)
+                if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+                    raise ValueError(
+                        "External links must use valid http:// or https:// URLs"
+                    )
+
+    if "coverUrl" in data and data.get("coverUrl"):
+        raw_cover = str(data["coverUrl"]).strip()
+        if raw_cover.lower().startswith(("javascript:", "vbscript:", "data:text/")):
+            raise ValueError("Invalid coverUrl scheme")
 
     if "extraMetadata" in data and data.get("extraMetadata") is not None:
         if not isinstance(data.get("extraMetadata"), dict):

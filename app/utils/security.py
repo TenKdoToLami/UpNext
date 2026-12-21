@@ -1,19 +1,25 @@
-"""Security helpers for path sanitization, SSRF-safe HTTP fetching, and Flask hooks."""
+"""Security helpers for path sanitization, SSRF-safe HTTP fetching, auth, and Flask hooks."""
 
+import collections
 import functools
+import hmac
 import io
 import ipaddress
 import os
 import re
 import socket
-from typing import Optional, Tuple
-from urllib.parse import urljoin, urlparse
+import threading
+import time
+from typing import Deque, Dict, Optional, Tuple, Union
+from urllib.parse import urljoin, urlparse, urlsplit
 
 import requests
 from flask import Flask, current_app, has_app_context, jsonify, request
 from PIL import Image
 
 from app.utils.constants import APP_VERSION, LOCALHOST_HOSTS
+
+IPAddress = Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
 
 ALLOWED_IMAGE_MIMES = frozenset(
     {
@@ -46,6 +52,27 @@ _WINDOWS_RESERVED_NAMES = frozenset(
 
 _DB_STEM_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _SAFE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_FORWARDED_FOR_RE = re.compile(r"for\s*=\s*\"?\[?([^;\",\]]+)", re.I)
+
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS: Dict[str, Deque[float]] = {}
+
+
+def check_rate_limit(bucket: str, limit: int, window_seconds: float = 60.0) -> bool:
+    """Return True if request is within sliding-window rate limit, False if throttled."""
+    now = time.monotonic()
+    cutoff = now - window_seconds
+    with _RATE_LOCK:
+        dq = _RATE_BUCKETS.get(bucket)
+        if dq is None:
+            dq = collections.deque()
+            _RATE_BUCKETS[bucket] = dq
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= limit:
+            return False
+        dq.append(now)
+        return True
 
 
 def sanitize_db_filename(name: str) -> str:
@@ -95,15 +122,22 @@ def ensure_within_directory(target_path: str, base_dir: str) -> str:
     """
     real_base = os.path.realpath(base_dir)
     real_target = os.path.realpath(target_path)
-    if os.path.commonpath([real_base, real_target]) != real_base:
+    try:
+        common = os.path.commonpath([real_base, real_target])
+    except ValueError as exc:
+        raise ValueError("Path escapes allowed base directory") from exc
+    if common != real_base:
         raise ValueError("Path escapes allowed base directory")
     return real_target
 
 
-def _is_forbidden_ip(ip_obj: ipaddress._BaseAddress) -> bool:
-    """Return True if an IP address belongs to a non-public or special range."""
+def _is_forbidden_ip(ip_obj: IPAddress) -> bool:
+    """Return True if an IP address is non-global (blocks loopback, RFC1918, CGNAT/Tailscale, etc.)."""
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
     return (
-        ip_obj.is_private
+        not ip_obj.is_global
+        or ip_obj.is_private
         or ip_obj.is_loopback
         or ip_obj.is_link_local
         or ip_obj.is_multicast
@@ -114,9 +148,10 @@ def _is_forbidden_ip(ip_obj: ipaddress._BaseAddress) -> bool:
 
 def validate_public_http_url(url: str) -> str:
     """
-    Validate that ``url`` is an ``http`` or ``https`` URL resolving only to public IPs.
+    Validate that ``url`` is an ``http`` or ``https`` URL resolving only to globally routable IPs.
 
-    Protects against SSRF targeting loopback, private LAN, or cloud metadata endpoints.
+    Protects against SSRF targeting loopback, private LAN, Tailscale/CGNAT (100.64.0.0/10),
+    IPv4-mapped IPv6, and cloud metadata endpoints.
     """
     if not isinstance(url, str):
         raise ValueError("URL must be a string")
@@ -125,6 +160,8 @@ def validate_public_http_url(url: str) -> str:
     parsed = urlparse(cleaned)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ValueError("Only valid http/https URLs are allowed")
+    if parsed.username or parsed.password:
+        raise ValueError("Embedded credentials in URL are not permitted")
 
     hostname = parsed.hostname
     if hostname.lower() in LOCALHOST_HOSTS:
@@ -167,11 +204,12 @@ def fetch_safe_external_image(
     """
     Safely download a raster image from a public HTTP(S) URL.
 
-    Validates every redirect target against SSRF, enforces a byte ceiling,
-    and verifies the payload decodes as a permitted raster image format.
+    Validates every redirect target against SSRF, bypasses ambient proxy env vars,
+    enforces a byte ceiling, and verifies the payload decodes as a permitted raster image.
     """
     current_url = validate_public_http_url(url)
     headers = {"User-Agent": f"UpNext/{APP_VERSION}"}
+    no_proxies = {"http": None, "https": None}
 
     for _ in range(max_redirects + 1):
         with requests.get(
@@ -180,6 +218,7 @@ def fetch_safe_external_image(
             timeout=timeout,
             allow_redirects=False,
             headers=headers,
+            proxies=no_proxies,
         ) as resp:
             if resp.status_code in (301, 302, 303, 307, 308):
                 location = resp.headers.get("Location")
@@ -232,24 +271,65 @@ def fetch_safe_external_image(
     return raw_bytes, mime_type
 
 
+def _is_loopback_addr(raw_addr: str) -> bool:
+    """Return True if ``raw_addr`` is a loopback IP or IPv4-mapped IPv6 loopback."""
+    addr = (raw_addr or "").strip().lower().strip("[]")
+    if not addr:
+        return False
+    if addr in LOCALHOST_HOSTS:
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(addr.split("%")[0])
+        if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+            ip_obj = ip_obj.ipv4_mapped
+        return ip_obj.is_loopback
+    except ValueError:
+        return False
+
+
 def is_local_client_request() -> bool:
     """Return True when the request originates directly from loopback (not proxied)."""
     if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
         return False
     if has_app_context() and current_app.config.get("TESTING"):
         return True
-    remote_addr = (request.remote_addr or "").strip().lower()
-    if remote_addr not in LOCALHOST_HOSTS:
+    remote_addr = (request.remote_addr or "").strip()
+    if not _is_loopback_addr(remote_addr):
         return False
     xff = (request.headers.get("X-Forwarded-For") or "").strip()
     if xff:
-        hops = [hop.strip().lower() for hop in xff.split(",") if hop.strip()]
-        if not hops or any(hop not in LOCALHOST_HOSTS for hop in hops):
+        hops = [hop.strip() for hop in xff.split(",") if hop.strip()]
+        if not hops or any(not _is_loopback_addr(hop) for hop in hops):
             return False
-    xri = (request.headers.get("X-Real-IP") or "").strip().lower()
-    if xri and xri not in LOCALHOST_HOSTS:
-        return False
+    for single_hdr in ("X-Real-IP", "CF-Connecting-IP", "True-Client-IP"):
+        val = (request.headers.get(single_hdr) or "").strip()
+        if val and not _is_loopback_addr(val):
+            return False
+    forwarded = (request.headers.get("Forwarded") or "").strip()
+    if forwarded:
+        matches = _FORWARDED_FOR_RE.findall(forwarded)
+        if not matches or any(not _is_loopback_addr(m) for m in matches):
+            return False
     return True
+
+
+def get_configured_api_token() -> str:
+    """Return the active remote API Bearer token from ``UPNEXT_API_TOKEN`` if set."""
+    return (os.environ.get("UPNEXT_API_TOKEN") or "").strip()
+
+
+def has_valid_bearer_token() -> bool:
+    """Return True if the request carries a valid ``Authorization: Bearer <token>``."""
+    expected = get_configured_api_token()
+    if not expected:
+        return False
+    auth = (request.headers.get("Authorization") or "").strip()
+    if not auth.lower().startswith("bearer "):
+        return False
+    provided = auth[7:].strip()
+    if not provided:
+        return False
+    return hmac.compare_digest(provided, expected)
 
 
 def require_local_client(
@@ -274,38 +354,153 @@ def require_local_client(
     return decorator
 
 
+def require_local_or_token(
+    message: str = "Action requires localhost access or a valid API token",
+    use_error_key: bool = False,
+):
+    """Decorator allowing either direct localhost clients or valid Bearer token holders."""
+
+    def decorator(view_func):
+        @functools.wraps(view_func)
+        def wrapper(*args, **kwargs):
+            if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
+                payload = (
+                    {"error": message}
+                    if use_error_key
+                    else {"status": "error", "message": message}
+                )
+                return jsonify(payload), 403
+            if is_local_client_request() or has_valid_bearer_token():
+                return view_func(*args, **kwargs)
+            payload = (
+                {"error": message}
+                if use_error_key
+                else {"status": "error", "message": message}
+            )
+            return jsonify(payload), 403
+
+        return wrapper
+
+    return decorator
+
+
+def _parse_host_port(
+    host_header: str, default_scheme: str = "http"
+) -> Tuple[str, Optional[int]]:
+    """Extract normalized lowercase hostname and explicit port from a Host header (IPv6-safe)."""
+    raw = (host_header or "").strip()
+    if not raw:
+        return "", None
+    parsed = urlsplit(f"{default_scheme}://{raw}")
+    return (parsed.hostname or "").lower(), parsed.port
+
+
 def _is_trusted_origin(header_value: Optional[str]) -> bool:
-    """Return True if an Origin or Referer header matches localhost or the active host."""
+    """Return True if an Origin or Referer header matches the active host/port or trusted proxy."""
     if not header_value:
         return True
-    parsed = urlparse(header_value)
-    host = (parsed.hostname or "").lower()
-    request_host = request.host.split(":")[0].lower()
-    remote_addr = (request.remote_addr or "").strip().lower()
-    is_loopback_peer = remote_addr in LOCALHOST_HOSTS
+    parsed = urlsplit(header_value)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    origin_host = parsed.hostname.lower()
+    origin_port = parsed.port
+
+    req_host, req_port = _parse_host_port(request.host, parsed.scheme)
+
+    # Check trusted reverse-proxy host (e.g., Tailscale Serve / Caddy / Nginx)
+    remote_addr = (request.remote_addr or "").strip()
+    is_loopback_peer = _is_loopback_addr(remote_addr)
     trust_proxy = bool(
         is_loopback_peer
         or (has_app_context() and current_app.config.get("TRUST_PROXY_HEADERS"))
     )
-    forwarded_host = ""
     if trust_proxy:
         forwarded_raw = (
             (request.headers.get("X-Forwarded-Host") or "").split(",")[0].strip()
         )
-        forwarded_host = forwarded_raw.split(":")[0].lower() if forwarded_raw else ""
-    return (
-        host in LOCALHOST_HOSTS
-        or (bool(request_host) and host == request_host)
-        or (bool(forwarded_host) and host == forwarded_host)
-    )
+        fwd_host, fwd_port = _parse_host_port(forwarded_raw, parsed.scheme)
+        if fwd_host and origin_host == fwd_host:
+            if fwd_port is None or origin_port == fwd_port:
+                return True
+
+    # Direct host match (require matching port when both sides specify one)
+    if req_host and origin_host == req_host:
+        if req_port is not None and origin_port is not None:
+            return origin_port == req_port
+        return True
+
+    # Loopback alias match (localhost <-> 127.0.0.1 <-> ::1) ONLY on matching port
+    if origin_host in LOCALHOST_HOSTS and req_host in LOCALHOST_HOSTS:
+        if req_port is not None and origin_port is not None:
+            return origin_port == req_port
+        if req_port is None and origin_port is not None:
+            # Allow Flask test_client where Host defaults to "localhost" without port
+            return bool(has_app_context() and current_app.config.get("TESTING"))
+        return True
+
+    return False
 
 
 def register_security_hooks(app: Flask) -> None:
-    """Register localhost CSRF Origin/Referer guards and defensive response headers."""
+    """Register demo lockdown, optional Bearer token auth, CSRF guards, and security headers."""
 
     @app.before_request
-    def verify_same_origin_for_mutations():
-        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+    def enforce_demo_auth_and_csrf():
+        path = request.path
+
+        # 1. Server-side lockdown for public demo deployments
+        if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
+            if path == "/api/proxy/image":
+                return (
+                    jsonify({"error": "Image proxy is disabled in public demo mode"}),
+                    403,
+                )
+            if path.startswith("/api/") and request.method in (
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE",
+            ):
+                return (
+                    jsonify(
+                        {
+                            "status": "error",
+                            "error": "Public demo is read-only",
+                            "message": "Public demo is read-only",
+                        }
+                    ),
+                    403,
+                )
+
+        # 2. Optional Bearer token enforcement for non-local clients when UPNEXT_API_TOKEN is set
+        if (
+            get_configured_api_token()
+            and (path.startswith("/api/") or path.startswith("/images/"))
+            and not is_local_client_request()
+        ):
+            if not has_valid_bearer_token():
+                return (
+                    jsonify(
+                        {
+                            "status": "error",
+                            "error": "Unauthorized: valid Bearer token required",
+                            "message": "Unauthorized: valid Bearer token required",
+                        }
+                    ),
+                    401,
+                )
+
+        # 3. Same-origin CSRF enforcement for mutations (Bearer-authenticated API clients exempt)
+        if (
+            request.method in ("POST", "PUT", "PATCH", "DELETE")
+            and not has_valid_bearer_token()
+        ):
+            sec_fetch_site = (
+                (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            )
+            if sec_fetch_site == "cross-site":
+                return jsonify({"error": "Cross-site request rejected"}), 403
+
             origin = request.headers.get("Origin")
             referer = request.headers.get("Referer")
             if origin and not _is_trusted_origin(origin):

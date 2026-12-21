@@ -29,7 +29,11 @@ from app.utils.constants import (
     RATING_MAP,
     STATUS_TEXT_MAP,
 )
-from app.utils.security import require_local_client
+from app.utils.security import (
+    has_valid_bearer_token,
+    is_local_client_request,
+    require_local_client,
+)
 
 bp = Blueprint("export", __name__, url_prefix="/api")
 data_manager = get_data_manager()
@@ -558,6 +562,16 @@ def export_data():
 
     try:
         if format_param == "db":
+            if not (is_local_client_request() or has_valid_bearer_token()):
+                return (
+                    jsonify(
+                        {
+                            "status": "error",
+                            "message": "Database snapshot download requires localhost access or a valid API token",
+                        }
+                    ),
+                    403,
+                )
             return export_db()
 
         items = data_manager.get_items(sort_by_updated=True)

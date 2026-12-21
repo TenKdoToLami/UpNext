@@ -34,16 +34,20 @@ export function escapeAttr(value) {
 }
 
 /**
- * Validates external URLs and strips unsafe schemes (e.g. ``javascript:``).
- * Allows only ``http:``, ``https:``, or local ``/`` paths.
+ * Validates external URLs and strips unsafe schemes (e.g. ``javascript:``)
+ * and protocol-relative URLs (``//evil.com``).
+ * Allows only ``http:``, ``https:``, or single-slash local ``/`` paths.
  * @param {*} rawUrl
  * @param {string} fallback
  * @returns {string}
  */
 export function sanitizeUrl(rawUrl, fallback = '#') {
 	const raw = String(rawUrl ?? '').trim();
-	if (!raw) return fallback;
-	if (raw.startsWith('/')) return raw;
+	if (!raw || /[\x00-\x1F\x7F]/.test(raw)) return fallback;
+	if (raw.startsWith('/')) {
+		if (raw.startsWith('//')) return fallback;
+		return raw;
+	}
 	try {
 		const parsed = new URL(raw, window.location.origin);
 		if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
@@ -81,12 +85,22 @@ export function resolveCoverUrl(coverUrl) {
 	return qs ? `/images/${encodeURIComponent(idPart)}?${qs}` : `/images/${encodeURIComponent(idPart)}`;
 }
 
-const DISALLOWED_HTML_TAGS = new Set([
-	'SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'STYLE', 'LINK', 'META', 'BASE', 'FORM', 'SVG'
+const ALLOWED_RICH_HTML_TAGS = new Set([
+	'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'DEL',
+	'CODE', 'PRE', 'UL', 'OL', 'LI',
+	'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+	'BLOCKQUOTE', 'HR', 'A', 'SPAN', 'DIV',
+	'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD'
+]);
+
+const ALLOWED_RICH_HTML_ATTRS = new Set([
+	'href', 'title', 'target', 'rel', 'colspan', 'rowspan'
 ]);
 
 /**
- * Sanitizes parsed rich HTML (e.g. from ``marked.parse``) using DOMParser.
+ * Sanitizes parsed rich HTML (e.g. remote GitHub release notes from ``marked.parse``)
+ * using a strict tag & attribute allowlist (blocking ``<template>``, ``<math>``,
+ * ``<svg>``, ``style``, ``formaction``, ``srcset``, and all ``on*`` handlers).
  * @param {string} dirtyHtml
  * @returns {string}
  */
@@ -94,29 +108,41 @@ export function sanitizeRichHtml(dirtyHtml) {
 	if (!dirtyHtml) return '';
 	const doc = new DOMParser().parseFromString(String(dirtyHtml), 'text/html');
 	const walk = (root) => {
-		const children = Array.from(root.children);
-		for (const el of children) {
-			if (DISALLOWED_HTML_TAGS.has(el.tagName)) {
+		const nodes = Array.from(root.childNodes);
+		for (const node of nodes) {
+			if (node.nodeType === Node.TEXT_NODE) continue;
+			if (node.nodeType !== Node.ELEMENT_NODE) {
+				node.remove();
+				continue;
+			}
+			const el = node;
+			if (!ALLOWED_RICH_HTML_TAGS.has(el.tagName)) {
 				el.remove();
 				continue;
 			}
 			for (const attr of Array.from(el.attributes)) {
 				const name = attr.name.toLowerCase();
-				if (name.startsWith('on') || name === 'srcdoc') {
+				if (!ALLOWED_RICH_HTML_ATTRS.has(name)) {
 					el.removeAttribute(attr.name);
 					continue;
 				}
-				if (name === 'href' || name === 'src' || name === 'xlink:href') {
+				if (name === 'href') {
 					const safe = sanitizeUrl(attr.value, '');
 					if (!safe) {
 						el.removeAttribute(attr.name);
 					} else {
-						el.setAttribute(attr.name, safe);
+						el.setAttribute('href', safe);
 					}
 				}
 			}
-			if (el.tagName === 'A' && el.getAttribute('target') === '_blank') {
-				el.setAttribute('rel', 'noopener noreferrer');
+			if (el.tagName === 'A') {
+				if (el.getAttribute('href')) {
+					el.setAttribute('target', '_blank');
+					el.setAttribute('rel', 'noopener noreferrer');
+				} else {
+					el.removeAttribute('target');
+					el.removeAttribute('rel');
+				}
 			}
 			walk(el);
 		}

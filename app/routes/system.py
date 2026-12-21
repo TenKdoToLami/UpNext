@@ -45,7 +45,13 @@ from app.utils.image_processor import (
     get_image_dimensions,
     process_image,
 )
-from app.utils.security import require_local_client, sanitize_db_filename
+from app.utils.security import (
+    has_valid_bearer_token,
+    is_local_client_request,
+    require_local_client,
+    require_local_or_token,
+    sanitize_db_filename,
+)
 
 bp = Blueprint("system", __name__, url_prefix="/api")
 logger = logging.getLogger(__name__)
@@ -72,6 +78,17 @@ def get_config():
         sanitized["apiKeys"] = {k: bool(v) for k, v in raw_keys.items()}
     else:
         sanitized["apiKeys"] = {}
+    if not (is_local_client_request() or has_valid_bearer_token()):
+        sanitized.pop("remote_servers", None)
+    elif isinstance(sanitized.get("remote_servers"), list):
+        sanitized["remote_servers"] = [
+            (
+                {k: (bool(v) if k == "api_token" else v) for k, v in entry.items()}
+                if isinstance(entry, dict)
+                else entry
+            )
+            for entry in sanitized["remote_servers"]
+        ]
     sanitized["schemaVersion"] = LATEST_SCHEMA_VERSION
     sanitized["mediaTypes"] = list(MEDIA_TYPES)
     sanitized["optionalMediaTypes"] = list(OPTIONAL_MEDIA_TYPES)
@@ -177,8 +194,9 @@ def shutdown_app():
 
 
 @bp.route("/admin/optimize-images", methods=["POST"])
-@require_local_client(
-    "Image optimization is only allowed from localhost", use_error_key=True
+@require_local_or_token(
+    "Image optimization requires localhost access or a valid API token",
+    use_error_key=True,
 )
 def optimize_images():
     """Batch optimize stored cover images row-by-row via Server-Sent Events."""

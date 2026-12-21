@@ -9,6 +9,7 @@ from app.config import get_data_dir
 from app.utils.config_manager import load_config, save_config
 from app.utils.constants import MEDIA_TYPE_REGISTRY, MEDIA_TYPES
 from app.utils.security import (
+    check_rate_limit,
     fetch_safe_external_image,
     require_local_client,
     sanitize_external_id,
@@ -294,6 +295,10 @@ def proxy_image():
     url = request.args.get("url", "").strip()
     if not url:
         return jsonify({"error": "No URL provided"}), 400
+
+    client_ip = (request.remote_addr or "local").strip()
+    if not check_rate_limit(f"proxy_image:{client_ip}", limit=60, window_seconds=60.0):
+        return jsonify({"error": "Too many image proxy requests"}), 429
 
     try:
         raw_bytes, mime_type = fetch_safe_external_image(url, timeout=15)

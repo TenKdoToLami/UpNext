@@ -160,3 +160,158 @@ def test_runtime_host_resolution_and_pwa_manifest(client, monkeypatch):
     manifest_data = manifest_resp.get_json()
     assert manifest_data["display"] == "standalone"
     manifest_resp.close()
+
+
+def test_ssrf_blocks_tailscale_cgnat_ipv4_mapped_and_credentials():
+    """SSRF validator must block Tailscale 100.64.0.0/10, ::ffff:127.0.0.1, and URL credentials."""
+    for bad_url in (
+        "http://100.64.0.1:5000/cover.png",
+        "http://100.100.100.100/cover.png",
+        "http://[::ffff:127.0.0.1]/cover.png",
+        "https://user:secret@93.184.216.34/cover.png",
+    ):
+        with pytest.raises(ValueError):
+            security.validate_public_http_url(bad_url)
+
+
+def test_csrf_cross_port_ipv6_and_sec_fetch_site(client):
+    """CSRF must reject cross-port localhost Origins and Sec-Fetch-Site: cross-site, and support IPv6."""
+    cross_port = client.post(
+        "/api/tags",
+        json={"name": "CrossPort", "color": "#ffffff"},
+        headers={"Host": "127.0.0.1:5000", "Origin": "http://localhost:3000"},
+    )
+    assert cross_port.status_code == 403
+
+    cross_site_fetch = client.post(
+        "/api/tags",
+        json={"name": "CrossSite", "color": "#ffffff"},
+        headers={"Sec-Fetch-Site": "cross-site"},
+    )
+    assert cross_site_fetch.status_code == 403
+
+    ipv6_ok = client.post(
+        "/api/tags",
+        json={"name": "IPv6Tag", "color": "#38bdf8"},
+        headers={"Host": "[::1]:5000", "Origin": "http://[::1]:5000"},
+    )
+    assert ipv6_ok.status_code == 200
+
+
+def test_is_local_client_handles_forwarded_headers_and_ipv4_mapped(app):
+    """is_local_client_request must reject Forwarded/CF-Connecting-IP proxies and allow ::ffff:127.0.0.1."""
+    app.config["TESTING"] = False
+    try:
+        with app.test_request_context(
+            "/", environ_base={"REMOTE_ADDR": "::ffff:127.0.0.1"}
+        ):
+            assert security.is_local_client_request() is True
+
+        for hdr_name, hdr_val in (
+            ("Forwarded", "for=203.0.113.5"),
+            ("CF-Connecting-IP", "203.0.113.5"),
+            ("True-Client-IP", "203.0.113.5"),
+        ):
+            with app.test_request_context(
+                "/",
+                environ_base={"REMOTE_ADDR": "127.0.0.1"},
+                headers={hdr_name: hdr_val},
+            ):
+                assert security.is_local_client_request() is False
+    finally:
+        app.config["TESTING"] = True
+
+
+def test_public_demo_server_side_lockdown(client, monkeypatch):
+    """UPNEXT_PUBLIC_DEMO=1 must reject DB switching, image proxy, and writes server-side."""
+    monkeypatch.setenv("UPNEXT_PUBLIC_DEMO", "1")
+    assert (
+        client.post(
+            "/api/database/select", json={"db_name": "test_library.db"}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get("/api/proxy/image?url=https://example.com/a.png").status_code == 403
+    )
+    assert (
+        client.post("/api/tags", json={"name": "DemoTag", "color": "#fff"}).status_code
+        == 403
+    )
+
+
+def test_bearer_token_auth_and_remote_admin_access(app, client, monkeypatch):
+    """UPNEXT_API_TOKEN must protect non-loopback API calls and authorize remote backups."""
+    monkeypatch.setenv("UPNEXT_API_TOKEN", "super-secret-token")
+    app.config["TESTING"] = False
+    try:
+        # Non-loopback without token -> 401
+        no_tok = client.get("/api/items", environ_base={"REMOTE_ADDR": "100.64.0.55"})
+        assert no_tok.status_code == 401
+
+        # Non-loopback with wrong token -> 401
+        bad_tok = client.get(
+            "/api/items",
+            environ_base={"REMOTE_ADDR": "100.64.0.55"},
+            headers={"Authorization": "Bearer wrong-token"},
+        )
+        assert bad_tok.status_code == 401
+
+        # Non-loopback with valid Bearer token -> 200 (and unlocks remote backups!)
+        ok_items = client.get(
+            "/api/items",
+            environ_base={"REMOTE_ADDR": "100.64.0.55"},
+            headers={"Authorization": "Bearer super-secret-token"},
+        )
+        assert ok_items.status_code == 200
+
+        active_db = app.config["ACTIVE_DB"]
+        ok_backup = client.post(
+            f"/api/backups/{active_db}",
+            environ_base={"REMOTE_ADDR": "100.64.0.55"},
+            headers={
+                "Authorization": "Bearer super-secret-token",
+                "Origin": "http://100.64.0.55:5000",
+                "Host": "100.64.0.55:5000",
+            },
+        )
+        assert ok_backup.status_code == 200
+
+        # Loopback bypasses token requirement
+        local_ok = client.get("/api/items", environ_base={"REMOTE_ADDR": "127.0.0.1"})
+        assert local_ok.status_code == 200
+    finally:
+        app.config["TESTING"] = True
+
+
+def test_remote_self_loop_and_item_validation(client, sample_item_payload):
+    """normalize_remote_url must block loopback alias self-loops; /api/items must validate inputs."""
+    import json
+
+    from app.services.remote_db import normalize_remote_url
+
+    for bad_remote in (
+        "http://127.0.0.1:5000",
+        "http://[::1]:5000",
+        "http://127.0.0.1:5000/sub",
+    ):
+        with pytest.raises(ValueError):
+            normalize_remote_url(bad_remote, local_host_header="localhost:5000")
+
+    bad_link_item = dict(sample_item_payload)
+    bad_link_item["externalLinks"] = [{"label": "XSS", "url": "javascript:alert(1)"}]
+    resp = client.post(
+        "/api/items",
+        data={"data": json.dumps(bad_link_item)},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 400
+
+    bad_reread_item = dict(sample_item_payload)
+    bad_reread_item["rereadCount"] = ["not-a-number"]
+    resp2 = client.post(
+        "/api/items",
+        data={"data": json.dumps(bad_reread_item)},
+        content_type="multipart/form-data",
+    )
+    assert resp2.status_code == 400

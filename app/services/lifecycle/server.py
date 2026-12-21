@@ -1,23 +1,52 @@
-"""Flask backend thread management for UpNext."""
+"""Flask backend thread management for UpNext using Waitress WSGI server."""
 
 import logging
 import socket
 import threading
 import time
-from typing import Callable
+from typing import Callable, Optional
 
-from werkzeug.serving import make_server
+from waitress.server import create_server
 
 from app.config import DEFAULT_HOST, WILDCARD_HOSTS
 
 logger = logging.getLogger("app_lifecycle.server")
 
 
-def wait_for_server(host: str, port: int, timeout: float = 5.0) -> bool:
-    """Poll the local server socket until it accepts connections or timeout expires."""
+class _WaitressServerAdapter:
+    """Thin adapter exposing ``shutdown()`` / ``server_close()`` over a Waitress server."""
+
+    def __init__(self, server) -> None:
+        self._server = server
+
+    def run(self) -> None:
+        self._server.run()
+
+    def shutdown(self) -> None:
+        try:
+            self._server.close()
+        except Exception:
+            pass
+
+    def server_close(self) -> None:
+        try:
+            self._server.close()
+        except Exception:
+            pass
+
+
+def wait_for_server(
+    host: str,
+    port: int,
+    timeout: float = 5.0,
+    failed_event: Optional[threading.Event] = None,
+) -> bool:
+    """Poll the local server socket until it accepts connections, fails, or times out."""
     probe_host = DEFAULT_HOST if host in WILDCARD_HOSTS else host
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        if failed_event is not None and failed_event.is_set():
+            return False
         try:
             with socket.create_connection((probe_host, port), timeout=0.2):
                 return True
@@ -29,19 +58,30 @@ def wait_for_server(host: str, port: int, timeout: float = 5.0) -> bool:
 def start_flask_server_thread(
     create_app_func: Callable, host: str, port: int
 ) -> tuple[threading.Thread, list]:
-    """Start the Flask WSGI server in a daemon thread and return ``(thread, server_ref)``."""
+    """Start the Flask app under Waitress in a daemon thread and return ``(thread, server_ref)``."""
     server_ref: list = [None]
+    failed_event = threading.Event()
 
     def server_thread() -> None:
         try:
             app = create_app_func()
-            logger.info("Server starting at http://%s:%s", host, port)
-            httpd = make_server(host, port, app, threaded=True)
-            server_ref[0] = httpd
-            httpd.serve_forever()
+            logger.info("Waitress server starting at http://%s:%s", host, port)
+            raw_server = create_server(
+                app,
+                host=host,
+                port=port,
+                threads=8,
+                channel_timeout=60,
+                _quiet=True,
+            )
+            adapter = _WaitressServerAdapter(raw_server)
+            server_ref[0] = adapter
+            adapter.run()
         except Exception as exc:
-            logger.exception("Flask server failed: %s", exc)
+            failed_event.set()
+            logger.exception("Waitress server failed: %s", exc)
 
     thread = threading.Thread(target=server_thread, daemon=True)
+    thread.failed_event = failed_event  # type: ignore[attr-defined]
     thread.start()
     return thread, server_ref

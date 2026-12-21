@@ -24,7 +24,7 @@ from app.config import (
 )
 from app.database import Base, db
 from app.services.migrations import LATEST_SCHEMA_VERSION
-from app.utils.constants import APP_VERSION
+from app.utils.constants import APP_VERSION, LOCALHOST_HOSTS
 from app.utils.security import sanitize_db_filename
 
 logger = logging.getLogger(__name__)
@@ -123,11 +123,11 @@ def normalize_remote_url(raw_url: str, local_host_header: Optional[str] = None) 
         local_port = local_parsed.port or 80
         remote_host = parsed.hostname.lower()
         remote_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        both_loopback = local_host in LOCALHOST_HOSTS and remote_host in LOCALHOST_HOSTS
         if (
             local_host
-            and remote_host == local_host
+            and (remote_host == local_host or both_loopback)
             and remote_port == local_port
-            and not parsed.path
         ):
             raise ValueError("Cannot link UpNext to itself")
 
@@ -244,18 +244,25 @@ def probe_remote_server(
     base_url: str,
     local_app: Flask,
     session: Optional[requests.Session] = None,
+    api_token: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Probe a remote UpNext server for reachability, DB permissions, and schema match."""
     local_app_version = str(local_app.config.get("APP_VERSION", APP_VERSION))
     local_schema = compute_schema_signature()
     target = f"{base_url.rstrip('/')}/api/database/handshake"
     headers = {"Accept": "application/json", "Accept-Encoding": "gzip"}
+    if api_token:
+        headers["Authorization"] = f"Bearer {api_token}"
 
     try:
         if session is not None:
-            resp = session.get(target, headers=headers, timeout=(2.5, 5.0))
+            resp = session.get(
+                target, headers=headers, timeout=(2.5, 5.0), allow_redirects=False
+            )
         else:
-            resp = requests.get(target, headers=headers, timeout=(2.5, 5.0))
+            resp = requests.get(
+                target, headers=headers, timeout=(2.5, 5.0), allow_redirects=False
+            )
     except requests.RequestException as exc:
         return {
             "reachable": False,
@@ -409,6 +416,7 @@ def validate_and_select_remote_db(
                 f"{base_url.rstrip('/')}/api/database/select",
                 json={"db_name": cleaned_db},
                 timeout=(3.0, 8.0),
+                allow_redirects=False,
             )
             if sel_resp.status_code != 200:
                 return None, (
@@ -519,11 +527,14 @@ class RemoteProxyManager:
         return ""
 
     def _forward_headers(self) -> Dict[str, str]:
-        """Build sanitized upstream request headers."""
+        """Build sanitized upstream request headers, injecting remote Bearer token if configured."""
         headers: Dict[str, str] = {"Accept-Encoding": "gzip"}
         for key, value in request.headers.items():
             if key.lower() not in _HOP_BY_HOP_REQUEST_HEADERS:
                 headers[key] = value
+        token = str(self.app.config.get("REMOTE_SERVER_TOKEN") or "").strip()
+        if token and "authorization" not in {k.lower() for k in headers}:
+            headers["Authorization"] = f"Bearer {token}"
         return headers
 
     def _build_flask_response(
@@ -539,7 +550,7 @@ class RemoteProxyManager:
             if upstream_headers
             else "application/octet-stream"
         )
-        resp = Response(body, status=status, mimetype=content_type)
+        resp = Response(body, status=status, content_type=content_type)
         if upstream_headers:
             for key, value in upstream_headers.items():
                 if (
@@ -553,11 +564,16 @@ class RemoteProxyManager:
 
     def _fetch_remote_revision(self, remote_url: str) -> Optional[str]:
         """Fetch lightweight revision token from the remote server handshake."""
+        headers = {"Accept": "application/json", "Accept-Encoding": "gzip"}
+        token = str(self.app.config.get("REMOTE_SERVER_TOKEN") or "").strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
         try:
             resp = self.get_session().get(
                 f"{remote_url}/api/database/handshake",
-                headers={"Accept": "application/json", "Accept-Encoding": "gzip"},
+                headers=headers,
                 timeout=(2.0, 4.0),
+                allow_redirects=False,
             )
             if resp.status_code == 200:
                 data = resp.json()
@@ -574,27 +590,30 @@ class RemoteProxyManager:
         if not is_thumb and "?" in path:
             _, tail = path.split("?", 1)
             is_thumb = "thumb=1" in tail.split("&")
-        cache_key = (path, version_token, is_thumb)
+        cache_key = (remote_url, path, version_token, is_thumb)
 
-        if version_token:
-            with self._lock:
-                cached = self._image_cache.get(cache_key)
-                if cached is not None:
-                    self._image_cache.move_to_end(cache_key)
-                    body, mime, cache_ctrl = cached
-                    resp = Response(body, status=200, mimetype=mime)
-                    if cache_ctrl:
-                        resp.headers["Cache-Control"] = cache_ctrl
-                    resp.headers["X-UpNext-Proxy-Cache"] = "HIT"
-                    return resp
+        with self._lock:
+            epoch = self._cache_epoch
+            cached = self._image_cache.get(cache_key) if version_token else None
+            if cached is not None:
+                self._image_cache.move_to_end(cache_key)
+                body, mime, cache_ctrl = cached
+                resp = Response(body, status=200, content_type=mime)
+                if cache_ctrl:
+                    resp.headers["Cache-Control"] = cache_ctrl
+                resp.headers["X-UpNext-Proxy-Cache"] = "HIT"
+                return resp
 
         target = f"{remote_url}{request.full_path.rstrip('?')}"
         try:
             upstream = self.get_session().get(
-                target, headers=self._forward_headers(), timeout=(3.0, 20.0)
+                target,
+                headers=self._forward_headers(),
+                timeout=(3.0, 20.0),
+                allow_redirects=False,
             )
-        except requests.RequestException as exc:
-            return _json_error_response(f"Remote server unreachable: {exc}", status=502)
+        except requests.RequestException:
+            return _json_error_response("Remote server unreachable", status=502)
 
         if (
             version_token
@@ -606,7 +625,7 @@ class RemoteProxyManager:
                 "Cache-Control", "public, max-age=31536000, immutable"
             )
             with self._lock:
-                if cache_key not in self._image_cache:
+                if self._cache_epoch == epoch and cache_key not in self._image_cache:
                     while (
                         len(self._image_cache) >= _MAX_IMAGE_CACHE_ITEMS
                         or self._image_cache_bytes + len(upstream.content)
@@ -631,7 +650,8 @@ class RemoteProxyManager:
     def _handle_cacheable_json_get(self, remote_url: str, path: str) -> Response:
         """Serve cacheable JSON endpoints using TTL + revision handshake revalidation."""
         query_str = request.query_string.decode("utf-8", errors="ignore")
-        cache_key = (path, query_str)
+        remote_db = str(self.app.config.get("ACTIVE_DB") or "")
+        cache_key = (remote_url, remote_db, path, query_str)
         now = time.monotonic()
 
         with self._lock:
@@ -643,8 +663,10 @@ class RemoteProxyManager:
             within_ttl = (now - self._last_validated_at) < _VALIDATION_TTL_SECONDS
 
         if cached is not None and known_rev and within_ttl:
-            body, status, content_type = cached
-            resp = Response(body, status=status, mimetype=content_type)
+            body, status, content_type, etag = cached
+            resp = Response(body, status=status, content_type=content_type)
+            if etag:
+                resp.headers["ETag"] = etag
             resp.headers["X-UpNext-Proxy-Cache"] = "HIT"
             return resp
 
@@ -654,8 +676,10 @@ class RemoteProxyManager:
                 with self._lock:
                     if self._cache_epoch == epoch:
                         self._last_validated_at = time.monotonic()
-                body, status, content_type = cached
-                resp = Response(body, status=status, mimetype=content_type)
+                body, status, content_type, etag = cached
+                resp = Response(body, status=status, content_type=content_type)
+                if etag:
+                    resp.headers["ETag"] = etag
                 resp.headers["X-UpNext-Proxy-Cache"] = "REVALIDATED"
                 return resp
             with self._lock:
@@ -667,13 +691,17 @@ class RemoteProxyManager:
         target = f"{remote_url}{request.full_path.rstrip('?')}"
         try:
             upstream = self.get_session().get(
-                target, headers=self._forward_headers(), timeout=(3.0, 20.0)
+                target,
+                headers=self._forward_headers(),
+                timeout=(3.0, 20.0),
+                allow_redirects=False,
             )
-        except requests.RequestException as exc:
-            return _json_error_response(f"Remote server unreachable: {exc}", status=502)
+        except requests.RequestException:
+            return _json_error_response("Remote server unreachable", status=502)
 
         if upstream.status_code == 200:
             content_type = upstream.headers.get("Content-Type", "application/json")
+            etag = upstream.headers.get("ETag", "")
             fetched_rev: Optional[str] = None
             with self._lock:
                 needs_rev = not self._known_revision and self._cache_epoch == epoch
@@ -688,6 +716,7 @@ class RemoteProxyManager:
                         upstream.content,
                         upstream.status_code,
                         content_type,
+                        etag,
                     )
                     self._json_cache.move_to_end(cache_key)
                     while len(self._json_cache) > _MAX_JSON_CACHE_ITEMS:
@@ -721,12 +750,13 @@ class RemoteProxyManager:
             target = f"{remote_url}{request.full_path.rstrip('?')}"
             try:
                 upstream = self.get_session().get(
-                    target, headers=self._forward_headers(), timeout=(3.0, 60.0)
+                    target,
+                    headers=self._forward_headers(),
+                    timeout=(3.0, 60.0),
+                    allow_redirects=False,
                 )
-            except requests.RequestException as exc:
-                return _json_error_response(
-                    f"Remote server unreachable: {exc}", status=502
-                )
+            except requests.RequestException:
+                return _json_error_response("Remote server unreachable", status=502)
             return self._build_flask_response(
                 upstream.content, upstream.status_code, upstream.headers
             )
@@ -744,11 +774,10 @@ class RemoteProxyManager:
                     headers=self._forward_headers(),
                     stream=True,
                     timeout=(3.0, 120.0),
+                    allow_redirects=False,
                 )
-            except requests.RequestException as exc:
-                return _json_error_response(
-                    f"Remote server unreachable: {exc}", status=502
-                )
+            except requests.RequestException:
+                return _json_error_response("Remote server unreachable", status=502)
 
             def _stream_sse():
                 try:
@@ -762,7 +791,7 @@ class RemoteProxyManager:
             return Response(
                 stream_with_context(_stream_sse()),
                 status=upstream.status_code,
-                mimetype=upstream.headers.get("Content-Type", "text/event-stream"),
+                content_type=upstream.headers.get("Content-Type", "text/event-stream"),
             )
 
         try:
@@ -772,9 +801,10 @@ class RemoteProxyManager:
                 data=raw_body,
                 headers=self._forward_headers(),
                 timeout=(3.0, 30.0),
+                allow_redirects=False,
             )
-        except requests.RequestException as exc:
-            return _json_error_response(f"Remote server unreachable: {exc}", status=502)
+        except requests.RequestException:
+            return _json_error_response("Remote server unreachable", status=502)
 
         self.invalidate_data_cache(
             evict_images=(

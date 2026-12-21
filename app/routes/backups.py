@@ -10,7 +10,7 @@ from app.database import db
 from app.services.db_lifecycle import dispose_active_engine, get_switch_lock
 from app.utils import backup_manager
 from app.utils.config_manager import load_config, save_config
-from app.utils.security import require_local_client, sanitize_db_filename
+from app.utils.security import require_local_or_token, sanitize_db_filename
 
 bp = Blueprint("backups", __name__, url_prefix="/api/backups")
 logger = logging.getLogger(__name__)
@@ -59,7 +59,9 @@ def get_backup_settings():
 
 
 @bp.route("/settings", methods=["POST"])
-@require_local_client("Backup settings changes are only allowed from localhost")
+@require_local_or_token(
+    "Backup settings changes require localhost access or a valid API token"
+)
 def save_backup_settings():
     """Validate and persist automatic backup settings."""
     payload = request.get_json(silent=True)
@@ -92,7 +94,7 @@ def save_backup_settings():
 
 
 @bp.route("/restore", methods=["POST"])
-@require_local_client("Backup restore is only allowed from localhost")
+@require_local_or_token("Backup restore requires localhost access or a valid API token")
 def restore_backup():
     """Restore a backup file onto a target database."""
     payload = request.get_json(silent=True)
@@ -160,7 +162,9 @@ def get_backups(db_name: str):
 
 
 @bp.route("/<db_name>", methods=["POST"])
-@require_local_client("Creating backups is only allowed from localhost")
+@require_local_or_token(
+    "Creating backups requires localhost access or a valid API token"
+)
 def create_backup(db_name: str):
     """Create a manual backup for ``db_name``."""
     try:
@@ -182,7 +186,9 @@ def create_backup(db_name: str):
 
 
 @bp.route("/<db_name>/<backup_file>", methods=["DELETE"])
-@require_local_client("Deleting backups is only allowed from localhost")
+@require_local_or_token(
+    "Deleting backups requires localhost access or a valid API token"
+)
 def delete_backup(db_name: str, backup_file: str):
     """Delete a specific backup file safely."""
     try:
