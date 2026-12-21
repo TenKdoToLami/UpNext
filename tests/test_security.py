@@ -427,3 +427,111 @@ def test_proxy_image_system_routes_and_trust_proxy(app, client, monkeypatch):
         assert malformed_port.status_code == 403
     finally:
         app.config["TESTING"] = True
+
+
+def test_remote_config_update_and_x_forwarded_port(app, client, monkeypatch):
+    """Remote Tailscale config updates succeed while stripping local-only/restricted keys."""
+    from app.utils.config_manager import load_config, save_config
+
+    data_dir = app.config["DATA_DIR"]
+    save_config(
+        {
+            "apiKeys": {"tmdb": "keep-me"},
+            "window": {"width": 1200, "height": 800, "x": 100, "y": 100},
+            "appSettings": {
+                "backupSettings": {"enabled": True, "frequencyDays": 7, "maxBackups": 3}
+            },
+        },
+        data_dir=data_dir,
+    )
+
+    monkeypatch.delenv("UPNEXT_PUBLIC_DEMO", raising=False)
+    monkeypatch.delenv("UPNEXT_API_TOKEN", raising=False)
+    app.config["TESTING"] = False
+    try:
+        # 1. Remote Tailscale Serve request updates enabledOptionalTypes without clobbering sensitive keys
+        remote_resp = client.post(
+            "/api/config",
+            json={
+                "apiKeys": {"tmdb": "evil"},
+                "window": {"width": 999, "height": 999, "x": 0, "y": 0},
+                "appSettings": {
+                    "enabledOptionalTypes": ["Game", "Board Game", "Podcast"],
+                    "backupSettings": {
+                        "enabled": False,
+                        "frequencyDays": 99,
+                        "maxBackups": 1,
+                    },
+                },
+            },
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+            headers={
+                "Host": "127.0.0.1:8002",
+                "X-Forwarded-For": "100.64.0.55",
+                "X-Forwarded-Host": "hetzner-server.tailaea66c.ts.net:8002",
+                "X-Forwarded-Proto": "https",
+                "Origin": "https://hetzner-server.tailaea66c.ts.net:8002",
+            },
+        )
+        assert remote_resp.status_code == 200
+        saved = load_config(data_dir=data_dir)
+        assert saved["appSettings"]["enabledOptionalTypes"] == [
+            "Game",
+            "Board Game",
+            "Podcast",
+        ]
+        assert saved["appSettings"]["backupSettings"] == {
+            "enabled": True,
+            "frequencyDays": 7,
+            "maxBackups": 3,
+        }
+        assert saved["apiKeys"] == {"tmdb": "keep-me"}
+        assert saved["window"] == {"width": 1200, "height": 800, "x": 100, "y": 100}
+
+        # 2. Portless X-Forwarded-Host with matching X-Forwarded-Port succeeds; mismatch returns 403
+        fwd_port_ok = client.post(
+            "/api/config",
+            json={"theme": "light"},
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+            headers={
+                "Host": "127.0.0.1:5000",
+                "X-Forwarded-For": "100.64.0.55",
+                "X-Forwarded-Host": "hetzner-server.tailaea66c.ts.net",
+                "X-Forwarded-Proto": "https",
+                "X-Forwarded-Port": "8002",
+                "Origin": "https://hetzner-server.tailaea66c.ts.net:8002",
+            },
+        )
+        assert fwd_port_ok.status_code == 200
+
+        fwd_port_mismatch = client.post(
+            "/api/config",
+            json={"theme": "dark"},
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+            headers={
+                "Host": "127.0.0.1:5000",
+                "X-Forwarded-For": "100.64.0.55",
+                "X-Forwarded-Host": "hetzner-server.tailaea66c.ts.net",
+                "X-Forwarded-Proto": "https",
+                "X-Forwarded-Port": "8003",
+                "Origin": "https://hetzner-server.tailaea66c.ts.net:8002",
+            },
+        )
+        assert fwd_port_mismatch.status_code == 403
+
+        # 3. UPNEXT_PUBLIC_DEMO=1 still rejects POST /api/config with 403
+        monkeypatch.setenv("UPNEXT_PUBLIC_DEMO", "1")
+        demo_resp = client.post(
+            "/api/config",
+            json={"theme": "dark"},
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+            headers={
+                "Host": "127.0.0.1:8002",
+                "X-Forwarded-Host": "hetzner-server.tailaea66c.ts.net:8002",
+                "X-Forwarded-Proto": "https",
+                "Origin": "https://hetzner-server.tailaea66c.ts.net:8002",
+            },
+        )
+        assert demo_resp.status_code == 403
+    finally:
+        app.config["TESTING"] = True

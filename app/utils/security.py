@@ -446,11 +446,22 @@ def _is_trusted_origin(header_value: Optional[str]) -> bool:
         )
         fwd_host, fwd_port = _parse_host_port(forwarded_raw, fwd_proto or "http")
         if fwd_host and origin_host == fwd_host:
-            fwd_eff_port = (
-                fwd_port
-                if fwd_port is not None
-                else _default_port_for_scheme(fwd_proto or parsed.scheme)
-            )
+            if fwd_port is not None:
+                fwd_eff_port = fwd_port
+            else:
+                raw_fwd_port = (
+                    (request.headers.get("X-Forwarded-Port") or "")
+                    .split(",")[0]
+                    .strip()
+                )
+                try:
+                    parsed_fwd_port = int(raw_fwd_port)
+                except ValueError:
+                    parsed_fwd_port = 0
+                if 1 <= parsed_fwd_port <= 65535:
+                    fwd_eff_port = parsed_fwd_port
+                else:
+                    fwd_eff_port = _default_port_for_scheme(fwd_proto or parsed.scheme)
             if origin_eff_port == fwd_eff_port:
                 return True
 

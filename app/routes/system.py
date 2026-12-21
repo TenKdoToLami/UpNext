@@ -102,7 +102,6 @@ def get_config():
 
 
 @bp.route("/config", methods=["POST"])
-@require_local_client("Configuration updates are only allowed from localhost")
 def update_config():
     """Merge partial UI/application configuration updates safely."""
     data = request.get_json(silent=True)
@@ -126,6 +125,13 @@ def update_config():
         for k, v in data.items()
         if k not in RESTRICTED_CONFIG_KEYS and k not in readonly_keys
     }
+
+    if not (is_local_client_request() or has_valid_bearer_token()):
+        sanitized.pop("window", None)
+        if isinstance(sanitized.get("appSettings"), dict):
+            app_settings = dict(sanitized["appSettings"])
+            app_settings.pop("backupSettings", None)
+            sanitized["appSettings"] = app_settings
 
     if "last_db" in sanitized:
         try:

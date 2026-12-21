@@ -132,7 +132,8 @@ export async function saveSettingsAndClose() {
 			});
 			if (!res.ok) {
 				hasError = true;
-				showToast('Failed to save API keys', 'error');
+				const data = await res.json().catch(() => null);
+				showToast(data?.message || data?.error || 'Failed to save API keys', 'error');
 			} else {
 				API_KEY_FIELDS.forEach(([keyName, inputId]) => {
 					if (keysToUpdate[keyName]) {
@@ -185,7 +186,8 @@ export async function saveSettingsAndClose() {
 			});
 			if (!res.ok) {
 				hasError = true;
-				showToast('Failed to save settings', 'error');
+				const data = await res.json().catch(() => null);
+				showToast(data?.message || data?.error || 'Failed to save settings', 'error');
 			} else if (pendingAppSettings) {
 				state.appSettings = { ...state.appSettings, ...pendingAppSettings };
 				try {
