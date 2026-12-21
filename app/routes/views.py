@@ -12,7 +12,7 @@ from flask import (
 )
 
 from app.database import db
-from app.models import MediaItem
+from app.models import MediaCover
 from app.utils.security import ALLOWED_IMAGE_MIMES
 
 bp = Blueprint("views", __name__)
@@ -50,17 +50,17 @@ def serve_image(item_id: str):
         if "thumb=1" in query_tail.split("&"):
             inline_thumb = True
 
-    item = db.session.get(MediaItem, lookup_id)
-    if not item or not item.cover:
+    cover = db.session.get(MediaCover, lookup_id)
+    if not cover:
         abort(404)
 
     want_thumb = request.args.get("thumb") == "1" or inline_thumb
-    if want_thumb and item.cover.cover_thumb:
-        blob = item.cover.cover_thumb
-        mime = (item.cover.cover_thumb_mime or "image/webp").lower()
-    elif item.cover.cover_image:
-        blob = item.cover.cover_image
-        mime = (item.cover.cover_mime or "image/jpeg").lower()
+    if want_thumb and cover.cover_thumb:
+        blob = cover.cover_thumb
+        mime = (cover.cover_thumb_mime or "image/webp").lower()
+    elif cover.cover_image:
+        blob = cover.cover_image
+        mime = (cover.cover_mime or "image/jpeg").lower()
     else:
         abort(404)
 

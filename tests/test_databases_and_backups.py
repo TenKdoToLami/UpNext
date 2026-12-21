@@ -246,3 +246,76 @@ def test_migrate_v2_to_v3_adds_columns_and_preserves_data(tmp_path):
         }.issubset(cov_cols)
     finally:
         verify_conn.close()
+
+
+def test_corrupted_db_restore_pruning_protection_and_atomic_backup(tmp_path):
+    """Backup restore must work on corrupted targets, protect pre-migration backups, and leave no 0-byte files."""
+    from app.services.db_lifecycle import create_database_file
+    from app.utils import backup_manager
+
+    data_dir = str(tmp_path)
+    create_database_file("alpha.db", data_dir)
+    create_database_file("beta.db", data_dir)
+
+    # Create a valid backup for alpha.db
+    created = backup_manager.create_backup("alpha.db", max_backups=1, data_dir=data_dir)
+    assert created["status"] == "success"
+    alpha_backup = created["backup"]["path"]
+
+    # Pre-migration backup must NOT be pruned when max_backups=1
+    backup_manager.get_backup_dir("alpha.db", create=True, data_dir=data_dir)
+    pre_mig = tmp_path / "backups" / "alpha" / "alpha_pre_v3_20250101_000000.db"
+    backup_manager.sqlite_backup_file(alpha_backup, str(pre_mig))
+    created2 = backup_manager.create_backup(
+        "alpha.db", max_backups=1, data_dir=data_dir
+    )
+    assert created2["status"] == "success"
+    latest_alpha_backup = created2["backup"]["path"]
+    assert pre_mig.exists()
+
+    # Cross-DB restore (alpha backup onto beta.db) must be rejected
+    cross = backup_manager.restore_backup(
+        latest_alpha_backup, "beta.db", data_dir=data_dir
+    )
+    assert cross["status"] == "error"
+
+    # Corrupt alpha.db with garbage bytes; restore must still succeed!
+    alpha_path = tmp_path / "alpha.db"
+    alpha_path.write_bytes(b"CORRUPTED_GARBAGE_BYTES_NOT_SQLITE" * 10)
+    restored = backup_manager.restore_backup(
+        latest_alpha_backup, "alpha.db", data_dir=data_dir
+    )
+    assert restored["status"] == "success"
+    backup_manager.verify_sqlite_file(str(alpha_path), required_table="media_items")
+
+    # Failed sqlite_backup_file must NOT leave a 0-byte destination file behind
+    bad_dst = tmp_path / "should_not_exist.db"
+    try:
+        backup_manager.sqlite_backup_file(str(tmp_path / "missing.db"), str(bad_dst))
+    except Exception:
+        pass
+    assert not bad_dst.exists()
+
+    # Palette PNG transparency preserved + NaN quality handled safely
+    import io
+
+    from PIL import Image
+
+    from app.utils.image_processor import get_default_image_settings, process_image
+
+    pal_img = Image.new("RGBA", (32, 32), (0, 0, 0, 0)).convert(
+        "P", palette=Image.Palette.ADAPTIVE
+    )
+    pal_img.info["transparency"] = 0
+    buf = io.BytesIO()
+    pal_img.save(buf, format="PNG", transparency=0)
+    webp_out, _ = process_image(
+        buf.getvalue(), target_width=32, target_format="image/webp"
+    )
+    with Image.open(io.BytesIO(webp_out)) as out_im:
+        assert "A" in out_im.getbands()
+
+    _, _, qual_nan = get_default_image_settings(
+        {"appSettings": {"imageSettings": {"quality": float("nan")}}}
+    )
+    assert 10 <= qual_nan <= 100

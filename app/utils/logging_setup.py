@@ -14,7 +14,7 @@ def setup_logging(app_name: str = "app") -> logging.Logger:
 
     Returns the named logger for ``app_name``.
     """
-    log_level = logging.WARNING if getattr(sys, "frozen", False) else logging.DEBUG
+    log_level = logging.INFO if getattr(sys, "frozen", False) else logging.DEBUG
 
     handlers: list[logging.Handler] = []
     if os.environ.get("UPNEXT_PUBLIC_DEMO") != "1":
@@ -29,8 +29,10 @@ def setup_logging(app_name: str = "app") -> logging.Logger:
                 encoding="utf-8",
             )
         )
-    if sys.stdout is not None or not handlers:
+    if sys.stdout is not None:
         handlers.append(logging.StreamHandler(sys.stdout))
+    elif not handlers:
+        handlers.append(logging.NullHandler())
 
     logging.basicConfig(
         level=log_level,

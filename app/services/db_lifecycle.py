@@ -24,7 +24,7 @@ _DB_SWITCH_LOCK = threading.Lock()
 
 def has_db_config(config: Dict[str, Any]) -> bool:
     """Return True when the user has already chosen a local or remote database source."""
-    return "last_db" in config or "active_db" in config or "active_source" in config
+    return "last_db" in config or "active_source" in config
 
 
 def resolve_active_source(config: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -70,43 +70,63 @@ def dispose_active_engine(app: Flask, close_proxy: bool = True) -> None:
 
 
 def activate_local_database(app: Flask, db_name: str, data_dir: str) -> None:
-    """Switch the Flask SQLAlchemy engine to the specified local ``.db`` file."""
+    """Switch the Flask SQLAlchemy engine to the specified local ``.db`` file safely."""
     new_path = get_sqlite_db_path(db_name, data_dir=data_dir)
     if os.path.isfile(new_path) and os.path.getsize(new_path) > 0:
         check_schema_version_compatible(new_path)
     new_uri = build_sqlite_uri(new_path)
 
     with _DB_SWITCH_LOCK:
-        dispose_active_engine(app, close_proxy=True)
+        # Prepare & migrate the new engine BEFORE mutating app state or disposing the old engine
+        new_engine = create_engine(new_uri)
+        try:
+            ensure_schema_current(new_engine, db_path=new_path, data_dir=data_dir)
+        except Exception:
+            new_engine.dispose()
+            raise
+
+        old_engine = db.engines.get(None) if hasattr(db, "engines") else None
+        proxy = app.extensions.get("remote_proxy")
+        if proxy is not None:
+            proxy.close()
+
+        try:
+            db.session.remove()
+        except Exception:
+            pass
+
+        if hasattr(db, "engines"):
+            # Atomic key replacement avoids KeyError: None window under concurrent requests
+            db.engines[None] = new_engine
 
         app.config["ACTIVE_SOURCE_TYPE"] = "local"
         app.config["REMOTE_SERVER_URL"] = None
+        app.config["REMOTE_SERVER_TOKEN"] = None
         app.config["ACTIVE_REMOTE_ID"] = None
         app.config["ACTIVE_REMOTE_DB"] = None
         app.config["SQLITE_DB_PATH"] = new_path
         app.config["SQLALCHEMY_DATABASE_URI"] = new_uri
-
-        new_engine = create_engine(new_uri)
-        if hasattr(db, "engines"):
-            db.engines.clear()
-            db.engines[None] = new_engine
-
         app.config["ACTIVE_DB"] = db_name
-        ensure_schema_current(new_engine, db_path=new_path, data_dir=data_dir)
+
+        if old_engine is not None and old_engine is not new_engine:
+            try:
+                old_engine.dispose()
+            except Exception:
+                pass
 
 
 def activate_remote_database(
     app: Flask, entry: Dict[str, Any], target_db: Optional[str] = None
 ) -> None:
     """Activate remote proxy mode pointing at a verified UpNext server."""
-    proxy = app.extensions.get("remote_proxy")
-    if proxy is not None:
-        proxy.invalidate_data_cache(evict_images=True)
-
     with _DB_SWITCH_LOCK:
+        proxy = app.extensions.get("remote_proxy")
+        if proxy is not None:
+            proxy.invalidate_data_cache(evict_images=True)
         dispose_active_engine(app, close_proxy=False)
         app.config["ACTIVE_SOURCE_TYPE"] = "remote"
         app.config["REMOTE_SERVER_URL"] = entry["url"]
+        app.config["REMOTE_SERVER_TOKEN"] = entry.get("api_token") or None
         app.config["ACTIVE_REMOTE_ID"] = entry["id"]
         app.config["ACTIVE_REMOTE_DB"] = target_db or entry.get("remote_db")
 

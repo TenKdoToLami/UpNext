@@ -2,7 +2,7 @@
 
 import logging
 import mimetypes
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from app.database import db
@@ -81,12 +81,17 @@ def _resolve_release_date_and_precision(
 
 
 def _parse_datetime_safe(raw: Any) -> datetime:
-    """Parse an ISO datetime string or return current UTC naive datetime."""
+    """Parse an ISO datetime string (normalizing aware values to UTC naive)."""
     if isinstance(raw, datetime):
+        if raw.tzinfo is not None:
+            return raw.astimezone(timezone.utc).replace(tzinfo=None)
         return raw
     if isinstance(raw, str) and raw.strip():
         try:
-            return datetime.fromisoformat(raw.strip())
+            parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+            if parsed.tzinfo is not None:
+                return parsed.astimezone(timezone.utc).replace(tzinfo=None)
+            return parsed
         except ValueError:
             pass
     return utc_now_naive()
@@ -170,21 +175,24 @@ class DataManager:
     def get_cover_blobs(
         self, item_ids: Iterable[str]
     ) -> Dict[str, Tuple[bytes, str, str]]:
-        """Return ``item_id -> (blob, mime, file_extension)`` for items with binary covers."""
+        """Return ``item_id -> (blob, mime, file_extension)`` in safe 500-ID batches."""
         ids = [item_id for item_id in item_ids if item_id]
         if not ids:
             return {}
 
         covers: Dict[str, Tuple[bytes, str, str]] = {}
-        stmt = db.select(MediaCover).where(
-            MediaCover.item_id.in_(ids), MediaCover.cover_image.is_not(None)
-        )
-        for cover in db.session.execute(stmt).scalars().all():
-            if not cover.cover_image:
-                continue
-            mime = cover.cover_mime or "image/jpeg"
-            ext = mimetypes.guess_extension(mime) or ".jpg"
-            covers[cover.item_id] = (cover.cover_image, mime, ext)
+        chunk_size = 500
+        for start in range(0, len(ids), chunk_size):
+            batch = ids[start : start + chunk_size]
+            stmt = db.select(MediaCover).where(
+                MediaCover.item_id.in_(batch), MediaCover.cover_image.is_not(None)
+            )
+            for cover in db.session.execute(stmt).scalars().all():
+                if not cover.cover_image:
+                    continue
+                mime = cover.cover_mime or "image/jpeg"
+                ext = mimetypes.guess_extension(mime) or ".jpg"
+                covers[cover.item_id] = (cover.cover_image, mime, ext)
         return covers
 
     def get_item(self, item_id: str) -> Optional[Dict[str, Any]]:
@@ -378,7 +386,11 @@ class DataManager:
                 ):
                     parsed_completed = now_dt.date()
                 item.user_data.completed_at = parsed_completed
-            elif new_status != old_status and new_status == "Completed":
+            elif (
+                new_status != old_status
+                and new_status == "Completed"
+                and item.user_data.completed_at is None
+            ):
                 item.user_data.completed_at = now_dt.date()
 
             new_reread = old_reread
@@ -411,7 +423,7 @@ class DataManager:
                 item.cover = MediaCover(item_id=item.id)
             if "cover_image" in data:
                 item.cover.cover_image = data["cover_image"]
-                if data["cover_image"] is None and "cover_thumb" not in data:
+                if "cover_thumb" not in data:
                     item.cover.cover_thumb = None
                     item.cover.cover_thumb_mime = ""
                     item.cover.cover_width = None

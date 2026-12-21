@@ -22,12 +22,16 @@ _MAX_POS_SENTINEL = 32000
 
 
 def is_valid_window_pos(x: Any, y: Any) -> bool:
-    """Return True when coordinates are finite and not minimized/sentinel values."""
-    if x is None or y is None:
+    """Return True when coordinates are finite numbers and not minimized/sentinel values."""
+    if x is None or y is None or isinstance(x, bool) or isinstance(y, bool):
+        return False
+    try:
+        fx, fy = float(x), float(y)
+    except (TypeError, ValueError):
         return False
     return (
-        _MINIMIZED_POS_SENTINEL < x < _MAX_POS_SENTINEL
-        and _MINIMIZED_POS_SENTINEL < y < _MAX_POS_SENTINEL
+        _MINIMIZED_POS_SENTINEL < fx < _MAX_POS_SENTINEL
+        and _MINIMIZED_POS_SENTINEL < fy < _MAX_POS_SENTINEL
     )
 
 

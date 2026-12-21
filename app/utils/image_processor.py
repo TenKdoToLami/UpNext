@@ -2,6 +2,7 @@
 
 import io
 import logging
+import math
 from typing import Any, Dict, Optional, Tuple
 
 from PIL import Image, ImageOps
@@ -78,13 +79,18 @@ def process_image(
         elif img.mode != "RGB":
             img = img.convert("RGB")
     elif img.mode not in ("RGB", "RGBA"):
-        img = img.convert("RGBA" if "A" in img.getbands() else "RGB")
+        has_alpha = "A" in img.getbands() or (
+            img.mode == "P" and "transparency" in img.info
+        )
+        img = img.convert("RGBA" if has_alpha else "RGB")
 
     out = io.BytesIO()
     if pil_format == "PNG":
         img.save(out, format="PNG", optimize=True)
+    elif pil_format == "JPEG":
+        img.save(out, format="JPEG", quality=clamped_quality, optimize=True)
     else:
-        img.save(out, format=pil_format, quality=clamped_quality, optimize=True)
+        img.save(out, format=pil_format, quality=clamped_quality)
 
     return out.getvalue(), target_format
 
@@ -134,10 +140,12 @@ def get_default_image_settings(config: Dict[str, Any]) -> Tuple[int, str, int]:
     quality_raw = img_settings.get("quality", 0.85)
     try:
         quality_num = float(quality_raw)
+        if not math.isfinite(quality_num):
+            quality_num = 0.85
     except (TypeError, ValueError):
         quality_num = 0.85
 
-    if 0 < quality_num <= 1.0:
+    if 0 < quality_num < 1.0:
         quality = int(round(quality_num * 100))
     else:
         quality = int(round(quality_num))

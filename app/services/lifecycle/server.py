@@ -14,10 +14,11 @@ logger = logging.getLogger("app_lifecycle.server")
 
 
 class _WaitressServerAdapter:
-    """Thin adapter exposing ``shutdown()`` / ``server_close()`` over a Waitress server."""
+    """Thin adapter exposing ``shutdown()`` / ``server_close()`` / ``app`` over a Waitress server."""
 
-    def __init__(self, server) -> None:
+    def __init__(self, server, app) -> None:
         self._server = server
+        self.app = app
 
     def run(self) -> None:
         self._server.run()
@@ -74,7 +75,7 @@ def start_flask_server_thread(
                 channel_timeout=60,
                 _quiet=True,
             )
-            adapter = _WaitressServerAdapter(raw_server)
+            adapter = _WaitressServerAdapter(raw_server, app)
             server_ref[0] = adapter
             adapter.run()
         except Exception as exc:

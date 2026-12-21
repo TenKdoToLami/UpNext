@@ -5,9 +5,10 @@ import os
 
 from flask import Blueprint, current_app, jsonify, request
 
-from app.config import get_data_dir, list_available_databases
+from app.config import get_data_dir, get_sqlite_db_path, list_available_databases
 from app.database import db
 from app.services.db_lifecycle import dispose_active_engine, get_switch_lock
+from app.services.migrations import ensure_schema_current
 from app.utils import backup_manager
 from app.utils.config_manager import load_config, save_config
 from app.utils.security import require_local_or_token, sanitize_db_filename
@@ -138,9 +139,16 @@ def restore_backup():
             )
             if result.get("status") == "success":
                 with current_app.app_context():
-                    db.create_all()
+                    ensure_schema_current(
+                        db.engine,
+                        db_path=get_sqlite_db_path(db_name, data_dir=data_dir),
+                        data_dir=data_dir,
+                    )
     else:
-        result = backup_manager.restore_backup(backup_path, db_name, data_dir=data_dir)
+        with get_switch_lock():
+            result = backup_manager.restore_backup(
+                backup_path, db_name, data_dir=data_dir
+            )
 
     if result.get("status") != "success":
         return jsonify(result), 400

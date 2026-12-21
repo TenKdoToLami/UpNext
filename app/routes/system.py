@@ -18,7 +18,6 @@ from flask import (
 from packaging.version import InvalidVersion, Version
 
 from app.config import get_active_db_path, get_data_dir
-from app.models import utc_now_naive
 from app.services.db_lifecycle import dispose_active_engine, get_switch_lock
 from app.services.lifecycle.shutdown import shutdown_runtime_resources
 from app.services.migrations import LATEST_SCHEMA_VERSION
@@ -234,73 +233,91 @@ def optimize_images():
             400,
         )
 
+    db_path = get_active_db_path()
+    if not db_path or db_path == ":memory:" or not os.path.isfile(db_path):
+        return (
+            jsonify(
+                {"error": "Image optimization is not supported on in-memory databases"}
+            ),
+            400,
+        )
+
     if not _OPTIMIZE_LOCK.acquire(blocking=False):
         return jsonify({"error": "Image optimization already in progress"}), 409
 
-    db_path = get_active_db_path()
-    with get_switch_lock():
-        dispose_active_engine(current_app, close_proxy=True)
+    app_obj = current_app._get_current_object()
+    lock_released = False
+
+    def _release_lock() -> None:
+        nonlocal lock_released
+        if not lock_released:
+            lock_released = True
+            _OPTIMIZE_LOCK.release()
 
     def generate():
         conn = None
         try:
-            conn = sqlite3.connect(db_path, timeout=15.0)
-            cursor = conn.cursor()
+            with get_switch_lock():
+                dispose_active_engine(app_obj, close_proxy=True)
+                conn = sqlite3.connect(db_path, timeout=15.0)
+                cursor = conn.cursor()
 
-            cursor.execute(
-                "SELECT item_id FROM media_covers WHERE cover_image IS NOT NULL"
-            )
-            item_ids = [row[0] for row in cursor.fetchall()]
-            total = len(item_ids)
+                cursor.execute(
+                    "SELECT item_id FROM media_covers WHERE cover_image IS NOT NULL"
+                )
+                item_ids = [row[0] for row in cursor.fetchall()]
+                total = len(item_ids)
 
-            yield f"data: {json.dumps({'progress': 0, 'total': total, 'message': 'Starting...'})}\n\n"
+                yield f"data: {json.dumps({'progress': 0, 'total': total, 'message': 'Starting...'})}\n\n"
 
-            processed = 0
-            original_size_total = 0
-            new_size_total = 0
+                processed = 0
+                failed = 0
+                original_size_total = 0
+                new_size_total = 0
 
-            for item_id in item_ids:
-                row = cursor.execute(
-                    "SELECT cover_image FROM media_covers WHERE item_id = ?",
-                    (item_id,),
-                ).fetchone()
-                if not row or not row[0]:
-                    continue
+                for item_id in item_ids:
+                    row = cursor.execute(
+                        "SELECT cover_image FROM media_covers WHERE item_id = ?",
+                        (item_id,),
+                    ).fetchone()
+                    if not row or not row[0]:
+                        processed += 1
+                        continue
 
-                blob = row[0]
-                original_size_total += len(blob)
+                    blob = row[0]
+                    original_size_total += len(blob)
 
-                try:
-                    new_blob, actual_mime = process_image(
-                        blob,
-                        target_width=target_width,
-                        target_format=target_format,
-                        quality=target_quality,
-                    )
-                    thumb_blob, thumb_mime = generate_thumbnail(new_blob)
-                    cover_w, cover_h = get_image_dimensions(new_blob)
-                    cursor.execute(
-                        "UPDATE media_covers SET cover_image = ?, cover_mime = ?, "
-                        "cover_thumb = ?, cover_thumb_mime = ?, "
-                        "cover_width = ?, cover_height = ? WHERE item_id = ?",
-                        (
-                            new_blob,
-                            actual_mime,
-                            thumb_blob,
-                            thumb_mime,
-                            cover_w,
-                            cover_h,
-                            item_id,
-                        ),
-                    )
-                    timestamp_str = utc_now_naive().strftime("%Y-%m-%d %H:%M:%S.%f")
-                    cursor.execute(
-                        "UPDATE media_items SET updated_at = ? WHERE id = ?",
-                        (timestamp_str, item_id),
-                    )
-                    new_size_total += len(new_blob)
+                    try:
+                        new_blob, actual_mime = process_image(
+                            blob,
+                            target_width=target_width,
+                            target_format=target_format,
+                            quality=target_quality,
+                        )
+                        thumb_blob, thumb_mime = generate_thumbnail(new_blob)
+                        cover_w, cover_h = get_image_dimensions(new_blob)
+                        cursor.execute(
+                            "UPDATE media_covers SET cover_image = ?, cover_mime = ?, "
+                            "cover_thumb = ?, cover_thumb_mime = ?, "
+                            "cover_width = ?, cover_height = ? WHERE item_id = ?",
+                            (
+                                new_blob,
+                                actual_mime,
+                                thumb_blob,
+                                thumb_mime,
+                                cover_w,
+                                cover_h,
+                                item_id,
+                            ),
+                        )
+                        new_size_total += len(new_blob)
+                    except Exception as exc:
+                        failed += 1
+                        logger.error(
+                            "Failed to optimize cover for %s: %s", item_id, exc
+                        )
+
                     processed += 1
-
                     if processed % 10 == 0:
                         conn.commit()
 
@@ -316,23 +333,26 @@ def optimize_images():
                             )
                             + "\n\n"
                         )
-                except Exception as exc:
-                    logger.error("Failed to optimize cover for %s: %s", item_id, exc)
 
-            conn.commit()
-            yield f"data: {json.dumps({'progress': total, 'total': total, 'message': 'Vacuuming database...'})}\n\n"
-            cursor.execute("VACUUM")
-            conn.commit()
+                conn.commit()
+                yield f"data: {json.dumps({'progress': total, 'total': total, 'message': 'Vacuuming database...'})}\n\n"
+                cursor.execute("VACUUM")
+                conn.commit()
 
-            saved_bytes = original_size_total - new_size_total
-            saved_mb = round(saved_bytes / (1024 * 1024), 2)
-            yield f"data: {json.dumps({'done': True, 'stats': {'processed': processed, 'savedMB': saved_mb}})}\n\n"
-        except Exception as exc:
+                saved_bytes = original_size_total - new_size_total
+                saved_mb = round(saved_bytes / (1024 * 1024), 2)
+                yield f"data: {json.dumps({'done': True, 'stats': {'processed': processed - failed, 'failed': failed, 'savedMB': saved_mb}})}\n\n"
+        except Exception:
             logger.exception("Image optimization failed")
-            yield f"data: {json.dumps({'error': str(exc)})}\n\n"
+            yield f"data: {json.dumps({'error': 'Image optimization failed'})}\n\n"
         finally:
             if conn is not None:
-                conn.close()
-            _OPTIMIZE_LOCK.release()
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            _release_lock()
 
-    return Response(stream_with_context(generate()), mimetype="text/event-stream")
+    response = Response(stream_with_context(generate()), mimetype="text/event-stream")
+    response.call_on_close(_release_lock)
+    return response

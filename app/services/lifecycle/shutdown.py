@@ -15,8 +15,17 @@ def shutdown_runtime_resources(
     window: Any = None,
     exit_process: bool = False,
 ) -> None:
-    """Release proxy, external API, DB engine, lock file, tray, and server cleanly."""
+    """Release scheduler, proxy, external API, DB engine, lock file, tray, and server cleanly."""
+    if app is None and server is not None:
+        app = getattr(server, "app", None)
     if app is not None:
+        stop_evt = app.extensions.get("auto_backup_stop_event")
+        if stop_evt is not None:
+            try:
+                stop_evt.set()
+            except Exception:
+                pass
+
         remote_proxy = app.extensions.get("remote_proxy")
         if remote_proxy is not None:
             try:
@@ -32,9 +41,16 @@ def shutdown_runtime_resources(
                 pass
 
         try:
+            from sqlalchemy import text
+
             from app.database import db
 
             with app.app_context():
+                try:
+                    with db.engine.connect() as conn:
+                        conn.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
+                except Exception:
+                    pass
                 db.session.remove()
                 db.engine.dispose()
         except Exception:

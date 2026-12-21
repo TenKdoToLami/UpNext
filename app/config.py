@@ -71,15 +71,16 @@ def find_available_port(
         if port not in candidates:
             candidates.append(port)
 
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
     for port in candidates:
         try:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            with socket.socket(family, socket.SOCK_STREAM) as sock:
                 sock.bind((host, port))
                 return port
         except OSError:
             continue
 
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+    with socket.socket(family, socket.SOCK_STREAM) as sock:
         sock.bind((host, 0))
         return int(sock.getsockname()[1])
 

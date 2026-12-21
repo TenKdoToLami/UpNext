@@ -4,7 +4,6 @@ import gzip
 import logging
 import os
 import threading
-import time
 from typing import Any, Mapping, Optional
 
 from flask import Flask, request
@@ -65,7 +64,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
         if "DATA_DIR" in test_config and "SQLALCHEMY_DATABASE_URI" not in test_config:
             db_path = get_sqlite_db_path(data_dir=str(test_config["DATA_DIR"]))
             app.config["SQLITE_DB_PATH"] = db_path
-            app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{db_path}"
+            app.config["SQLALCHEMY_DATABASE_URI"] = build_sqlite_uri(db_path)
     elif os.environ.get("UPNEXT_DATA_DIR", "").strip():
         env_data_dir = _resolve_data_dir()
         app.config["DATA_DIR"] = env_data_dir
@@ -111,7 +110,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
     @app.after_request
     def compress_api_json(response):
         if request.path.startswith(
-            ("/static/js/", "/static/css/")
+            ("/static/js/", "/static/css/", "/static/vendor/")
         ) and not request.args.get("v"):
             response.headers["Cache-Control"] = "no-cache"
         if (
@@ -128,7 +127,12 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
                 response.set_data(compressed)
                 response.headers["Content-Encoding"] = "gzip"
                 response.headers["Content-Length"] = str(len(compressed))
-                response.headers.add("Vary", "Accept-Encoding")
+                existing_vary = response.headers.get("Vary", "")
+                if "accept-encoding" not in existing_vary.lower():
+                    response.headers.add("Vary", "Accept-Encoding")
+                etag = response.headers.get("ETag")
+                if etag and not etag.startswith("W/"):
+                    response.headers["ETag"] = f"W/{etag}"
         return response
 
     from app import models  # noqa: F401
@@ -203,12 +207,17 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
 
 
 def _start_auto_backup_scheduler(app: Flask, interval_seconds: int = 21600) -> None:
-    """Start a daemon thread that periodically runs ``run_auto_backup``."""
+    """Start a stoppable daemon thread that periodically runs ``run_auto_backup``."""
+    from app.services.db_lifecycle import get_switch_lock
     from app.utils.backup_manager import DEFAULT_BACKUP_SETTINGS, run_auto_backup
 
+    stop_event = threading.Event()
+    app.extensions["auto_backup_stop_event"] = stop_event
+
     def _worker() -> None:
-        time.sleep(60)
-        while True:
+        if stop_event.wait(60):
+            return
+        while not stop_event.is_set():
             try:
                 with app.app_context():
                     if app.config.get("ACTIVE_SOURCE_TYPE") != "remote":
@@ -219,11 +228,13 @@ def _start_auto_backup_scheduler(app: Flask, interval_seconds: int = 21600) -> N
                             b_settings = cfg.get("appSettings", {}).get(
                                 "backupSettings", DEFAULT_BACKUP_SETTINGS
                             )
-                            run_auto_backup(
-                                active_db, settings=b_settings, data_dir=data_dir
-                            )
+                            with get_switch_lock():
+                                run_auto_backup(
+                                    active_db, settings=b_settings, data_dir=data_dir
+                                )
             except Exception:
                 app.logger.exception("Background auto-backup check failed")
-            time.sleep(interval_seconds)
+            if stop_event.wait(interval_seconds):
+                break
 
     threading.Thread(target=_worker, name="upnext-auto-backup", daemon=True).start()

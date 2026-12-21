@@ -520,8 +520,12 @@ function renderCroppedCanvas() {
 	output.height = h;
 
 	const ctx = output.getContext('2d');
-	ctx.fillStyle = '#fff';
-	ctx.fillRect(0, 0, w, h);
+	if (editorState.format === 'image/jpeg') {
+		ctx.fillStyle = '#fff';
+		ctx.fillRect(0, 0, w, h);
+	} else {
+		ctx.clearRect(0, 0, w, h);
+	}
 
 	const sx = (editorState.frameX - editorState.imgX) / editorState.scale;
 	const sy = (editorState.frameY - editorState.imgY) / editorState.scale;

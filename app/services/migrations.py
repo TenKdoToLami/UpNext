@@ -120,6 +120,11 @@ def apply_schema_extras(cursor: sqlite3.Cursor) -> None:
 def _rebuild_media_covers(cursor: sqlite3.Cursor) -> None:
     if not _table_exists(cursor, "media_covers"):
         return
+    existing_cols = _get_table_columns(cursor, "media_covers")
+    has_thumb = "cover_thumb" in existing_cols
+    has_thumb_mime = "cover_thumb_mime" in existing_cols
+    has_w = "cover_width" in existing_cols
+    has_h = "cover_height" in existing_cols
     cursor.execute("DROP TABLE IF EXISTS _new_media_covers")
     cursor.execute(
         """
@@ -128,18 +133,41 @@ def _rebuild_media_covers(cursor: sqlite3.Cursor) -> None:
             cover_image BLOB,
             cover_mime VARCHAR(50) NOT NULL DEFAULT '',
             cover_url VARCHAR(255) NOT NULL DEFAULT '',
+            cover_thumb BLOB,
+            cover_thumb_mime VARCHAR(50) NOT NULL DEFAULT '',
+            cover_width INTEGER,
+            cover_height INTEGER,
             PRIMARY KEY (item_id),
             FOREIGN KEY(item_id) REFERENCES media_items (id) ON DELETE CASCADE
         )
         """
     )
-    cursor.execute(
-        """
-        INSERT INTO _new_media_covers (item_id, cover_image, cover_mime, cover_url)
-        SELECT item_id, cover_image, COALESCE(cover_mime, ''), COALESCE(cover_url, '')
-        FROM media_covers
-        """
-    )
+    if has_thumb and has_thumb_mime and has_w and has_h:
+        cursor.execute(
+            """
+            INSERT INTO _new_media_covers (
+                item_id, cover_image, cover_mime, cover_url,
+                cover_thumb, cover_thumb_mime, cover_width, cover_height
+            )
+            SELECT
+                item_id, cover_image, COALESCE(cover_mime, ''), COALESCE(cover_url, ''),
+                cover_thumb, COALESCE(cover_thumb_mime, ''), cover_width, cover_height
+            FROM media_covers
+            """
+        )
+    else:
+        cursor.execute(
+            """
+            INSERT INTO _new_media_covers (
+                item_id, cover_image, cover_mime, cover_url,
+                cover_thumb, cover_thumb_mime, cover_width, cover_height
+            )
+            SELECT
+                item_id, cover_image, COALESCE(cover_mime, ''), COALESCE(cover_url, ''),
+                NULL, '', NULL, NULL
+            FROM media_covers
+            """
+        )
     cursor.execute("DROP TABLE media_covers")
     cursor.execute("ALTER TABLE _new_media_covers RENAME TO media_covers")
 
@@ -147,6 +175,9 @@ def _rebuild_media_covers(cursor: sqlite3.Cursor) -> None:
 def _rebuild_media_user_data(cursor: sqlite3.Cursor) -> None:
     if not _table_exists(cursor, "media_user_data"):
         return
+    existing_cols = _get_table_columns(cursor, "media_user_data")
+    has_started = "started_at" in existing_cols
+    has_last_act = "last_activity_at" in existing_cols
     cursor.execute(
         """
         UPDATE media_user_data
@@ -165,7 +196,9 @@ def _rebuild_media_user_data(cursor: sqlite3.Cursor) -> None:
             status VARCHAR(50) NOT NULL DEFAULT 'Planning',
             rating INTEGER NOT NULL DEFAULT 0,
             progress VARCHAR(100) NOT NULL DEFAULT '',
+            started_at DATE,
             completed_at DATE,
+            last_activity_at DATETIME,
             reread_count INTEGER NOT NULL DEFAULT 0,
             review TEXT NOT NULL DEFAULT '',
             notes TEXT NOT NULL DEFAULT '',
@@ -176,25 +209,50 @@ def _rebuild_media_user_data(cursor: sqlite3.Cursor) -> None:
         )
         """
     )
-    cursor.execute(
-        """
-        INSERT INTO _new_media_user_data (
-            item_id, status, rating, progress, completed_at,
-            reread_count, review, notes, is_hidden
+    if has_started and has_last_act:
+        cursor.execute(
+            """
+            INSERT INTO _new_media_user_data (
+                item_id, status, rating, progress, started_at, completed_at,
+                last_activity_at, reread_count, review, notes, is_hidden
+            )
+            SELECT
+                item_id,
+                COALESCE(status, 'Planning'),
+                rating,
+                COALESCE(progress, ''),
+                started_at,
+                completed_at,
+                last_activity_at,
+                COALESCE(reread_count, 0),
+                COALESCE(review, ''),
+                COALESCE(notes, ''),
+                COALESCE(is_hidden, 0)
+            FROM media_user_data
+            """
         )
-        SELECT
-            item_id,
-            COALESCE(status, 'Planning'),
-            rating,
-            COALESCE(progress, ''),
-            completed_at,
-            COALESCE(reread_count, 0),
-            COALESCE(review, ''),
-            COALESCE(notes, ''),
-            COALESCE(is_hidden, 0)
-        FROM media_user_data
-        """
-    )
+    else:
+        cursor.execute(
+            """
+            INSERT INTO _new_media_user_data (
+                item_id, status, rating, progress, started_at, completed_at,
+                last_activity_at, reread_count, review, notes, is_hidden
+            )
+            SELECT
+                item_id,
+                COALESCE(status, 'Planning'),
+                rating,
+                COALESCE(progress, ''),
+                NULL,
+                completed_at,
+                NULL,
+                COALESCE(reread_count, 0),
+                COALESCE(review, ''),
+                COALESCE(notes, ''),
+                COALESCE(is_hidden, 0)
+            FROM media_user_data
+            """
+        )
     cursor.execute("DROP TABLE media_user_data")
     cursor.execute("ALTER TABLE _new_media_user_data RENAME TO media_user_data")
 
