@@ -275,3 +275,23 @@ details[open] .chevron {
 	background: #451a03;
 	color: #fbbf24;
 }
+
+.badge-Game {
+	background: #064e3b;
+	color: #34d399;
+}
+
+.badge-VisualNovel {
+	background: #164e63;
+	color: #22d3ee;
+}
+
+.badge-BoardGame {
+	background: #431407;
+	color: #fb923c;
+}
+
+.badge-Podcast {
+	background: #1e1b4b;
+	color: #818cf8;
+}

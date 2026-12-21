@@ -373,3 +373,27 @@ p {
 	border-color: #f59e0b;
 	background: rgba(245, 158, 11, 0.14);
 }
+
+.type-Game {
+	color: #10b981;
+	border-color: #10b981;
+	background: rgba(16, 185, 129, 0.14);
+}
+
+.type-VisualNovel {
+	color: #06b6d4;
+	border-color: #06b6d4;
+	background: rgba(6, 182, 212, 0.14);
+}
+
+.type-BoardGame {
+	color: #f97316;
+	border-color: #f97316;
+	background: rgba(249, 115, 22, 0.14);
+}
+
+.type-Podcast {
+	color: #6366f1;
+	border-color: #6366f1;
+	background: rgba(99, 102, 241, 0.14);
+}

@@ -350,6 +350,7 @@ export const ALL_EXPORT_FIELDS = [
 	{ id: 'seriesNumber', label: 'Series Number', default: false, backendField: 'seriesNumber' },
 	{ id: 'universe', label: 'Universe', default: false, backendField: 'universe' },
 	{ id: 'releaseDate', label: 'Release Date', default: false, backendField: 'releaseDate' },
+	{ id: 'releaseDatePrecision', label: 'Date Precision', default: false, backendField: 'releaseDatePrecision' },
 	{ id: 'tags', label: 'Tags', default: false, backendField: 'tags' },
 	{ id: 'abbreviations', label: 'Abbreviations', default: false, backendField: 'abbreviations' },
 	{ id: 'episodeCount', label: 'Episode Count', default: false, backendField: 'episodeCount' },
@@ -359,7 +360,9 @@ export const ALL_EXPORT_FIELDS = [
 	{ id: 'wordCount', label: 'Word Count', default: false, backendField: 'wordCount' },
 	{ id: 'avgDurationMinutes', label: 'Avg Duration', default: false, backendField: 'avgDurationMinutes' },
 	{ id: 'extraMetadata', label: 'Extra Metadata', default: false, backendField: 'extraMetadata' },
+	{ id: 'startedAt', label: 'Started Date', default: false, backendField: 'startedAt' },
 	{ id: 'completedAt', label: 'Completed Date', default: false, backendField: 'completedAt' },
+	{ id: 'lastActivityAt', label: 'Last Activity', default: false, backendField: 'lastActivityAt' },
 	{ id: 'rereadCount', label: 'Reread Count', default: false, backendField: 'rereadCount' },
 	{ id: 'externalLinks', label: 'External Links', default: false, backendField: 'externalLinks' },
 	{ id: 'isHidden', label: '"Hidden" Tag', default: false, backendField: 'isHidden', color: 'text-red-600 dark:text-red-400' }

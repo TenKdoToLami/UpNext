@@ -158,3 +158,134 @@ def test_optimize_images_sse_stream(client, sample_item_payload):
     assert "thumb=1" in items[0]["coverThumbUrl"]
     assert items[0]["coverWidth"] == 150
     assert items[0]["coverHeight"] == 225
+
+
+def test_export_privacy_xss_csv_and_html_fields(client, sample_item_payload):
+    """Exports must honor excludeHidden on raw/clipboard formats, neutralize HTML XSS, and gate review properly."""
+    visible_item = dict(sample_item_payload)
+    visible_item["title"] = "<script>alert(1)</script>"
+    visible_item["notes"] = " =CMD|' /C calc'!A0"
+    visible_item["review"] = "Secret review body"
+    visible_item["rating"] = 4
+    visible_item["extraMetadata"] = {"platform": "PC"}
+    visible_item["externalLinks"] = [
+        {"label": "BadLink", "url": "javascript:alert(1)"},
+        {"label": "GoodLink", "url": "https://example.com/ok"},
+    ]
+
+    hidden_item = dict(sample_item_payload)
+    hidden_item["title"] = "Private Vault Secret"
+    hidden_item["isHidden"] = True
+
+    assert (
+        client.post(
+            "/api/items",
+            data={"data": json.dumps(visible_item)},
+            content_type="multipart/form-data",
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/items",
+            data={"data": json.dumps(hidden_item)},
+            content_type="multipart/form-data",
+        ).status_code
+        == 200
+    )
+
+    # 1. Privacy: excludeHidden=true must filter hidden items in json_pure, json_raw, csv, xml
+    pure = client.get("/api/export?format=json_pure&excludeHidden=true").get_json()
+    assert [i["title"] for i in pure] == ["<script>alert(1)</script>"]
+
+    raw_resp = client.get(
+        "/api/export?format=json_raw&excludeHidden=true&includeCovers=false"
+    )
+    with zipfile.ZipFile(io.BytesIO(raw_resp.data)) as zf:
+        raw_items = json.loads(zf.read("upnext_library.json").decode("utf-8"))
+        assert len(raw_items) == 1
+
+    csv_resp = client.get(
+        "/api/export?format=csv&excludeHidden=true&fields=title,notes,extraMetadata&includeCovers=false"
+    )
+    with zipfile.ZipFile(io.BytesIO(csv_resp.data)) as zf:
+        import csv as csv_mod
+
+        csv_text = zf.read("upnext_library.csv").decode("utf-8-sig")
+        assert "Private Vault Secret" not in csv_text
+        rows = list(csv_mod.DictReader(io.StringIO(csv_text)))
+        assert len(rows) == 1
+        assert rows[0]["notes"].startswith("' =CMD")
+        assert json.loads(rows[0]["extraMetadata"]) == {"platform": "PC"}
+
+    xml_resp = client.get(
+        "/api/export?format=xml&excludeHidden=true&includeCovers=false"
+    )
+    with zipfile.ZipFile(io.BytesIO(xml_resp.data)) as zf:
+        xml_text = zf.read("upnext_library.xml").decode("utf-8")
+        assert "Private Vault Secret" not in xml_text
+        assert '{"platform": "PC"}' in xml_text
+
+    # 2. HTML XSS, default fields, and review gating across html_list, html_accordion, html_card
+    for fmt in ("html_list", "html_accordion"):
+        # Default fields when omitted
+        default_html = client.get(
+            f"/api/export?format={fmt}&excludeHidden=true&includeCovers=false"
+        ).data.decode("utf-8")
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in default_html
+        assert "<script>alert(1)</script>" not in default_html
+        assert "javascript:alert(1)" not in default_html
+        assert "https://example.com/ok" in default_html
+        assert "Private Vault Secret" not in default_html
+
+        # Selecting rating without review must NOT emit review text
+        rating_only = client.get(
+            f"/api/export?format={fmt}&fields=title,rating&includeCovers=false"
+        ).data.decode("utf-8")
+        assert "MASTERPIECE" in rating_only
+        assert "Secret review body" not in rating_only
+
+        # Selecting review without rating MUST emit review text
+        review_only = client.get(
+            f"/api/export?format={fmt}&fields=title,review&includeCovers=false"
+        ).data.decode("utf-8")
+        assert "Secret review body" in review_only
+
+    card_html = client.get(
+        "/api/export?format=html_card&excludeHidden=true&includeCovers=false"
+    ).data.decode("utf-8")
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in card_html
+
+
+def test_export_zip_slip_and_full_export_safety(
+    client, sample_item_payload, tmp_path, monkeypatch
+):
+    """_add_images_to_zip must block Zip Slip and /api/export/full must snapshot DATA_DIR safely."""
+    from app.routes.export import _add_images_to_zip
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        _add_images_to_zip(zf, {"../../evil": (b"PNG", "image/png", ".png")})
+    with zipfile.ZipFile(io.BytesIO(buf.getvalue())) as zf:
+        for name in zf.namelist():
+            assert ".." not in name
+            assert name.startswith("images/")
+
+    # Seed an item and a secret config file in DATA_DIR, then test frozen-mode full export
+    client.post(
+        "/api/items",
+        data={"data": json.dumps(sample_item_payload)},
+        content_type="multipart/form-data",
+    )
+    import sys
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    full_resp = client.get("/api/export/full")
+    assert full_resp.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(full_resp.data)) as zf:
+        names = zf.namelist()
+        assert "BACKUP_README.md" in names
+        assert any(n.startswith("data/") and n.endswith(".db") for n in names)
+        assert not any(n.endswith("config.json") for n in names)
+        # Verify frozen mode did NOT walk source files outside data/
+        assert not any(n.startswith("app/") for n in names)

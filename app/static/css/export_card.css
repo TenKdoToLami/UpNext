@@ -160,6 +160,22 @@ h1 {
 	border-top: 4px solid #f59e0b;
 }
 
+.media-Game {
+	border-top: 4px solid #10b981;
+}
+
+.media-VisualNovel {
+	border-top: 4px solid #06b6d4;
+}
+
+.media-BoardGame {
+	border-top: 4px solid #f97316;
+}
+
+.media-Podcast {
+	border-top: 4px solid #6366f1;
+}
+
 /* Rating Colors */
 .rating-bad {
 	color: #ef4444 !important;

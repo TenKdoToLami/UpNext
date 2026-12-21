@@ -7,11 +7,13 @@ import json
 import logging
 import os
 import re
+import sys
 import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Tuple
+from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 from xml.etree.ElementTree import Element, SubElement, tostring
 
@@ -22,6 +24,7 @@ from app.services.data_manager import get_data_manager
 from app.utils.backup_manager import sqlite_backup_file
 from app.utils.constants import (
     MEDIA_COLOR_MAP,
+    MEDIA_TYPE_REGISTRY,
     RATING_CLASS_MAP,
     RATING_MAP,
     STATUS_TEXT_MAP,
@@ -92,7 +95,10 @@ EXCLUDE_DIR_NAMES = frozenset(
         ".idea",
         "node_modules",
         "dist",
+        "dist-apk",
         "build",
+        ".gradle",
+        "htmlcov",
         ".pytest_cache",
         ".mypy_cache",
         ".ruff_cache",
@@ -120,7 +126,8 @@ _ZIP_SPOOL_MAX_BYTES = 10 * 1024 * 1024
 
 _XML_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]")
 _XML_TAG_INVALID_RE = re.compile(r"[^A-Za-z0-9_.-]")
-_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_ZIP_SAFE_ID_RE = re.compile(r"[^A-Za-z0-9_-]")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 
 def _sanitize_xml_text(value: object) -> str:
@@ -137,10 +144,36 @@ def _sanitize_xml_tag(name: str) -> str:
 
 
 def _sanitize_csv_cell(value: str) -> str:
-    """Neutralize spreadsheet formula injection when exporting CSV cells."""
-    if value and value[0] in _CSV_FORMULA_PREFIXES:
+    """Neutralize spreadsheet formula injection (including leading whitespace/newlines)."""
+    if not value:
+        return value
+    stripped = value.lstrip(" \t\r\n")
+    if value[0] in _CSV_FORMULA_PREFIXES or (
+        stripped and stripped[0] in _CSV_FORMULA_PREFIXES
+    ):
         return "'" + value
     return value
+
+
+def _sanitize_zip_item_id(item_id: object) -> str:
+    """Coerce an item ID into a traversal-free filename stem for ZIP archives."""
+    cleaned = _ZIP_SAFE_ID_RE.sub("_", str(item_id or "").strip()).strip("_")
+    return cleaned or "item"
+
+
+def _sanitize_export_href(raw_url: object, *, allow_data_image: bool = False) -> str:
+    """Return a safe URL for HTML exports, rejecting javascript:/vbscript:/unsafe schemes."""
+    raw = str(raw_url or "").strip()
+    if not raw:
+        return ""
+    if allow_data_image and raw.startswith("data:image/"):
+        return raw
+    if raw.startswith("//"):
+        return ""
+    parsed = urlsplit(raw)
+    if parsed.scheme.lower() in ("http", "https"):
+        return raw
+    return ""
 
 
 def parse_export_params() -> Dict[str, object]:
@@ -167,14 +200,10 @@ def parse_export_params() -> Dict[str, object]:
 def filter_items(items: List[dict], params: Dict[str, object]) -> List[dict]:
     """Filter exported items by privacy, type, status, and rating."""
     filtered = []
-    is_raw_format = params["format"] in (
-        "json_raw",
-        "json_pure",
-        "csv",
-        "xml",
-        "db",
+    # Only binary SQLite snapshots cannot drop rows; honor excludeHidden on all other formats.
+    exclude_hidden = (
+        False if params["format"] == "db" else bool(params["exclude_hidden"])
     )
-    exclude_hidden = False if is_raw_format else bool(params["exclude_hidden"])
 
     filter_types = params["filter_types"]
     filter_statuses = params["filter_statuses"]
@@ -188,6 +217,9 @@ def filter_items(items: List[dict], params: Dict[str, object]) -> List[dict]:
         if filter_statuses and item.get("status") not in filter_statuses:
             continue
         if filter_ratings:
+            if item.get("status") == "Planning" and not item.get("rating"):
+                filtered.append(item)
+                continue
             try:
                 rating = int(item.get("rating") or 0)
             except (ValueError, TypeError):
@@ -209,8 +241,17 @@ def _add_images_to_zip(
     zf: zipfile.ZipFile, cover_map: Dict[str, Tuple[bytes, str, str]]
 ) -> None:
     """Write collected binary cover images under ``images/`` inside a ZIP archive."""
+    used_names = set()
     for item_id, (blob, _mime, ext) in cover_map.items():
-        zf.writestr(f"images/{item_id}{ext}", blob)
+        safe_stem = _sanitize_zip_item_id(item_id)
+        safe_ext = ext if ext and re.fullmatch(r"\.[A-Za-z0-9]{1,5}", ext) else ".bin"
+        candidate = f"images/{safe_stem}{safe_ext}"
+        counter = 1
+        while candidate in used_names:
+            candidate = f"images/{safe_stem}_{counter}{safe_ext}"
+            counter += 1
+        used_names.add(candidate)
+        zf.writestr(candidate, blob)
 
 
 def _process_items_for_export(
@@ -219,6 +260,7 @@ def _process_items_for_export(
     include_covers: bool,
     base64_encode: bool = False,
     rewrite_zip_paths: bool = True,
+    sanitize_html_urls: bool = False,
 ) -> List[dict]:
     """Prepare item dicts for export without redundant database round-trips."""
     processed = []
@@ -233,11 +275,27 @@ def _process_items_for_export(
                 b64_str = base64.b64encode(blob).decode("ascii")
                 new_item["coverUrl"] = f"data:{mime};base64,{b64_str}"
             elif rewrite_zip_paths:
-                new_item["coverUrl"] = f"images/{item_id}{ext}"
+                safe_stem = _sanitize_zip_item_id(item_id)
+                new_item["coverUrl"] = f"images/{safe_stem}{ext}"
         elif not include_covers:
             raw_url = str(new_item.get("coverUrl") or "")
             if raw_url and not raw_url.startswith(("http://", "https://")):
                 new_item["coverUrl"] = ""
+
+        if sanitize_html_urls:
+            new_item["coverUrl"] = _sanitize_export_href(
+                new_item.get("coverUrl"), allow_data_image=True
+            )
+            safe_links = []
+            for link in new_item.get("externalLinks") or []:
+                if not isinstance(link, dict):
+                    continue
+                safe_url = _sanitize_export_href(link.get("url"))
+                if safe_url:
+                    safe_links.append(
+                        {"label": link.get("label") or "Link", "url": safe_url}
+                    )
+            new_item["externalLinks"] = safe_links
 
         processed.append(new_item)
     return processed
@@ -312,6 +370,8 @@ def export_csv(
                     text_val = json.dumps(value, ensure_ascii=False)
                 else:
                     text_val = ", ".join(str(v) for v in value)
+            elif isinstance(value, dict):
+                text_val = json.dumps(value, ensure_ascii=False) if value else ""
             elif isinstance(value, bool):
                 text_val = "Yes" if value else "No"
             elif value is None:
@@ -370,6 +430,12 @@ def export_xml(
             field_el = SubElement(item_el, _sanitize_xml_tag(key))
             if isinstance(value, list):
                 _serialize_list_to_xml(field_el, key, value)
+            elif isinstance(value, dict):
+                field_el.text = (
+                    _sanitize_xml_text(json.dumps(value, ensure_ascii=False))
+                    if value
+                    else ""
+                )
             elif isinstance(value, bool):
                 field_el.text = "true" if value else "false"
             elif value is not None:
@@ -432,8 +498,13 @@ def export_html(
 ):
     """Export items as a single self-contained HTML file with inline CSS and images."""
     processed_items = _process_items_for_export(
-        items, cover_map, include_covers=include_covers, base64_encode=True
+        items,
+        cover_map,
+        include_covers=include_covers,
+        base64_encode=True,
+        sanitize_html_urls=True,
     )
+    effective_fields = list(fields) if fields else list(DEFAULT_CSV_FIELDS)
 
     template_map = {
         "html_card": ("export_card.html", "export_card.css"),
@@ -450,15 +521,19 @@ def export_html(
         with open(css_path, "r", encoding="utf-8") as handle:
             css_content = handle.read()
 
+    child_label_map = {
+        k: v.get("childLabel", "Parts") for k, v in MEDIA_TYPE_REGISTRY.items()
+    }
     html_content = render_template(
         template_name,
         items=processed_items,
-        fields=fields,
+        fields=effective_fields,
         now=datetime.now(),
         RATING_MAP=RATING_MAP,
         RATING_CLASS_MAP=RATING_CLASS_MAP,
         MEDIA_COLOR_MAP=MEDIA_COLOR_MAP,
         STATUS_TEXT_MAP=STATUS_TEXT_MAP,
+        CHILD_LABEL_MAP=child_label_map,
     )
 
     if css_content:
@@ -528,16 +603,18 @@ def export_data():
 @require_local_client("Full backup export is only allowed from localhost")
 def export_full():
     """
-    Export a full portable backup ZIP of the application and database files.
+    Export a full portable backup ZIP of the application (in source mode) and
+    online SQLite snapshots of all databases in ``DATA_DIR``.
 
-    Excludes virtualenvs, caches, logs, pre-restore artifacts, nested backup
-    archives, secrets, and ``config.json`` (which may contain third-party API keys).
+    In frozen executable builds, exports only ``DATA_DIR`` (never walking the
+    executable's parent directory such as Downloads/Desktop). Excludes secrets,
+    caches, logs, symlinks, and ``config.json``.
     """
     try:
-        target_root = BASE_DIR
-        active_config_real = os.path.realpath(
-            os.path.join(get_data_dir(), "config.json")
-        )
+        is_frozen = bool(getattr(sys, "frozen", False))
+        data_dir = get_data_dir()
+        data_dir_real = os.path.realpath(data_dir)
+        active_config_real = os.path.realpath(os.path.join(data_dir, "config.json"))
 
         def is_excluded_rel_path(rel_path: str, full_path: str) -> bool:
             parts = Path(rel_path).parts
@@ -546,7 +623,7 @@ def export_full():
             filename = parts[-1] if parts else ""
             if filename in EXCLUDE_FILE_NAMES:
                 return True
-            if filename.startswith(".env.") or (
+            if filename.startswith((".env.", ".import_")) or (
                 filename.startswith("RELEASE_v") and filename.endswith(".md")
             ):
                 return True
@@ -560,6 +637,9 @@ def export_full():
                     ".key",
                     ".jks",
                     ".keystore",
+                    ".db-wal",
+                    ".db-shm",
+                    ".db-journal",
                 )
             ):
                 return True
@@ -573,22 +653,72 @@ def export_full():
             return False
 
         spooled = tempfile.SpooledTemporaryFile(max_size=_ZIP_SPOOL_MAX_BYTES)
-        with zipfile.ZipFile(spooled, "w", zipfile.ZIP_DEFLATED) as zf:
-            for root, dirs, files in os.walk(target_root):
-                dirs[:] = [d for d in dirs if d not in EXCLUDE_DIR_NAMES]
-                for filename in files:
-                    file_path = os.path.join(root, filename)
-                    rel_path = os.path.relpath(file_path, target_root)
-                    if is_excluded_rel_path(rel_path, file_path):
-                        continue
-                    try:
-                        zf.write(file_path, arcname=rel_path)
-                    except OSError as exc:
-                        logger.warning(
-                            "Could not add file to backup: %s - %s", rel_path, exc
-                        )
+        with tempfile.TemporaryDirectory(prefix="upnext_full_snap_") as snap_dir:
+            with zipfile.ZipFile(spooled, "w", zipfile.ZIP_DEFLATED) as zf:
+                added_arcnames = set()
 
-            zf.writestr("BACKUP_README.md", _generate_backup_readme())
+                # 1. Always snapshot every .db file in active DATA_DIR safely using SQLite backup API
+                if os.path.isdir(data_dir):
+                    for entry in sorted(os.listdir(data_dir)):
+                        if not entry.endswith(".db") or entry.startswith(".import_"):
+                            continue
+                        src_db = os.path.join(data_dir, entry)
+                        if os.path.islink(src_db) or not os.path.isfile(src_db):
+                            continue
+                        snap_db = os.path.join(snap_dir, entry)
+                        try:
+                            sqlite_backup_file(src_db, snap_db)
+                            arc = f"data/{entry}"
+                            zf.write(snap_db, arcname=arc)
+                            added_arcnames.add(arc)
+                        except Exception as exc:
+                            logger.warning(
+                                "Could not snapshot database %s: %s", entry, exc
+                            )
+
+                # 2. In source (non-frozen) mode, also bundle application source files
+                if not is_frozen:
+                    target_root = BASE_DIR
+                    for root, dirs, files in os.walk(target_root, followlinks=False):
+                        dirs[:] = [
+                            d
+                            for d in dirs
+                            if d not in EXCLUDE_DIR_NAMES
+                            and not os.path.islink(os.path.join(root, d))
+                        ]
+                        for filename in files:
+                            file_path = os.path.join(root, filename)
+                            if os.path.islink(file_path):
+                                continue
+                            # Skip raw .db files under DATA_DIR (already snapshotted safely above)
+                            try:
+                                if (
+                                    filename.endswith(".db")
+                                    and os.path.commonpath(
+                                        [os.path.realpath(file_path), data_dir_real]
+                                    )
+                                    == data_dir_real
+                                ):
+                                    continue
+                            except ValueError:
+                                pass
+                            rel_path = os.path.relpath(file_path, target_root)
+                            arc = rel_path.replace("\\", "/")
+                            if arc in added_arcnames or is_excluded_rel_path(
+                                rel_path, file_path
+                            ):
+                                continue
+                            try:
+                                zf.write(file_path, arcname=arc)
+                                added_arcnames.add(arc)
+                            except OSError as exc:
+                                logger.warning(
+                                    "Could not add file to backup: %s - %s",
+                                    rel_path,
+                                    exc,
+                                )
+
+                zf.writestr("BACKUP_README.md", _generate_backup_readme())
 
         return create_zip_response(
             generate_filename("upnext_full_backup", "zip"), spooled

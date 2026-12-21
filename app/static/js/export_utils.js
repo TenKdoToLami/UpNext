@@ -60,7 +60,24 @@ export function openExportModal() {
 	safeCreateIcons(modal);
 }
 
+let schemaFetchController = null;
+let clipboardFetchController = null;
+
 export function closeExportModal() {
+	if (schemaFetchController) {
+		schemaFetchController.abort();
+		schemaFetchController = null;
+	}
+	if (clipboardFetchController) {
+		clipboardFetchController.abort();
+		clipboardFetchController = null;
+	}
+	const blocksContainer = document.getElementById('clipboardBlocksList');
+	if (blocksContainer && window.Sortable) {
+		const existing = window.Sortable.get(blocksContainer);
+		if (existing) existing.destroy();
+	}
+
 	const modal = document.getElementById('exportModal');
 	if (!modal) return;
 
@@ -89,7 +106,6 @@ function resetExportModal() {
 			'border-indigo-500', 'border-emerald-500', 'border-amber-500',
 			'bg-indigo-500/10', 'bg-emerald-500/10', 'bg-amber-500/10'
 		);
-		tile.classList.add('border-zinc-800');
 	});
 }
 
@@ -163,20 +179,26 @@ function renderFieldCheckboxes(format, config) {
 	container.className = format === 'db' ? '' : 'grid grid-cols-3 gap-2';
 
 	if (format === 'db') {
+		if (schemaFetchController) {
+			schemaFetchController.abort();
+		}
+		const controller = new AbortController();
+		schemaFetchController = controller;
+
 		container.innerHTML = `
-			<div class="flex flex-col h-full bg-zinc-900 rounded-xl border border-zinc-700/50 overflow-hidden">
-				<div class="px-4 py-2 border-b border-zinc-800 bg-zinc-900/50 flex items-center justify-between shrink-0">
+			<div class="flex flex-col h-full bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-700/50 overflow-hidden">
+				<div class="px-4 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 flex items-center justify-between shrink-0">
 					<span class="text-[10px] font-mono text-zinc-500 uppercase tracking-wider font-bold">Database & Schema</span>
 					<span id="schemaTableCount" class="text-[10px] text-zinc-500 font-mono"></span>
 				</div>
-				<div id="dbSchemaOutput" class="flex-1 overflow-y-auto custom-scrollbar p-4 grid grid-cols-1 md:grid-cols-2 gap-4 content-start bg-zinc-950/30">
-					<div class="bg-zinc-800/20 border-2 border-dashed border-zinc-800 rounded-lg p-5 flex flex-col justify-center items-center text-center">
-						<div class="w-10 h-10 rounded-full bg-zinc-800 flex items-center justify-center mb-3">
-							<i data-lucide="database" class="w-5 h-5 text-zinc-300"></i>
+				<div id="dbSchemaOutput" class="flex-1 overflow-y-auto custom-scrollbar p-4 grid grid-cols-1 md:grid-cols-2 gap-4 content-start bg-zinc-50/50 dark:bg-zinc-950/30">
+					<div class="bg-white dark:bg-zinc-800/20 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg p-5 flex flex-col justify-center items-center text-center">
+						<div class="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mb-3">
+							<i data-lucide="database" class="w-5 h-5 text-zinc-600 dark:text-zinc-300"></i>
 						</div>
-						<h3 class="text-sm font-bold text-zinc-200 mb-1">Full Database Backup</h3>
-						<p class="text-xs text-zinc-500 leading-relaxed mb-3">Includes complete structure and data for the active database.</p>
-						<p class="text-[10px] text-amber-500/80 bg-amber-500/10 px-2 py-1.5 rounded border border-amber-500/20">Schema adjustments must be done manually.</p>
+						<h3 class="text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1">Full Database Backup</h3>
+						<p class="text-xs text-zinc-500 leading-relaxed mb-3">Includes complete structure and data for the active database (including hidden items).</p>
+						<p class="text-[10px] text-amber-600 dark:text-amber-500/80 bg-amber-500/10 px-2 py-1.5 rounded border border-amber-500/20">SQLite snapshots export the full database file.</p>
 					</div>
 					<div class="col-span-full md:col-span-1 text-center py-12 flex flex-col items-center justify-center h-full">
 						<i data-lucide="loader-2" class="w-6 h-6 text-indigo-500 animate-spin mb-2"></i>
@@ -187,9 +209,13 @@ function renderFieldCheckboxes(format, config) {
 		`;
 		safeCreateIcons(container);
 
-		fetch('/api/database/schema')
-			.then((res) => res.json())
+		fetch('/api/database/schema', { signal: controller.signal })
+			.then((res) => {
+				if (!res.ok) throw new Error(`HTTP ${res.status}`);
+				return res.json();
+			})
 			.then((data) => {
+				if (schemaFetchController !== controller) return;
 				const el = document.getElementById('dbSchemaOutput');
 				const countEl = document.getElementById('schemaTableCount');
 				if (!el) return;
@@ -205,30 +231,31 @@ function renderFieldCheckboxes(format, config) {
 						const cleanSql = sql.trim();
 
 						const card = document.createElement('div');
-						card.className = 'w-full flex flex-col h-64 bg-zinc-950 border border-zinc-800 rounded-lg overflow-hidden transition-all hover:border-zinc-700';
+						card.className = 'w-full flex flex-col h-64 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden transition-all hover:border-zinc-300 dark:hover:border-zinc-700';
 						card.innerHTML = `
-							<div class="px-3 py-2 bg-zinc-900 border-b border-zinc-800 flex items-center gap-2 shrink-0">
-								<i data-lucide="table-2" class="w-3.5 h-3.5 text-indigo-400"></i>
-								<span class="text-xs font-bold text-zinc-300 font-mono truncate" title="${escapeAttr(tableName)}">${escapeHtml(tableName)}</span>
+							<div class="px-3 py-2 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-2 shrink-0">
+								<i data-lucide="table-2" class="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400"></i>
+								<span class="text-xs font-bold text-zinc-700 dark:text-zinc-300 font-mono truncate" title="${escapeAttr(tableName)}">${escapeHtml(tableName)}</span>
 							</div>
-							<pre class="flex-1 p-3 text-[10px] font-mono text-emerald-400/90 overflow-x-auto custom-scrollbar leading-relaxed whitespace-pre">${escapeHtml(cleanSql)}</pre>
+							<pre class="flex-1 p-3 text-[10px] font-mono text-emerald-700 dark:text-emerald-400/90 overflow-x-auto custom-scrollbar leading-relaxed whitespace-pre">${escapeHtml(cleanSql)}</pre>
 						`;
 						el.appendChild(card);
 					});
 					safeCreateIcons(el);
 				} else {
 					const errDiv = document.createElement('div');
-					errDiv.className = 'col-span-full text-center py-8 text-red-400 text-sm';
+					errDiv.className = 'col-span-full text-center py-8 text-red-500 dark:text-red-400 text-sm';
 					errDiv.textContent = `Failed to load schema: ${data.message || 'Unknown error'}`;
 					el.appendChild(errDiv);
 				}
 			})
 			.catch((err) => {
+				if (err.name === 'AbortError') return;
 				const el = document.getElementById('dbSchemaOutput');
 				if (!el) return;
 				if (el.children.length > 1) el.removeChild(el.lastElementChild);
 				const errDiv = document.createElement('div');
-				errDiv.className = 'col-span-full text-center py-8 text-red-400 text-sm';
+				errDiv.className = 'col-span-full text-center py-8 text-red-500 dark:text-red-400 text-sm';
 				errDiv.textContent = `Error loading schema: ${err.message}`;
 				el.appendChild(errDiv);
 			});
@@ -249,20 +276,21 @@ function renderFieldCheckboxes(format, config) {
 function createFieldCheckbox(field, config) {
 	const isMandatory = config.mandatory?.includes(field.id);
 	const isChecked = isFieldSelectedForExport(field.id, config);
-	const colorClass = field.color || 'text-zinc-300';
-	const cursorClass = isMandatory ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-zinc-800';
+	const colorClass = field.color || 'text-zinc-700 dark:text-zinc-300';
+	const cursorClass = isMandatory ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800';
 	const onclick = isMandatory ? '' : `toggleVisualField('${field.id}')`;
 
 	return `
-		<div class="flex items-center justify-between bg-zinc-800/40 p-2.5 rounded-lg border border-zinc-700/50 transition-colors ${cursorClass}"
+		<button type="button" role="checkbox" aria-checked="${isChecked ? 'true' : 'false'}" ${isMandatory ? 'disabled' : ''}
+			class="w-full text-left flex items-center justify-between bg-zinc-50 dark:bg-zinc-800/40 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700/50 transition-colors ${cursorClass}"
 			onclick="${onclick}">
 			<span class="text-xs font-medium ${colorClass}">
-				${field.label}${isMandatory ? ' <span class="text-zinc-500 text-[9px]">(Required)</span>' : ''}
+				${field.label}${isMandatory ? ' <span class="text-zinc-400 dark:text-zinc-500 text-[9px]">(Required)</span>' : ''}
 			</span>
-			<div class="w-4 h-4 rounded border border-zinc-600 flex items-center justify-center transition-colors ${isChecked ? 'bg-indigo-500 border-indigo-500' : 'bg-transparent'}">
+			<div class="w-4 h-4 rounded border border-zinc-400 dark:border-zinc-600 flex items-center justify-center transition-colors ${isChecked ? 'bg-indigo-500 border-indigo-500' : 'bg-transparent'}">
 				${isChecked ? '<i data-lucide="check" class="w-3 h-3 text-white"></i>' : ''}
 			</div>
-		</div>
+		</button>
 	`;
 }
 
@@ -375,26 +403,38 @@ function renderClipboardBlocks() {
 
 const FILTER_COLORS = {
 	type: {
-		Anime: { text: 'text-violet-400', border: 'border-violet-500/50', bg: 'bg-violet-500/10', activeBorder: 'border-violet-400', activeBg: 'bg-violet-500/25' },
-		Manga: { text: 'text-pink-400', border: 'border-pink-500/50', bg: 'bg-pink-500/10', activeBorder: 'border-pink-400', activeBg: 'bg-pink-500/25' },
-		Book: { text: 'text-blue-400', border: 'border-blue-500/50', bg: 'bg-blue-500/10', activeBorder: 'border-blue-400', activeBg: 'bg-blue-500/25' },
-		Movie: { text: 'text-red-400', border: 'border-red-500/50', bg: 'bg-red-500/10', activeBorder: 'border-red-400', activeBg: 'bg-red-500/25' },
-		Series: { text: 'text-amber-400', border: 'border-amber-500/50', bg: 'bg-amber-500/10', activeBorder: 'border-amber-400', activeBg: 'bg-amber-500/25' }
+		Anime: { text: 'text-violet-600 dark:text-violet-400', border: 'border-violet-500/50', bg: 'bg-violet-500/10', activeBorder: 'border-violet-400', activeBg: 'bg-violet-500/25' },
+		Manga: { text: 'text-pink-600 dark:text-pink-400', border: 'border-pink-500/50', bg: 'bg-pink-500/10', activeBorder: 'border-pink-400', activeBg: 'bg-pink-500/25' },
+		Book: { text: 'text-blue-600 dark:text-blue-400', border: 'border-blue-500/50', bg: 'bg-blue-500/10', activeBorder: 'border-blue-400', activeBg: 'bg-blue-500/25' },
+		Movie: { text: 'text-red-600 dark:text-red-400', border: 'border-red-500/50', bg: 'bg-red-500/10', activeBorder: 'border-red-400', activeBg: 'bg-red-500/25' },
+		Series: { text: 'text-amber-600 dark:text-amber-400', border: 'border-amber-500/50', bg: 'bg-amber-500/10', activeBorder: 'border-amber-400', activeBg: 'bg-amber-500/25' },
+		Game: { text: 'text-emerald-600 dark:text-emerald-400', border: 'border-emerald-500/50', bg: 'bg-emerald-500/10', activeBorder: 'border-emerald-400', activeBg: 'bg-emerald-500/25' },
+		'Visual Novel': { text: 'text-cyan-600 dark:text-cyan-400', border: 'border-cyan-500/50', bg: 'bg-cyan-500/10', activeBorder: 'border-cyan-400', activeBg: 'bg-cyan-500/25' },
+		'Board Game': { text: 'text-orange-600 dark:text-orange-400', border: 'border-orange-500/50', bg: 'bg-orange-500/10', activeBorder: 'border-orange-400', activeBg: 'bg-orange-500/25' },
+		Podcast: { text: 'text-indigo-600 dark:text-indigo-400', border: 'border-indigo-500/50', bg: 'bg-indigo-500/10', activeBorder: 'border-indigo-400', activeBg: 'bg-indigo-500/25' }
 	},
 	status: {
-		Planning: { text: 'text-zinc-400', border: 'border-zinc-500/50', bg: 'bg-zinc-500/10', activeBorder: 'border-zinc-400', activeBg: 'bg-zinc-500/25' },
-		'Reading/Watching': { text: 'text-sky-400', border: 'border-sky-500/50', bg: 'bg-sky-500/10', activeBorder: 'border-sky-400', activeBg: 'bg-sky-500/25' },
-		Dropped: { text: 'text-red-400', border: 'border-red-500/50', bg: 'bg-red-500/10', activeBorder: 'border-red-400', activeBg: 'bg-red-500/25' },
-		'On Hold': { text: 'text-amber-400', border: 'border-amber-500/50', bg: 'bg-amber-500/10', activeBorder: 'border-amber-400', activeBg: 'bg-amber-500/25' },
-		Anticipating: { text: 'text-purple-400', border: 'border-purple-500/50', bg: 'bg-purple-500/10', activeBorder: 'border-purple-400', activeBg: 'bg-purple-500/25' },
-		Completed: { text: 'text-emerald-400', border: 'border-emerald-500/50', bg: 'bg-emerald-500/10', activeBorder: 'border-emerald-400', activeBg: 'bg-emerald-500/25' }
+		Planning: { text: 'text-zinc-600 dark:text-zinc-400', border: 'border-zinc-500/50', bg: 'bg-zinc-500/10', activeBorder: 'border-zinc-400', activeBg: 'bg-zinc-500/25' },
+		'Reading/Watching': { text: 'text-sky-600 dark:text-sky-400', border: 'border-sky-500/50', bg: 'bg-sky-500/10', activeBorder: 'border-sky-400', activeBg: 'bg-sky-500/25' },
+		Dropped: { text: 'text-red-600 dark:text-red-400', border: 'border-red-500/50', bg: 'bg-red-500/10', activeBorder: 'border-red-400', activeBg: 'bg-red-500/25' },
+		'On Hold': { text: 'text-orange-600 dark:text-orange-400', border: 'border-orange-500/50', bg: 'bg-orange-500/10', activeBorder: 'border-orange-400', activeBg: 'bg-orange-500/25' },
+		Anticipating: { text: 'text-fuchsia-600 dark:text-fuchsia-400', border: 'border-fuchsia-500/50', bg: 'bg-fuchsia-500/10', activeBorder: 'border-fuchsia-400', activeBg: 'bg-fuchsia-500/25' },
+		Completed: { text: 'text-emerald-600 dark:text-emerald-400', border: 'border-emerald-500/50', bg: 'bg-emerald-500/10', activeBorder: 'border-emerald-400', activeBg: 'bg-emerald-500/25' }
 	},
 	rating: {
-		1: { text: 'text-red-400', border: 'border-red-500/50', bg: 'bg-red-500/10', activeBorder: 'border-red-400', activeBg: 'bg-red-500/25' },
-		2: { text: 'text-amber-400', border: 'border-amber-500/50', bg: 'bg-amber-500/10', activeBorder: 'border-amber-400', activeBg: 'bg-amber-500/25' },
-		3: { text: 'text-blue-400', border: 'border-blue-500/50', bg: 'bg-blue-500/10', activeBorder: 'border-blue-400', activeBg: 'bg-blue-500/25' },
-		4: { text: 'text-emerald-400', border: 'border-emerald-500/50', bg: 'bg-emerald-500/10', activeBorder: 'border-emerald-400', activeBg: 'bg-emerald-500/25' }
+		1: { text: 'text-red-600 dark:text-red-400', border: 'border-red-500/50', bg: 'bg-red-500/10', activeBorder: 'border-red-400', activeBg: 'bg-red-500/25' },
+		2: { text: 'text-amber-600 dark:text-amber-400', border: 'border-amber-500/50', bg: 'bg-amber-500/10', activeBorder: 'border-amber-400', activeBg: 'bg-amber-500/25' },
+		3: { text: 'text-blue-600 dark:text-blue-400', border: 'border-blue-500/50', bg: 'bg-blue-500/10', activeBorder: 'border-blue-400', activeBg: 'bg-blue-500/25' },
+		4: { text: 'text-emerald-600 dark:text-emerald-400', border: 'border-emerald-500/50', bg: 'bg-emerald-500/10', activeBorder: 'border-emerald-400', activeBg: 'bg-emerald-500/25' }
 	}
+};
+
+const DEFAULT_TILE_COLOR = {
+	text: 'text-zinc-600 dark:text-zinc-400',
+	border: 'border-zinc-500/50',
+	bg: 'bg-zinc-500/10',
+	activeBorder: 'border-zinc-400',
+	activeBg: 'bg-zinc-500/25'
 };
 
 const RATING_RELEVANT_STATUSES = ['Dropped', 'On Hold', 'Anticipating', 'Completed'];
@@ -415,7 +455,7 @@ function renderTypeFilters() {
 
 	MEDIA_TYPES.forEach((type) => {
 		const isActive = exportState.filterTypes.includes(type);
-		const colors = FILTER_COLORS.type[type];
+		const colors = FILTER_COLORS.type[type] || DEFAULT_TILE_COLOR;
 		const icon = ICON_MAP[type] || 'circle';
 		html += createColoredFilterTile(type, icon, isActive, colors, 'toggleExportTypeFilter', `'${type}'`);
 	});
@@ -633,8 +673,8 @@ export async function triggerExport() {
 		a.download = fileName;
 		document.body.appendChild(a);
 		a.click();
-		window.URL.revokeObjectURL(downloadUrl);
 		document.body.removeChild(a);
+		setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 10000);
 
 		showToast('Export downloaded!', 'success');
 		closeExportModal();
@@ -653,6 +693,12 @@ export async function triggerExport() {
 export async function generateClipboardText() {
 	const textarea = document.getElementById('clipboardTextarea');
 	if (!textarea) return;
+
+	if (clipboardFetchController) {
+		clipboardFetchController.abort();
+	}
+	const controller = new AbortController();
+	clipboardFetchController = controller;
 
 	textarea.value = '';
 	textarea.placeholder = 'Generating preview...';
@@ -678,9 +724,10 @@ export async function generateClipboardText() {
 			includeCovers: 'false'
 		});
 
-		const response = await fetch(`/api/export?${params.toString()}`);
+		const response = await fetch(`/api/export?${params.toString()}`, { signal: controller.signal });
 		if (!response.ok) throw new Error('Failed to fetch data');
 		const data = await response.json();
+		if (clipboardFetchController !== controller) return;
 
 		data.sort((a, b) => {
 			for (const fieldId of exportState.fieldOrder) {
@@ -730,6 +777,7 @@ export async function generateClipboardText() {
 			timestampSpan.innerText = `(${now.toLocaleDateString()} ${now.toLocaleTimeString()})`;
 		}
 	} catch (err) {
+		if (err.name === 'AbortError') return;
 		textarea.value = '';
 		textarea.placeholder = `Error generating preview: ${err.message}`;
 		console.error('Clipboard Generation Error:', err);

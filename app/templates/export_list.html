@@ -105,16 +105,16 @@
 					</div>
 
 					<!-- Reviews & Notes -->
-					{% if ('rating' in fields and (item.rating or item.review)) or ('notes' in fields and item.notes) %}
+					{% if ('rating' in fields and item.rating) or ('review' in fields and item.review) or ('notes' in fields and item.notes) %}
 					<div class="text-content">
-						{% if 'rating' in fields and (item.rating or item.review) %}
+						{% if ('rating' in fields and item.rating) or ('review' in fields and item.review) %}
 						<div class="review-block">
-							{% if item.rating %}
+							{% if 'rating' in fields and item.rating %}
 							{% set rating_class = RATING_CLASS_MAP.get(item.rating, '') %}
 							<div style="margin-bottom:5px;"><strong>Verdict:</strong> <span class="{{ rating_class }}"
 									style="font-weight:bold;">{{ RATING_MAP.get(item.rating, 'N/A') }}</span></div>
 							{% endif %}
-							{% if item.review %}
+							{% if 'review' in fields and item.review %}
 							<div><em>"{{ item.review }}"</em></div>
 							{% endif %}
 						</div>
@@ -180,9 +180,9 @@
 					</div>
 					{% endif %}
 
-					<!-- Children (Seasons/Volumes) -->
+					<!-- Children (Seasons/Volumes/DLCs/Routes/Expansions) -->
 					{% if 'children' in fields and item.children %}
-					{% set child_label = 'Volumes' if item.type in ['Book', 'Manga'] else 'Seasons' %}
+					{% set child_label = CHILD_LABEL_MAP.get(item.type, 'Parts') if CHILD_LABEL_MAP is defined else ('Volumes' if item.type in ['Book', 'Manga'] else 'Seasons') %}
 					<div class="children-section" style="margin-top:15px;">
 						<p class="sub-title">{{ child_label }}</p>
 						<ul class="children-list">
