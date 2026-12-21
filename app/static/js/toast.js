@@ -20,6 +20,8 @@ function getContainer() {
 	if (!container) {
 		container = document.createElement('div');
 		container.id = ToastConfig.containerId;
+		container.setAttribute('aria-live', 'polite');
+		container.setAttribute('aria-atomic', 'false');
 		container.className = 'fixed bottom-6 right-6 z-[100] flex flex-col-reverse items-end gap-3 pointer-events-none';
 		document.body.appendChild(container);
 	}
@@ -215,6 +217,11 @@ function renderToast(toastData) {
 			});
 
 			el.addEventListener('mouseleave', () => {
+				if (!activeToasts.some((t) => t.id === toastData.id)) return;
+				if (toastObj.timerId) {
+					clearTimeout(toastObj.timerId);
+					toastObj.timerId = null;
+				}
 				if (remaining <= 0) {
 					dismissToastById(toastData.id);
 					return;

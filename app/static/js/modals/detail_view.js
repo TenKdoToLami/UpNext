@@ -161,7 +161,7 @@ export function renderDetailView(item, content) {
 				</div>
 			</div>
 			
-			<div class="relative z-10 -mt-6 lg:mt-0 rounded-t-3xl lg:rounded-none shadow-[0_-14px_40px_rgba(0,0,0,0.65)] lg:shadow-none border-t border-zinc-200/80 dark:border-white/10 lg:border-t-0 lg:flex-1 lg:overflow-y-auto custom-scrollbar lg:h-full bg-white dark:bg-[#0c0c0e] pb-safe">
+			<div id="detailScrollPane" class="relative z-10 -mt-6 lg:mt-0 rounded-t-3xl lg:rounded-none shadow-[0_-14px_40px_rgba(0,0,0,0.65)] lg:shadow-none border-t border-zinc-200/80 dark:border-white/10 lg:border-t-0 lg:flex-1 lg:overflow-y-auto custom-scrollbar lg:h-full bg-white dark:bg-[#0c0c0e] pb-safe">
 				<div class="flex lg:hidden flex-col pt-2.5 pb-2 px-3 border-b border-zinc-200/70 dark:border-zinc-800/80 bg-white/95 dark:bg-[#0c0c0e]/95 rounded-t-3xl">
 					<div class="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto mb-2.5"></div>
 					<div class="flex items-center justify-between gap-2">

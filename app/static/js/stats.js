@@ -81,7 +81,7 @@ function renderGlobalFilters() {
 	if (!container) return;
 
 	const enabledTypes = getEnabledTypes(state);
-	container.className = 'sticky top-0 z-30 bg-white dark:bg-[#121214] pt-3 pb-4 mb-0 px-8 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap gap-2 justify-center transition-all shadow-sm';
+	container.className = 'mb-3 flex flex-wrap gap-2 justify-center transition-all';
 
 	container.innerHTML = enabledTypes.map((type) => {
 		const isActive = activeMediaTypes.includes(type);
@@ -129,7 +129,7 @@ function renderTimeframeFilters() {
 	const container = document.getElementById('timeframeFilters');
 	if (!container) return;
 
-	container.className = 'sticky top-[68px] z-30 bg-white dark:bg-[#121214] pb-4 mb-4 px-8 flex flex-wrap gap-2 justify-center transition-all border-b border-zinc-200 dark:border-zinc-800';
+	container.className = 'flex flex-wrap gap-2 justify-center transition-all';
 
 	const timeframes = [
 		{ id: 'all', label: 'All Time', icon: 'infinity' },

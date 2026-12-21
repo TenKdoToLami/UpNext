@@ -429,3 +429,72 @@ export function initCustomAutocomplete(inputEl, dropdownId, getItemsListFn, onSe
 	activeAutocompletes.add({ inputEl, container, dropdown });
 	ensureAutocompleteDismissListener();
 }
+
+// ============================================================================
+// ACCESSIBILITY: DELEGATED MODAL FOCUS TRAP
+// ============================================================================
+
+const FOCUSABLE_SELECTOR = [
+	'a[href]',
+	'button:not([disabled])',
+	'input:not([disabled]):not([type="hidden"])',
+	'select:not([disabled])',
+	'textarea:not([disabled])',
+	'[tabindex]:not([tabindex="-1"])'
+].join(', ');
+
+let _focusTrapBound = false;
+
+/**
+ * Installs a single delegated Tab focus trap across all open modal dialogs
+ * (``[role="dialog"][aria-modal="true"]``) so keyboard focus stays inside the
+ * topmost active modal.
+ */
+export function initGlobalModalFocusTrap() {
+	if (_focusTrapBound || typeof document === 'undefined') return;
+	_focusTrapBound = true;
+
+	document.addEventListener('keydown', (e) => {
+		if (e.key !== 'Tab') return;
+		const dialogs = Array.from(
+			document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+		).filter((el) => !el.classList.contains('hidden') && el.offsetParent !== null);
+		if (dialogs.length === 0) return;
+
+		// Pick the dialog with highest computed z-index (tie-break: last in DOM)
+		let topDialog = dialogs[0];
+		let topZ = parseInt(getComputedStyle(topDialog).zIndex, 10) || 0;
+		for (let i = 1; i < dialogs.length; i++) {
+			const z = parseInt(getComputedStyle(dialogs[i]).zIndex, 10) || 0;
+			if (z >= topZ) {
+				topZ = z;
+				topDialog = dialogs[i];
+			}
+		}
+
+		const focusables = Array.from(topDialog.querySelectorAll(FOCUSABLE_SELECTOR))
+			.filter((el) => el.offsetParent !== null && !el.closest('.hidden'));
+		if (focusables.length === 0) return;
+
+		const first = focusables[0];
+		const last = focusables[focusables.length - 1];
+		const active = document.activeElement;
+
+		if (!topDialog.contains(active)) {
+			e.preventDefault();
+			(e.shiftKey ? last : first).focus();
+			return;
+		}
+		if (e.shiftKey && active === first) {
+			e.preventDefault();
+			last.focus();
+		} else if (!e.shiftKey && active === last) {
+			e.preventDefault();
+			first.focus();
+		}
+	});
+}
+
+if (typeof document !== 'undefined') {
+	initGlobalModalFocusTrap();
+}

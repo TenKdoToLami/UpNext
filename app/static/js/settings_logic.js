@@ -189,7 +189,9 @@ export async function saveSettingsAndClose() {
 			} else if (pendingAppSettings) {
 				state.appSettings = { ...state.appSettings, ...pendingAppSettings };
 				try {
-					localStorage.setItem('upnext_appSettings', JSON.stringify(state.appSettings));
+					const stored = JSON.parse(localStorage.getItem('upnext_ui_state') || '{}');
+					stored.appSettings = state.appSettings;
+					localStorage.setItem('upnext_ui_state', JSON.stringify(stored));
 				} catch {
 					// Ignore storage quota errors
 				}
@@ -221,11 +223,11 @@ export function applySettingsToGlobalUI() {
 	const isDark = state.theme === 'dark';
 	document.documentElement.classList.toggle('dark', isDark);
 
-	if (state.appSettings.disabledTypes?.length > 0) {
-		state.filterTypes = state.filterTypes.filter((t) => !state.appSettings.disabledTypes.includes(t));
+	if (Array.isArray(state.filterTypes) && !state.filterTypes.includes('All')) {
+		state.filterTypes = state.filterTypes.filter((t) => isMediaTypeEnabled(t, state.appSettings));
 		if (state.filterTypes.length === 0) state.filterTypes = ['All'];
 	}
-	if (state.appSettings.disabledStatuses?.length > 0) {
+	if (state.appSettings?.disabledStatuses?.length > 0) {
 		state.filterStatuses = state.filterStatuses.filter((s) => !state.appSettings.disabledStatuses.includes(s));
 		if (state.filterStatuses.length === 0) state.filterStatuses = ['All'];
 	}
@@ -233,11 +235,11 @@ export function applySettingsToGlobalUI() {
 	renderFilters();
 	renderGrid();
 
-	const calDisabled = state.appSettings.disabledFeatures.includes('calendar');
+	const calDisabled = Boolean(state.appSettings?.disabledFeatures?.includes('calendar'));
 	document.getElementById('calendarBtn')?.classList.toggle('hidden', calDisabled);
 	document.getElementById('mobileBottomCalendarBtn')?.classList.toggle('hidden', calDisabled);
 
-	const statsDisabled = state.appSettings.disabledFeatures.includes('stats');
+	const statsDisabled = Boolean(state.appSettings?.disabledFeatures?.includes('stats'));
 	document.getElementById('statsBtn')?.classList.toggle('hidden', statsDisabled);
 	document.getElementById('mobileBottomStatsBtn')?.classList.toggle('hidden', statsDisabled);
 }
@@ -571,55 +573,6 @@ export function setItemsPerPage(key, value) {
 	pendingAppSettings.itemsPerPage[key] = parseInt(value, 10) || 60;
 }
 
-export async function saveApiKeys() {
-	const tmdbKey = document.getElementById('setting-tmdbApiKey')?.value?.trim();
-	const googleBooksKey = document.getElementById('setting-googlebooksApiKey')?.value?.trim();
-	const comicVineKey = document.getElementById('setting-comicvineApiKey')?.value?.trim();
-
-	const keysToUpdate = {};
-	if (tmdbKey) keysToUpdate.tmdb = tmdbKey;
-	if (googleBooksKey) keysToUpdate.googlebooks = googleBooksKey;
-	if (comicVineKey) keysToUpdate.comicvine = comicVineKey;
-
-	if (Object.keys(keysToUpdate).length === 0) {
-		showToast('No API keys entered', 'warning');
-		return;
-	}
-
-	try {
-		const response = await fetch('/api/external/update-key', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(keysToUpdate)
-		});
-
-		if (response.ok) {
-			showToast('API keys saved successfully', 'success');
-			if (tmdbKey) {
-				const el = document.getElementById('setting-tmdbApiKey');
-				if (el) { el.value = ''; el.placeholder = '••••••••••••••••'; }
-			}
-			if (googleBooksKey) {
-				const el = document.getElementById('setting-googlebooksApiKey');
-				if (el) { el.value = ''; el.placeholder = '••••••••••••••••'; }
-			}
-			if (comicVineKey) {
-				const el = document.getElementById('setting-comicvineApiKey');
-				if (el) { el.value = ''; el.placeholder = '••••••••••••••••'; }
-			}
-		} else {
-			showToast('Failed to save API keys', 'error');
-		}
-	} catch (error) {
-		console.error('Failed to save API keys:', error);
-		showToast('Failed to save API keys', 'error');
-	}
-}
-
-export async function saveTmdbApiKey() {
-	return saveApiKeys();
-}
-
 window.checkForUpdates = async function () {
 	const btn = document.getElementById('btnCheckUpdates');
 	const statusText = document.getElementById('updateStatusText');
@@ -746,21 +699,6 @@ export async function loadExternalConfig() {
 		console.error('Failed to load external config:', error);
 	}
 }
-
-window.savePrioritySearch = async function (type, source) {
-	try {
-		const response = await fetch('/api/external/priority', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ type, source })
-		});
-		if (response.ok) showToast(`${type} priority updated`, 'success');
-		else showToast('Failed to update priority', 'error');
-	} catch (e) {
-		console.error(e);
-		showToast('Connection failed', 'error');
-	}
-};
 
 export function setImageSetting(key, value) {
 	if (!pendingAppSettings) pendingAppSettings = JSON.parse(JSON.stringify(state.appSettings));

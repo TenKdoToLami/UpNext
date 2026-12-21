@@ -85,6 +85,12 @@ function handleGlobalClick(e) {
 	if (!sidebar || sidebar.classList.contains('hidden')) return;
 	if (sidebar.contains(e.target)) return;
 	if (e.target.closest('.calendar-day-cell') || e.target.closest('.carousel-card')) return;
+	const addModal = document.getElementById('addEventModal');
+	if (addModal && !addModal.classList.contains('hidden')) return;
+	const confirmModal = document.getElementById('confirmationModal');
+	if (confirmModal && !confirmModal.classList.contains('hidden')) return;
+	const detailModal = document.getElementById('detailModal');
+	if (detailModal && !detailModal.classList.contains('hidden')) return;
 	closeDayDetail();
 }
 
@@ -252,6 +258,7 @@ export function openAddEventModal(release = null, dateStr = null) {
 
 	if (release) {
 		calendarState.currentEditingId = release.id;
+		calendarState.currentEditingTracked = release.isTracked !== false;
 		if (modalTitle) modalTitle.textContent = 'Edit Release';
 		if (submitBtnLabel) submitBtnLabel.textContent = 'Update';
 		deleteBtn?.classList.remove('hidden');
@@ -290,6 +297,7 @@ export function openAddEventModal(release = null, dateStr = null) {
 		}
 	} else {
 		calendarState.currentEditingId = null;
+		calendarState.currentEditingTracked = true;
 		if (modalTitle) modalTitle.textContent = 'Add New Release';
 		if (submitBtnLabel) submitBtnLabel.textContent = 'Create';
 		deleteBtn?.classList.add('hidden');
@@ -302,14 +310,13 @@ export function openAddEventModal(release = null, dateStr = null) {
 		document.getElementById('addEventDate').value = dateStr || formatLocalIsoDate(new Date());
 		document.getElementById('addEventTime').value = '';
 		if (recurCheckbox) recurCheckbox.checked = false;
-		toggleRecurrence(false);
 		document.getElementById('recurrenceFreq').value = 'weekly';
 		document.getElementById('recurrenceCount').value = '12';
 		document.getElementById('recurrenceUseCounter').checked = true;
 		document.getElementById('recurrenceStartCount').value = '1';
 		document.getElementById('recurrencePrefix').value = '';
 		document.getElementById('startCountContainer')?.classList.remove('opacity-50');
-		document.getElementById('recurrenceStartCount').disabled = false;
+		toggleRecurrence(false);
 
 		document.getElementById('addEventSuggestions')?.classList.add('hidden');
 		clearSelectedMediaItem();
@@ -360,13 +367,17 @@ export function searchMediaItems(query) {
 				const theme = getTypeTheme(item.type);
 				const iconName = ICON_MAP[item.type] || 'box';
 				const resolvedCover = resolveCoverUrl(item.coverUrl);
-				const coverSrc = resolvedCover ? escapeAttr(resolvedCover) : '/static/img/placeholder_cover.jpg';
+				const coverHtml = resolvedCover
+					? `<img src="${escapeAttr(resolvedCover)}" alt="${escapeAttr(item.title || '')}"
+						class="w-10 h-14 object-cover rounded shadow-sm bg-zinc-200 dark:bg-zinc-800 shrink-0" loading="lazy">`
+					: `<div class="w-10 h-14 rounded shadow-sm ${theme.bg} text-white flex items-center justify-center shrink-0">
+						<i data-lucide="${iconName}" class="w-4 h-4"></i>
+					</div>`;
 
 				return `
 				<div onclick="selectMediaItem('${escapeAttr(item.id)}')"
 					class="flex items-center gap-3 p-3 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer transition-colors border-b border-zinc-100 dark:border-zinc-800/50 last:border-0">
-					<img src="${coverSrc}" alt="${escapeAttr(item.title || '')}"
-						class="w-10 h-14 object-cover rounded shadow-sm bg-zinc-200 dark:bg-zinc-800" loading="lazy">
+					${coverHtml}
 					<div class="flex-1 min-w-0">
 						<h4 class="font-bold text-sm text-zinc-900 dark:text-white truncate">${escapeHtml(item.title || '')}</h4>
 						<div class="flex items-center gap-2 text-xs mt-1">
@@ -452,12 +463,13 @@ export async function submitNewEvent() {
 		return;
 	}
 
+	const isEdit = !!calendarState.currentEditingId;
 	const payload = {
 		date,
 		time: time || null,
 		content,
 		itemId: calendarState.selectedMediaItem?.id || null,
-		isTracked: true,
+		isTracked: isEdit ? calendarState.currentEditingTracked : true,
 		recurrence: isRecurring ? {
 			frequency: recurrenceFreq,
 			count: parseInt(recurrenceCount, 10) || 1,
@@ -467,7 +479,6 @@ export async function submitNewEvent() {
 		} : null
 	};
 
-	const isEdit = !!calendarState.currentEditingId;
 	const url = isEdit ? `/api/releases/${encodeURIComponent(calendarState.currentEditingId)}` : '/api/releases';
 	const method = isEdit ? 'PUT' : 'POST';
 

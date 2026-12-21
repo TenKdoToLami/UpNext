@@ -1,4 +1,4 @@
-<div id="optimizationModal"
+<div id="optimizationModal" role="dialog" aria-modal="true" aria-label="Optimize Library Images"
     class="fixed inset-0 z-[110] flex items-center justify-center bg-zinc-500/30 dark:bg-black/90 backdrop-blur-md hidden opacity-0 transition-opacity duration-200"
     onclick="if(event.target === this) closeOptimizationModal()">
     <div class="bg-white dark:bg-[#0c0c0e] border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-md overflow-hidden flex flex-col shadow-2xl transform scale-95 transition-all duration-200 animate-enter"
@@ -10,7 +10,7 @@
                 class="text-xl font-heading font-bold text-zinc-900 dark:text-white tracking-wide flex items-center gap-2">
                 <i data-lucide="zap" class="w-5 h-5 text-amber-500"></i> Optimize Library
             </h2>
-            <button onclick="closeOptimizationModal()"
+            <button type="button" onclick="closeOptimizationModal()" aria-label="Close Optimization Modal"
                 class="text-zinc-400 hover:text-red-500 dark:hover:text-white transition-colors">
                 <i data-lucide="x" class="w-5 h-5"></i>
             </button>
@@ -55,7 +55,7 @@
                         </select>
                     </div>
                     <!-- Quality Slider -->
-                    <div class="space-y-2">
+                    <div id="optQualityContainer" class="space-y-2">
                         <div class="flex justify-between items-center">
                             <label
                                 class="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Quality</label>

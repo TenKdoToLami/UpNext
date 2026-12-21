@@ -72,13 +72,17 @@ def get_db_status():
     for entry in remote_servers:
         if not isinstance(entry, dict):
             continue
-        item = dict(entry)
+        item = {k: v for k, v in entry.items() if k != "api_token"}
+        item["hasApiToken"] = bool(entry.get("api_token"))
         is_active_remote = (
             active_source_type == "remote" and item.get("id") == active_remote_id
         )
         if should_probe_all or is_active_remote:
             probe = probe_remote_server(
-                str(item.get("url") or ""), current_app, session=proxy_session
+                str(item.get("url") or ""),
+                current_app,
+                session=proxy_session,
+                api_token=entry.get("api_token"),
             )
             item["status"] = probe
             if is_active_remote and not probe.get("ready"):
@@ -147,6 +151,7 @@ def _select_remote_database(payload: dict, data_dir: str):
         current_app,
         proxy_session=_get_proxy_session(),
         probe_fn=probe_remote_server,
+        api_token=entry.get("api_token"),
     )
     if err is not None or ok_result is None:
         message, status = err or ("Remote server validation failed", 502)
@@ -421,8 +426,9 @@ def test_remote_database():
     except ValueError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 400
 
+    api_token = str(payload.get("api_token") or "").strip() or None
     probe = probe_remote_server(
-        normalized_url, current_app, session=_get_proxy_session()
+        normalized_url, current_app, session=_get_proxy_session(), api_token=api_token
     )
     probe["url"] = normalized_url
     return jsonify(probe)
@@ -443,12 +449,14 @@ def add_remote_database():
     except ValueError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 400
 
+    api_token = str(payload.get("api_token") or "").strip() or None
     ok_result, err = validate_and_select_remote_db(
         normalized_url,
         payload.get("remote_db"),
         current_app,
         proxy_session=_get_proxy_session(),
         probe_fn=probe_remote_server,
+        api_token=api_token,
     )
     if err is not None or ok_result is None:
         message, status = err or ("Remote server validation failed", 502)
@@ -473,6 +481,8 @@ def add_remote_database():
     if existing is not None:
         existing["name"] = raw_name
         existing["remote_db"] = target_db
+        if api_token is not None:
+            existing["api_token"] = api_token
         entry = existing
     else:
         entry = {
@@ -481,6 +491,8 @@ def add_remote_database():
             "url": normalized_url,
             "remote_db": target_db,
         }
+        if api_token is not None:
+            entry["api_token"] = api_token
         remote_servers.append(entry)
 
     save_payload: dict = {"remote_servers": remote_servers}
@@ -503,6 +515,8 @@ def add_remote_database():
             ),
             500,
         )
+    safe_server = {k: v for k, v in entry.items() if k != "api_token"}
+    safe_server["hasApiToken"] = bool(entry.get("api_token"))
     return jsonify(
         {
             "status": "success",
@@ -511,7 +525,7 @@ def add_remote_database():
                 if connect_now
                 else f"Saved {entry['name']}"
             ),
-            "server": entry,
+            "server": safe_server,
             "probe": probe,
         }
     )

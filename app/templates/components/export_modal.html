@@ -1,5 +1,5 @@
 <!-- EXPORT MODAL - Must be outside #modal -->
-<div id="exportModal"
+<div id="exportModal" role="dialog" aria-modal="true" aria-label="Export Library"
 	class="fixed inset-0 z-[75] flex items-center justify-center bg-zinc-500/30 dark:bg-black/90 backdrop-blur-md hidden opacity-0 transition-opacity duration-200"
 	onclick="if(event.target === this) closeExportModal()">
 
@@ -12,7 +12,7 @@
 				class="text-xl font-heading font-bold text-zinc-900 dark:text-white tracking-wide flex items-center gap-2">
 				<i data-lucide="download" class="w-5 h-5 text-indigo-500 dark:text-indigo-400"></i> Export Library
 			</h2>
-			<button onclick="closeExportModal()"
+			<button type="button" onclick="closeExportModal()" aria-label="Close Export Modal"
 				class="text-zinc-400 hover:text-red-500 dark:hover:text-white transition-colors">
 				<i data-lucide="x" class="w-5 h-5"></i>
 			</button>

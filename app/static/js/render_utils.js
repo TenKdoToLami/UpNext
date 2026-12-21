@@ -5,7 +5,7 @@
  * @module render_utils
  */
 
-import { state, isFieldVisible, setState } from './state.js';
+import { state, setState } from './state.js';
 import {
 	ICON_MAP, STATUS_ICON_MAP, SORT_OPTIONS,
 	STATUS_COLOR_MAP, TYPE_COLOR_MAP,
@@ -32,10 +32,10 @@ export function getCounts() {
 	const enabledStatuses = getEnabledStatuses(state);
 
 	const visibleItems = state.items.filter((item) => {
-		if (state.filterHiddenOnly) return item.isHidden;
-		if (!state.isHidden && item.isHidden) return false;
 		if (!isMediaTypeEnabled(item.type, state.appSettings)) return false;
 		if (state.appSettings?.disabledStatuses?.includes(item.status)) return false;
+		if (state.filterHiddenOnly) return Boolean(item.isHidden);
+		if (!state.isHidden && item.isHidden) return false;
 		return true;
 	});
 
@@ -227,6 +227,7 @@ export function renderFilters() {
 			Completed: 'bg-emerald-500',
 			Planning: 'bg-zinc-500',
 			'On Hold': 'bg-indigo-500',
+			Anticipating: 'bg-purple-500',
 			Dropped: 'bg-red-500'
 		};
 		const bgClass = mappedBgColors[s] || 'bg-indigo-500';
@@ -1021,11 +1022,15 @@ export function loadMoreItems() {
 	document.getElementById('pagination-footer')?.remove();
 
 	const nextBatch = filtered.slice(oldLimit, state.visibleLimit);
-	const html = nextBatch.map((item) => (
+	const temp = document.createElement('div');
+	temp.innerHTML = nextBatch.map((item) => (
 		state.aggregationMode === 'groups' ? generateGroupCardHtml(item) : generateCardHtml(item)
 	)).join('');
-
-	container.insertAdjacentHTML('beforeend', html);
+	const newNodes = Array.from(temp.children);
+	const frag = document.createDocumentFragment();
+	newNodes.forEach((node) => frag.appendChild(node));
+	container.appendChild(frag);
+	newNodes.forEach((node) => safeCreateIcons(node));
 
 	if (state.visibleLimit < filtered.length) {
 		if (state.appSettings?.paginationMode === 'combined') {
@@ -1042,7 +1047,6 @@ export function loadMoreItems() {
 		renderPaginationFooter();
 	}
 
-	safeCreateIcons(container);
 	const nextBatchIds = nextBatch.map((i) => i.id).filter(Boolean);
 	if (typeof requestIdleCallback === 'function') {
 		requestIdleCallback(() => updateGridTruncation(nextBatchIds));
@@ -1172,22 +1176,27 @@ export function getBatchSize() {
 }
 
 /**
- * Checks truncated elements in the grid/list for overflow.
+ * Checks truncated elements in the grid/list for overflow in two phases
+ * (batched DOM reads followed by DOM writes) to avoid layout thrashing.
  * @param {Array<string>|null} [itemIds]
  */
 export function updateGridTruncation(itemIds = null) {
-	const processOverflow = (id) => {
-		checkOverflow(`desc-${id}`, `btn-desc-${id}`);
-		checkOverflow(`list-notes-${id}`, `btn-list-notes-${id}`);
-		checkOverflow(`review-${id}`, `btn-review-${id}`);
-	};
+	const ids = (itemIds && Array.isArray(itemIds))
+		? itemIds
+		: Array.from(document.querySelectorAll('[id^="desc-"]')).map((el) => el.id.replace('desc-', ''));
 
-	if (itemIds && Array.isArray(itemIds)) {
-		itemIds.forEach(processOverflow);
-	} else {
-		document.querySelectorAll('[id^="desc-"]').forEach((el) => {
-			processOverflow(el.id.replace('desc-', ''));
-		});
+	const measurements = [];
+	for (const id of ids) {
+		for (const prefix of ['desc', 'list-notes', 'review']) {
+			const content = document.getElementById(`${prefix}-${id}`);
+			const target = document.getElementById(`btn-${prefix}-${id}`);
+			if (content && target) {
+				measurements.push({ target, overflow: content.scrollHeight > content.clientHeight + 4 });
+			}
+		}
+	}
+	for (const { target, overflow } of measurements) {
+		target.classList.toggle('hidden', !overflow);
 	}
 }
 
@@ -1259,3 +1268,5 @@ export function hideGridLoading() {
 
 window.loadMoreItems = loadMoreItems;
 window.goToPage = goToPage;
+window.showGridLoading = showGridLoading;
+window.hideGridLoading = hideGridLoading;

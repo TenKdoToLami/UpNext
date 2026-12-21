@@ -9,7 +9,7 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import joinedload, load_only, noload
 
 from app.database import db
-from app.models import MediaItem, MediaRelease
+from app.models import MediaItem, MediaRelease, MediaUserData
 
 bp = Blueprint("releases", __name__, url_prefix="/api")
 logger = logging.getLogger(__name__)
@@ -34,6 +34,9 @@ def _serialize_release(
             "id": release.item.id,
             "title": release.item.title,
             "type": release.item.type,
+            "status": (
+                release.item.user_data.status if release.item.user_data else None
+            ),
             "coverUrl": release.item.cover_url,
         }
         if include_rating:
@@ -46,12 +49,21 @@ def _serialize_release(
 
 def _item_load_options(include_rating: bool = False):
     """Avoid fetching unused columns/joins when serializing releases."""
+    user_cols = (
+        (MediaUserData.status, MediaUserData.rating)
+        if include_rating
+        else (MediaUserData.status,)
+    )
     opts = [
-        load_only(MediaItem.id, MediaItem.title, MediaItem.type, MediaItem.updated_at),
+        load_only(
+            MediaItem.id,
+            MediaItem.title,
+            MediaItem.type,
+            MediaItem.updated_at,
+        ),
+        joinedload(MediaItem.user_data).options(load_only(*user_cols)),
         noload(MediaItem.metadata_info),
     ]
-    if not include_rating:
-        opts.append(noload(MediaItem.user_data))
     return joinedload(MediaRelease.item).options(*opts)
 
 

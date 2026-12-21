@@ -76,8 +76,8 @@ export function renderTagSettingsPanel() {
 						onchange="window.saveTagDesc(this.dataset.tagName, this.value)">
 				</div>
 
-				<button data-tag-name="${attrName}" onclick="window.deleteTagHandler(this.dataset.tagName)"
-					class="p-2 text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100" title="Delete Tag">
+				<button type="button" data-tag-name="${attrName}" onclick="window.deleteTagHandler(this.dataset.tagName)"
+					class="p-2 text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100" title="Delete Tag" aria-label="Delete Tag ${attrName}">
 					<i data-lucide="trash-2" class="w-4 h-4"></i>
 				</button>
 			</div>

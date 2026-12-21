@@ -165,7 +165,7 @@ export function parseProgressValue(str) {
  * @returns {number}
  */
 export function getItemConsumedMinutes(item, strict = false) {
-	if (!['Completed', 'Anticipating'].includes(item.status)) return 0;
+	if (!['Completed', 'Anticipating', 'Reading/Watching'].includes(item.status)) return 0;
 
 	const type = item.type;
 	const isCompleted = item.status === 'Completed';
@@ -185,7 +185,8 @@ export function getItemConsumedMinutes(item, strict = false) {
 
 		const explicitDur = item.avgDurationMinutes;
 		const hasExplicitData = explicitDur && explicitDur > 0;
-		if (strict && (!hasExplicitData || !item.episodeCount)) return 0;
+		const hasCountData = isCompleted ? Boolean(item.episodeCount) : count > 0;
+		if (strict && (!hasExplicitData || !hasCountData)) return 0;
 
 		const dur = hasExplicitData ? explicitDur : (type === 'Podcast' ? 45 : DEFAULT_ANIME_DUR);
 		return count * dur * multiplier;
@@ -202,7 +203,8 @@ export function getItemConsumedMinutes(item, strict = false) {
 		let count = isCompleted ? totalCh : progress;
 		if (item.chapterCount && count > item.chapterCount) count = item.chapterCount;
 
-		if (strict && !item.chapterCount && !item.progress && !isCompleted) return 0;
+		const hasCountData = isCompleted ? Boolean(item.chapterCount) : count > 0;
+		if (strict && !hasCountData) return 0;
 		return count * DEFAULT_MANGA_MINS_PER_CH * multiplier;
 	}
 
@@ -213,16 +215,20 @@ export function getItemConsumedMinutes(item, strict = false) {
 
 		if (strict && !hasWordData) return 0;
 
-		if (hasWordData) {
+		if (isCompleted) {
+			mins = hasWordData ? (item.wordCount / DEFAULT_WORDS_PER_MIN) : (100000 / DEFAULT_WORDS_PER_MIN);
+		} else if (item.status === 'Anticipating' && hasWordData) {
 			mins = item.wordCount / DEFAULT_WORDS_PER_MIN;
-		} else if (isCompleted) {
-			mins = 100000 / DEFAULT_WORDS_PER_MIN;
+		} else if (progress > 0 && item.pageCount && item.pageCount > 0 && hasWordData) {
+			const ratio = Math.min(1, progress / item.pageCount);
+			mins = (item.wordCount * ratio) / DEFAULT_WORDS_PER_MIN;
 		}
 
 		return Math.min(mins, MAX_BOOK_MINS) * multiplier;
 	}
 
 	if (type === 'Movie') {
+		if (!isCompleted && item.status !== 'Anticipating') return 0;
 		const explicitDur = item.avgDurationMinutes;
 		if (strict && !explicitDur) return 0;
 		const dur = explicitDur || (isCompleted ? DEFAULT_MOVIE_DUR : 0);
@@ -300,10 +306,6 @@ export function calculateStats(activeMediaTypes) {
 			if (r <= 1) bucket = 'Bad';
 			else if (r === 2) bucket = 'Ok';
 			else if (r === 3) bucket = 'Good';
-			else if (r === 4) bucket = 'Masterpiece';
-			else if (r <= 3) bucket = 'Bad';
-			else if (r <= 6) bucket = 'Ok';
-			else if (r <= 8) bucket = 'Good';
 			else bucket = 'Masterpiece';
 
 			ratingCounts[bucket]++;

@@ -22,7 +22,7 @@
 				</p>
 			</div>
 			<div class="flex items-center gap-2">
-				<button onclick="window.closeStatsModal()"
+				<button type="button" onclick="window.closeStatsModal()" aria-label="Close Statistics"
 					class="w-10 h-10 rounded-full flex items-center justify-center text-zinc-400 hover:text-red-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all">
 					<i data-lucide="x" class="w-5 h-5"></i>
 				</button>
@@ -70,7 +70,7 @@
 										<button onclick="window.setChartType('typeChart', 'polarArea')" data-chart-option="typeChart" data-chart-value="polarArea" class="p-1 rounded-md hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 transition-all" title="Polar Area"><i data-lucide="sun" class="w-4 h-4"></i></button>
 										<button onclick="window.setChartType('typeChart', 'bar')" data-chart-option="typeChart" data-chart-value="bar" class="p-1 rounded-md hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 transition-all" title="Bar"><i data-lucide="bar-chart-2" class="w-4 h-4"></i></button>
 									</div>
-									<i id="chevron-typeChartContainer" data-lucide="chevron-up" class="w-4 h-4 text-zinc-400 transition-transform rotate-180"></i>
+									<i id="chevron-typeChartContainer" data-lucide="chevron-up" class="w-4 h-4 text-zinc-400 transition-transform"></i>
 								</div>
 							</div>
 							<div id="typeChartContainer" class="w-full h-[35vh] relative transition-all duration-300">
@@ -91,7 +91,7 @@
 										<button onclick="window.setChartType('statusChart', 'polarArea')" data-chart-option="statusChart" data-chart-value="polarArea" class="p-1 rounded-md hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 transition-all" title="Polar Area"><i data-lucide="sun" class="w-4 h-4"></i></button>
 										<button onclick="window.setChartType('statusChart', 'bar')" data-chart-option="statusChart" data-chart-value="bar" class="p-1 rounded-md hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 transition-all" title="Bar"><i data-lucide="bar-chart-2" class="w-4 h-4"></i></button>
 									</div>
-									<i id="chevron-statusChartContainer" data-lucide="chevron-up" class="w-4 h-4 text-zinc-400 transition-transform rotate-180"></i>
+									<i id="chevron-statusChartContainer" data-lucide="chevron-up" class="w-4 h-4 text-zinc-400 transition-transform"></i>
 								</div>
 							</div>
 							<div id="statusChartContainer" class="w-full transition-all duration-300">
@@ -112,7 +112,7 @@
 										<button onclick="window.setChartType('ratingChart', 'polarArea')" data-chart-option="ratingChart" data-chart-value="polarArea" class="p-1.5 rounded-md hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 transition-all" title="Polar Area"><i data-lucide="sun" class="w-4 h-4"></i></button>
 										<button onclick="window.setChartType('ratingChart', 'bar')" data-chart-option="ratingChart" data-chart-value="bar" class="p-1.5 rounded-md hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 transition-all" title="Bar"><i data-lucide="bar-chart-2" class="w-4 h-4"></i></button>
 									</div>
-									<i id="chevron-ratingChartContainer" data-lucide="chevron-up" class="w-5 h-5 text-zinc-400 transition-transform rotate-180"></i>
+									<i id="chevron-ratingChartContainer" data-lucide="chevron-up" class="w-5 h-5 text-zinc-400 transition-transform"></i>
 								</div>
 							</div>
 							<div id="ratingChartContainer" class="w-full transition-all duration-300">
@@ -202,7 +202,7 @@
 										<button onclick="window.setChartType('consumptionSpreadChart', 'polarArea')" data-chart-option="consumptionSpreadChart" data-chart-value="polarArea" class="p-1 rounded-md hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 transition-all" title="Polar Area"><i data-lucide="sun" class="w-4 h-4"></i></button>
 										<button onclick="window.setChartType('consumptionSpreadChart', 'bar')" data-chart-option="consumptionSpreadChart" data-chart-value="bar" class="p-1 rounded-md hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 transition-all" title="Bar"><i data-lucide="bar-chart-2" class="w-4 h-4"></i></button>
 									</div>
-									<i id="chevron-consumptionSpreadContainer" data-lucide="chevron-up" class="w-4 h-4 text-zinc-400 transition-transform rotate-180"></i>
+									<i id="chevron-consumptionSpreadContainer" data-lucide="chevron-up" class="w-4 h-4 text-zinc-400 transition-transform"></i>
 								</div>
 							</div>
 							<div id="consumptionSpreadContainer" class="w-full transition-all duration-300">
@@ -249,7 +249,7 @@
 										<button onclick="window.setChartType('vintageChart', 'pie')" data-chart-option="vintageChart" data-chart-value="pie" class="p-1 rounded-md hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 transition-all" title="Pie"><i data-lucide="pie-chart" class="w-4 h-4"></i></button>
 										<button onclick="window.setChartType('vintageChart', 'polarArea')" data-chart-option="vintageChart" data-chart-value="polarArea" class="p-1 rounded-md hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 transition-all" title="Polar Area"><i data-lucide="compass" class="w-4 h-4"></i></button>
 									</div>
-									<i id="chevron-vintageChartContainer" data-lucide="chevron-up" class="w-4 h-4 text-zinc-400 transition-transform rotate-180"></i>
+									<i id="chevron-vintageChartContainer" data-lucide="chevron-up" class="w-4 h-4 text-zinc-400 transition-transform"></i>
 								</div>
 							</div>
 							<div id="vintageChartContainer" class="w-full h-[35vh] relative transition-all duration-300">
@@ -294,7 +294,7 @@
 										</button>
 									</div>
 									<i id="chevron-growthChartContainer" data-lucide="chevron-up"
-										class="w-5 h-5 text-zinc-400 transition-transform rotate-180"></i>
+										class="w-5 h-5 text-zinc-400 transition-transform"></i>
 								</div>
 							</div>
 							<div id="growthChartContainer" class="w-full h-[40vh] relative transition-all duration-300">
@@ -336,7 +336,7 @@
 										</button>
 									</div>
 									<i id="chevron-mediaGrowthChartContainer" data-lucide="chevron-up"
-										class="w-5 h-5 text-zinc-400 transition-transform rotate-180"></i>
+										class="w-5 h-5 text-zinc-400 transition-transform"></i>
 								</div>
 							</div>
 							<div id="mediaGrowthChartContainer" class="w-full h-[40vh] relative transition-all duration-300">
@@ -441,7 +441,7 @@
 											<i data-lucide="bar-chart-2" class="w-4 h-4"></i>
 										</button>
 									</div>
-									<i id="chevron-consumptionGrowthContainer" data-lucide="chevron-up" class="w-5 h-5 text-zinc-400 transition-transform rotate-180"></i>
+									<i id="chevron-consumptionGrowthContainer" data-lucide="chevron-up" class="w-5 h-5 text-zinc-400 transition-transform"></i>
 								</div>
 							</div>
 							<div id="consumptionGrowthContainer" class="w-full h-[40vh] relative transition-all duration-300">

@@ -17,9 +17,6 @@ from app.models import (
 logger = logging.getLogger(__name__)
 
 
-VALID_DATE_PRECISIONS = frozenset({"", "year", "month", "day"})
-
-
 def parse_flexible_date_with_precision(raw: Any) -> Tuple[Optional[date], str]:
     """
     Parse a date string supporting ``YYYY-MM-DD``, ``YYYY-MM``, and ``YYYY``.

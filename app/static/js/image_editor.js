@@ -520,7 +520,7 @@ function renderCroppedCanvas() {
 	output.height = h;
 
 	const ctx = output.getContext('2d');
-	if (editorState.format === 'image/jpeg') {
+	if (editorState.targetFormat === 'image/jpeg') {
 		ctx.fillStyle = '#fff';
 		ctx.fillRect(0, 0, w, h);
 	} else {

@@ -48,15 +48,17 @@ def test_release_calendar_crud_recurring_and_catch_up(client, sample_item_payloa
     assert rec_data["count"] == 3
     assert len(rec_data["ids"]) == 3
 
-    # Verify range query includes created events with "Episode 13 Air" etc.
+    # Verify range query includes created events with "Episode 13 Air" etc. and item status
     all_rel = client.get(
         f"/api/releases?from={yesterday}&to={(date.today() + timedelta(days=30)).isoformat()}"
     )
     assert all_rel.status_code == 200
-    contents = [r["content"] for r in all_rel.get_json()]
+    rel_rows = all_rel.get_json()
+    contents = [r["content"] for r in rel_rows]
     assert "Episode 12" in contents
     assert "Episode 13 Air" in contents
     assert "Episode 15 Air" in contents
+    assert rel_rows[0]["item"]["status"] == sample_item_payload["status"]
 
     # Verify overdue reports 1 tracked overdue release
     overdue = client.get("/api/releases/overdue")

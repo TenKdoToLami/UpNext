@@ -46,12 +46,13 @@ export async function selectDatabase(target) {
 	}
 }
 
-export async function testRemoteDatabase(url) {
+export async function testRemoteDatabase(url, api_token) {
 	try {
+		const payload = api_token ? { url, api_token } : { url };
 		return await requestJson('/api/database/remote/test', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ url })
+			body: JSON.stringify(payload)
 		});
 	} catch (e) {
 		console.error('Failed to test remote DB:', e);
@@ -59,12 +60,12 @@ export async function testRemoteDatabase(url) {
 	}
 }
 
-export async function addRemoteDatabase({ url, name, remote_db, connect = true }) {
+export async function addRemoteDatabase({ url, name, remote_db, api_token, connect = true }) {
 	try {
 		return await requestJson('/api/database/remote/add', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ url, name, remote_db, connect })
+			body: JSON.stringify({ url, name, remote_db, api_token, connect })
 		});
 	} catch (e) {
 		console.error('Failed to add remote DB:', e);
@@ -111,10 +112,11 @@ export async function deleteDatabase(dbName) {
 	}
 }
 
-export async function getBackups(dbName) {
+export async function getBackups(dbName, signal) {
 	try {
-		return await requestJson(`/api/backups/${encodeURIComponent(dbName)}`);
+		return await requestJson(`/api/backups/${encodeURIComponent(dbName)}`, signal ? { signal } : {});
 	} catch (e) {
+		if (e.name === 'AbortError') return { status: 'aborted', backups: [] };
 		console.error('Failed to fetch backups:', e);
 		return { status: 'error', message: e.message, backups: [] };
 	}
@@ -190,29 +192,41 @@ export async function checkSystemUpdate() {
 	}
 }
 
+let _loadItemsController = null;
+
 /**
  * Fetches all library items and tags, updates state, and refreshes the active UI.
  */
 export async function loadItems() {
+	if (_loadItemsController) _loadItemsController.abort();
+	const controller = new AbortController();
+	_loadItemsController = controller;
+
 	if (typeof window.showGridLoading === 'function') window.showGridLoading();
 	try {
-		state.items = await requestJson('/api/items');
-		try {
-			state.allTags = await requestJson('/api/tags');
-		} catch (e) {
-			console.warn('Failed to fetch tags:', e);
-		}
+		const [items, tags] = await Promise.all([
+			requestJson('/api/items', { signal: controller.signal }),
+			requestJson('/api/tags', { signal: controller.signal }).catch((e) => {
+				if (e.name !== 'AbortError') console.warn('Failed to fetch tags:', e);
+				return state.allTags;
+			})
+		]);
+		if (_loadItemsController !== controller) return;
+
+		state.items = items;
+		if (tags && typeof tags === 'object') state.allTags = tags;
 
 		if (typeof window.refreshLibraryUI === 'function') {
 			window.refreshLibraryUI();
 		}
-		if (typeof window.populateAutocomplete === 'function') {
-			window.populateAutocomplete();
-		}
 	} catch (error) {
+		if (error.name === 'AbortError') return;
 		console.error('Error loading library items:', error);
 	} finally {
-		if (typeof window.hideGridLoading === 'function') window.hideGridLoading();
+		if (_loadItemsController === controller) {
+			_loadItemsController = null;
+			if (typeof window.hideGridLoading === 'function') window.hideGridLoading();
+		}
 	}
 }
 

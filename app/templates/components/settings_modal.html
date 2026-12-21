@@ -1,4 +1,4 @@
-<div id="settingsModal"
+<div id="settingsModal" role="dialog" aria-modal="true" aria-label="Settings"
 	class="fixed inset-0 z-[95] flex items-center justify-center bg-zinc-500/30 dark:bg-black/90 backdrop-blur-md hidden opacity-0 transition-opacity duration-200"
 	onclick="if(event.target === this) closeSettingsModal()">
 	<div class="bg-white dark:bg-[#0c0c0e] border-0 sm:border border-zinc-200 dark:border-zinc-800 rounded-none sm:rounded-3xl w-full max-w-2xl h-[100dvh] sm:h-auto sm:max-h-[85dvh] overflow-hidden flex flex-col shadow-2xl transform scale-95 transition-all duration-200 animate-enter"
@@ -10,7 +10,7 @@
 				class="text-xl font-heading font-bold text-zinc-900 dark:text-white tracking-wide flex items-center gap-2">
 				<i data-lucide="settings" class="w-5 h-5 text-indigo-500 dark:text-indigo-400"></i> Settings
 			</h2>
-			<button onclick="closeSettingsModal()"
+			<button type="button" onclick="closeSettingsModal()" aria-label="Close Settings"
 				class="text-zinc-400 hover:text-red-500 dark:hover:text-white transition-colors">
 				<i data-lucide="x" class="w-5 h-5"></i>
 			</button>
@@ -72,9 +72,10 @@
 
 			<div id="settings-tags" class="settings-panel hidden space-y-6">
 				<div class="space-y-4">
-					<div class="flex items-center justify-between">
+					<div class="flex items-center justify-between gap-2">
 						<h3 class="text-sm font-bold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">Manage
 							Tags</h3>
+						<span class="text-[11px] font-medium text-zinc-400 dark:text-zinc-500">Changes apply immediately</span>
 					</div>
 					<div id="settings-tags-container" class="space-y-3">
 					</div>

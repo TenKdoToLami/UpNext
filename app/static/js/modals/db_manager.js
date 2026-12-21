@@ -183,13 +183,6 @@ export async function checkDatabaseSelection(forceRender = false) {
 							<span class="text-xs text-zinc-400 font-mono truncate">${escapeHtml(srv.url)}</span>
 						</div>
 					</button>
-					${canManageRemote ? `
-						<button type="button" data-db-action="remove-remote" data-remote-id="${escapeAttr(srv.id)}" data-remote-label="${escapeAttr(serverLabel)}"
-							class="p-2 mr-2 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
-							title="Unlink Remote Server">
-							<i data-lucide="unlink" class="w-4 h-4"></i>
-						</button>
-					` : ''}
 				</div>`;
 			}
 
@@ -263,8 +256,8 @@ export async function checkDatabaseSelection(forceRender = false) {
 						</span>
 					` : `
 						<button type="button" data-db-action="delete-local" data-db-name="${escapeAttr(db)}"
-							class="p-2 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors opacity-0 group-hover:opacity-100"
-							title="Delete Library">
+							class="p-2 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100"
+							title="Delete Library" aria-label="Delete Library ${escapeAttr(db)}">
 							<i data-lucide="trash-2" class="w-4 h-4"></i>
 						</button>
 						<i data-lucide="chevron-right" class="w-5 h-5 text-zinc-300 dark:text-zinc-700 group-hover:text-indigo-400 group-hover:translate-x-1 transition-all"></i>
@@ -333,6 +326,11 @@ export async function checkDatabaseSelection(forceRender = false) {
 			</label>
 		`;
 
+		const closeBtn = document.getElementById('dbSelectCloseBtn');
+		if (closeBtn) {
+			closeBtn.classList.toggle('hidden', !active && activeSource.type !== 'remote');
+		}
+
 		modal.classList.remove('hidden');
 		void modal.offsetWidth;
 		modal.classList.remove('opacity-0');
@@ -341,6 +339,16 @@ export async function checkDatabaseSelection(forceRender = false) {
 	} catch (e) {
 		console.error('DB Status Check Failed:', e);
 		await loadItems();
+	}
+}
+
+export function closeDbSelectModal() {
+	const modal = document.getElementById('dbSelectModal');
+	if (!modal) return;
+	modal.classList.add('opacity-0');
+	setTimeout(() => modal.classList.add('hidden'), 300);
+	if (!state.items || state.items.length === 0) {
+		loadItems();
 	}
 }
 
@@ -356,7 +364,6 @@ export async function handleDbSelect(dbName, btnElement) {
 		const res = await selectDatabase(dbName);
 		if (res.status === 'success') {
 			await loadItems();
-			window.refreshLibraryUI?.();
 			const modal = document.getElementById('dbSelectModal');
 			modal?.classList.add('opacity-0');
 			setTimeout(() => modal?.classList.add('hidden'), 300);
@@ -423,12 +430,14 @@ export function openRemoteDbModal() {
 	const modal = document.getElementById('remoteDbModal');
 	const urlInput = document.getElementById('remoteDbUrlInput');
 	const nameInput = document.getElementById('remoteDbNameInput');
+	const tokenInput = document.getElementById('remoteDbTokenInput');
 	const verifyPanel = document.getElementById('remoteDbVerifyPanel');
 	const targetWrapper = document.getElementById('remoteDbTargetWrapper');
 	if (!modal) return;
 
 	if (urlInput) urlInput.value = '';
 	if (nameInput) nameInput.value = '';
+	if (tokenInput) tokenInput.value = '';
 	verifyPanel?.classList.add('hidden');
 	targetWrapper?.classList.add('hidden');
 
@@ -463,6 +472,7 @@ function _setCheckBadge(id, ok, okText, failText) {
 
 export async function testRemoteDbConnection() {
 	const url = document.getElementById('remoteDbUrlInput')?.value?.trim() || '';
+	const apiToken = document.getElementById('remoteDbTokenInput')?.value?.trim() || '';
 	if (!url) {
 		showToast('Enter a server URL first.', 'error');
 		return null;
@@ -472,7 +482,7 @@ export async function testRemoteDbConnection() {
 	if (testBtn) testBtn.disabled = true;
 
 	try {
-		const res = await testRemoteDatabase(url);
+		const res = await testRemoteDatabase(url, apiToken || undefined);
 		const panel = document.getElementById('remoteDbVerifyPanel');
 		panel?.classList.remove('hidden');
 
@@ -510,6 +520,9 @@ export async function testRemoteDbConnection() {
 		}
 
 		return res;
+	} catch (e) {
+		showToast(`Verification failed: ${e.message}`, 'error');
+		return null;
 	} finally {
 		if (testBtn) testBtn.disabled = false;
 	}
@@ -518,6 +531,7 @@ export async function testRemoteDbConnection() {
 export async function submitRemoteDb() {
 	const url = document.getElementById('remoteDbUrlInput')?.value?.trim() || '';
 	const name = document.getElementById('remoteDbNameInput')?.value?.trim() || '';
+	const apiToken = document.getElementById('remoteDbTokenInput')?.value?.trim() || '';
 	const targetWrapper = document.getElementById('remoteDbTargetWrapper');
 	const remoteDb = !targetWrapper?.classList.contains('hidden')
 		? document.getElementById('remoteDbTargetSelect')?.value || ''
@@ -536,12 +550,12 @@ export async function submitRemoteDb() {
 			url,
 			name,
 			remote_db: remoteDb || undefined,
+			api_token: apiToken || undefined,
 			connect: true
 		});
 		if (res.status === 'success') {
 			closeRemoteDbModal();
 			await loadItems();
-			window.refreshLibraryUI?.();
 			const modal = document.getElementById('dbSelectModal');
 			modal?.classList.add('opacity-0');
 			setTimeout(() => modal?.classList.add('hidden'), 300);
@@ -555,6 +569,8 @@ export async function submitRemoteDb() {
 		}
 		await testRemoteDbConnection();
 		showToast(res.message || 'Could not connect to remote server', 'error');
+	} catch (e) {
+		showToast(`Connection failed: ${e.message}`, 'error');
 	} finally {
 		if (submitBtn) submitBtn.disabled = false;
 	}
@@ -576,7 +592,6 @@ export async function handleRemoteDbSelect(remoteId, remoteDb, btnElement) {
 		});
 		if (res.status === 'success') {
 			await loadItems();
-			window.refreshLibraryUI?.();
 			const modal = document.getElementById('dbSelectModal');
 			modal?.classList.add('opacity-0');
 			setTimeout(() => modal?.classList.add('hidden'), 300);
@@ -644,6 +659,7 @@ export async function refreshDatabaseSelection(btnElement = null) {
 window.openCreateDbModal = openCreateDbModal;
 window.closeCreateDbModal = closeCreateDbModal;
 window.submitCreateDb = submitCreateDb;
+window.closeDbSelectModal = closeDbSelectModal;
 window.openRemoteDbModal = openRemoteDbModal;
 window.closeRemoteDbModal = closeRemoteDbModal;
 window.testRemoteDbConnection = testRemoteDbConnection;

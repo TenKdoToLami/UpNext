@@ -207,7 +207,7 @@ export function groupItems(items, appState, searchQuery = '') {
 		const trimmedName = String(rawName || '').trim();
 		if (!trimmedName) return;
 
-		const normKey = trimmedName.toLowerCase();
+		const normKey = `${groupType}:${trimmedName.toLowerCase()}`;
 		let entry = groupMap.get(normKey);
 		if (!entry) {
 			entry = {

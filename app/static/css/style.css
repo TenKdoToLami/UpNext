@@ -855,3 +855,13 @@ a {
 	color: #fff;
 	background-color: rgb(99 102 241);
 }
+
+/* Clamp Detail View Prev/Next arrows on 1280px-1616px viewports so they never clip off-screen */
+@media (min-width: 1280px) {
+	#detailNavPrev {
+		left: max(0.5rem, calc(50% - 47.5rem - 3rem));
+	}
+	#detailNavNext {
+		right: max(0.5rem, calc(50% - 47.5rem - 3rem));
+	}
+}

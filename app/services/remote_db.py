@@ -179,13 +179,11 @@ def compute_local_revision(db_path: str, is_memory: bool) -> str:
                     f"{row[0]}\x1f{row[1]}\x1f{row[2]}\x1f{row[3]}\x1f"
                     f"{row[4]}\x1f{row[5]}\x1e".encode("utf-8")
                 )
-    except Exception:
-        hasher.update(b"q:err")
+    except Exception as exc:
+        logger.warning("Failed to compute local DB revision: %s", exc)
+        return f"err:{time.time_ns()}"
 
     return hasher.hexdigest()[:16]
-
-
-_compute_local_revision = compute_local_revision
 
 
 def inspect_local_db_health(app: Flask) -> Dict[str, Any]:
@@ -377,6 +375,7 @@ def validate_and_select_remote_db(
     local_app: Flask,
     proxy_session: Optional[requests.Session] = None,
     probe_fn=None,
+    api_token: Optional[str] = None,
 ) -> Tuple[Optional[Tuple[Dict[str, Any], str]], Optional[Tuple[str, int]]]:
     """
     Probe a remote UpNext server and switch its active DB when requested.
@@ -392,7 +391,14 @@ def validate_and_select_remote_db(
         except ValueError as exc:
             return None, (str(exc), 400)
 
-    probe = active_probe(base_url, local_app, session=proxy_session)
+    def _run_probe():
+        if api_token:
+            return active_probe(
+                base_url, local_app, session=proxy_session, api_token=api_token
+            )
+        return active_probe(base_url, local_app, session=proxy_session)
+
+    probe = _run_probe()
     if not probe.get("reachable"):
         return None, (probe["message"], 502)
     if not probe.get("schemaCompatible"):
@@ -412,9 +418,13 @@ def validate_and_select_remote_db(
     ):
         try:
             sess = proxy_session or requests
+            sel_headers = {}
+            if api_token:
+                sel_headers["Authorization"] = f"Bearer {api_token}"
             sel_resp = sess.post(
                 f"{base_url.rstrip('/')}/api/database/select",
                 json={"db_name": cleaned_db},
+                headers=sel_headers or None,
                 timeout=(3.0, 8.0),
                 allow_redirects=False,
             )
@@ -423,7 +433,7 @@ def validate_and_select_remote_db(
                     "Failed to select target database on remote server",
                     502,
                 )
-            probe = active_probe(base_url, local_app, session=proxy_session)
+            probe = _run_probe()
             if not probe.get("ready"):
                 return None, (probe["message"], 400)
         except Exception as exc:

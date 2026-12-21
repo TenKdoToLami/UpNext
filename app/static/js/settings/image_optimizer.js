@@ -16,6 +16,13 @@ function updateOptimizationProgress(percent, message) {
 	if (pctText) pctText.innerText = `${Math.round(percent)}%`;
 }
 
+function syncOptFormatUI(format) {
+	const qualityContainer = document.getElementById('optQualityContainer');
+	if (qualityContainer) {
+		qualityContainer.classList.toggle('hidden', format === 'image/png');
+	}
+}
+
 /**
  * Opens the image optimization modal and resets its state.
  */
@@ -57,7 +64,8 @@ export function openOptimizationModal() {
 	const formatSelect = document.getElementById('optFormat');
 	if (formatSelect) {
 		formatSelect.value = currentFormat;
-		if (typeof formatSelect.onchange === 'function') formatSelect.onchange();
+		formatSelect.onchange = () => syncOptFormatUI(formatSelect.value);
+		syncOptFormatUI(currentFormat);
 	}
 
 	const qualityInput = document.getElementById('optQuality');
@@ -79,7 +87,7 @@ export function confirmOptimization() {
 	const confirmQ = document.getElementById('confirmQuality');
 	if (confirmW) confirmW.innerText = `${width}px`;
 	if (confirmF) confirmF.innerText = (format.split('/')[1] || format).toUpperCase();
-	if (confirmQ) confirmQ.innerText = `${quality}%`;
+	if (confirmQ) confirmQ.innerText = format === 'image/png' ? 'Lossless' : `${quality}%`;
 
 	document.getElementById('optConfigSection')?.classList.add('hidden');
 	document.getElementById('optConfirmSection')?.classList.remove('hidden');
@@ -119,14 +127,17 @@ export async function runOptimization() {
 		closeBtn.classList.add('opacity-50', 'cursor-not-allowed');
 	}
 
+	let streamFinished = false;
 	const handleSsePayload = (data) => {
 		if (data.error) {
+			streamFinished = true;
 			showToast(data.error, 'error');
 			closeOptimizationModal();
 			return 'stop';
 		}
 
 		if (data.done) {
+			streamFinished = true;
 			document.getElementById('optProgressSection')?.classList.add('hidden');
 			document.getElementById('optResultSection')?.classList.remove('hidden');
 
@@ -207,8 +218,20 @@ export async function runOptimization() {
 				console.warn('Failed to parse trailing SSE event:', e);
 			}
 		}
+
+		if (!streamFinished) {
+			if (closeBtn) {
+				closeBtn.disabled = false;
+				closeBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+			}
+			showToast('Optimization stream closed unexpectedly before completion.', 'error');
+		}
 	} catch (e) {
 		console.error('Optimization failed', e);
+		if (closeBtn) {
+			closeBtn.disabled = false;
+			closeBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+		}
 		showToast(`Optimization failed: ${e.message}`, 'error');
 		closeOptimizationModal();
 	}

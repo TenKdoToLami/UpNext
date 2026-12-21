@@ -14,7 +14,11 @@ export const calendarState = {
 	selectedDay: null,
 	selectedMediaItem: null,
 	searchTimeout: null,
-	currentEditingId: null
+	currentEditingId: null,
+	currentEditingTracked: true,
+	upcomingOffset: 0,
+	upcomingHasMore: true,
+	upcomingLoading: false
 };
 
 /**
@@ -199,6 +203,8 @@ export async function loadReleasesForMonth() {
 	return calendarState.releases;
 }
 
+const UPCOMING_PAGE_SIZE = 50;
+
 /**
  * Loads upcoming releases starting from today (and tracked overdue releases).
  * @returns {Promise<Array>}
@@ -207,20 +213,65 @@ export async function loadUpcomingReleases() {
 	if (_upcomingFetchController) _upcomingFetchController.abort();
 	const controller = new AbortController();
 	_upcomingFetchController = controller;
+	calendarState.upcomingOffset = 0;
+	calendarState.upcomingHasMore = true;
+	calendarState.upcomingLoading = true;
 
 	try {
-		const response = await fetch(`/api/releases/upcoming?limit=50&t=${Date.now()}`, {
+		const response = await fetch(`/api/releases/upcoming?limit=${UPCOMING_PAGE_SIZE}&offset=0&t=${Date.now()}`, {
 			signal: controller.signal
 		});
 		if (_upcomingFetchController !== controller) return calendarState.releases;
-		calendarState.releases = response.ok ? await response.json() : [];
+		const rows = response.ok ? await response.json() : [];
+		calendarState.releases = Array.isArray(rows) ? rows : [];
+		// Backend returns overdue items plus up to UPCOMING_PAGE_SIZE future items
+		calendarState.upcomingOffset = UPCOMING_PAGE_SIZE;
+		calendarState.upcomingHasMore = calendarState.releases.length >= UPCOMING_PAGE_SIZE;
 	} catch (error) {
 		if (error.name === 'AbortError') return calendarState.releases;
 		console.error('Failed to load upcoming releases:', error);
 		calendarState.releases = [];
+		calendarState.upcomingHasMore = false;
 	} finally {
-		if (_upcomingFetchController === controller) _upcomingFetchController = null;
+		if (_upcomingFetchController === controller) {
+			_upcomingFetchController = null;
+			calendarState.upcomingLoading = false;
+		}
 	}
 
 	return calendarState.releases;
+}
+
+/**
+ * Fetches the next page of future upcoming releases for infinite horizontal scroll.
+ * @returns {Promise<boolean>} True if new releases were appended.
+ */
+export async function loadMoreUpcomingReleases() {
+	if (!calendarState.upcomingHasMore || calendarState.upcomingLoading) return false;
+	calendarState.upcomingLoading = true;
+	const offset = calendarState.upcomingOffset;
+
+	try {
+		const response = await fetch(`/api/releases/upcoming?limit=${UPCOMING_PAGE_SIZE}&offset=${offset}&t=${Date.now()}`);
+		if (!response.ok) {
+			calendarState.upcomingHasMore = false;
+			return false;
+		}
+		const more = await response.json();
+		if (!Array.isArray(more) || more.length === 0) {
+			calendarState.upcomingHasMore = false;
+			return false;
+		}
+		const existingIds = new Set(calendarState.releases.map((r) => String(r.id)));
+		const fresh = more.filter((r) => !existingIds.has(String(r.id)));
+		calendarState.releases = [...calendarState.releases, ...fresh];
+		calendarState.upcomingOffset += more.length;
+		calendarState.upcomingHasMore = more.length >= UPCOMING_PAGE_SIZE;
+		return fresh.length > 0;
+	} catch (error) {
+		console.error('Failed to load more upcoming releases:', error);
+		return false;
+	} finally {
+		calendarState.upcomingLoading = false;
+	}
 }

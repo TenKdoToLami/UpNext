@@ -12,8 +12,11 @@ import {
 	getTypeTheme,
 	formatDateString,
 	formatCalendarDisplayDate as formatDisplayDate,
-	getReleasesForDate
+	getReleasesForDate,
+	loadMoreUpcomingReleases
 } from './calendar_state.js';
+
+let _upcomingObserver = null;
 
 /**
  * Renders the month/year picker month selection grid.
@@ -317,7 +320,7 @@ export function renderUpcomingView() {
 
 		const firstFutureIndex = sortedReleases.findIndex((r) => {
 			const rDate = parseLocalDate(r.date);
-			return rDate && rDate > todayDate;
+			return rDate && rDate >= todayDate;
 		});
 
 		let html = '';
@@ -380,6 +383,25 @@ export function renderUpcomingView() {
 			});
 		}
 		safeCreateIcons(list);
+
+		if (_upcomingObserver) {
+			_upcomingObserver.disconnect();
+			_upcomingObserver = null;
+		}
+		const endTrigger = document.getElementById('upcomingEndTrigger');
+		if (endTrigger && calendarState.upcomingHasMore && typeof IntersectionObserver !== 'undefined') {
+			_upcomingObserver = new IntersectionObserver(async (entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) {
+					const scrollLeft = list.scrollLeft;
+					const appended = await loadMoreUpcomingReleases();
+					if (appended) {
+						renderUpcomingView();
+						list.scrollLeft = scrollLeft;
+					}
+				}
+			}, { root: list, rootMargin: '200px' });
+			_upcomingObserver.observe(endTrigger);
+		}
 	} catch (e) {
 		console.error('Critical error in renderUpcomingView:', e);
 		list.innerHTML = '<div class="p-10 text-zinc-500 text-center font-medium">Unable to load upcoming releases. Please try again.</div>';

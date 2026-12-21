@@ -5,7 +5,7 @@
 
 import { state } from '../state.js';
 import {
-	TYPE_COLOR_MAP, TYPE_HEX_COLORS, STATUS_HEX_COLORS, RATING_HEX_COLORS, MEDIA_TYPES,
+	TYPE_HEX_COLORS, STATUS_HEX_COLORS, RATING_HEX_COLORS, MEDIA_TYPES,
 	ICON_MAP, STATUS_ICON_MAP, RATING_LABELS
 } from '../constants.js';
 import { escapeHtml, safeCreateIcons } from '../dom_utils.js';
@@ -680,16 +680,7 @@ export function renderMediaGrowthChart(stats, activeMediaTypes) {
 		});
 	});
 
-	let displayDates = [...sortedDates];
-	if (mediaGrowthMode === 'separate' && displayDates.length > 10) {
-		const lastIdx = displayDates.length - 1;
-		const keepIdx = (_, i) => i % 2 === 0 || i === lastIdx;
-		displayDates = displayDates.filter(keepIdx);
-		MEDIA_TYPES.forEach((type) => {
-			typeData[type].cumulative = typeData[type].cumulative.filter(keepIdx);
-		});
-	}
-
+	const displayDates = [...sortedDates];
 	const isLine = mediaGrowthChartType === 'line';
 	const datasets = MEDIA_TYPES.map((type) => {
 		const color = getTypeColorHex(type);
@@ -832,16 +823,7 @@ export function renderConsumptionGrowthChart(stats, activeMediaTypes) {
 		});
 	});
 
-	let displayDates = [...sortedDates];
-	if (consumptionGrowthMode === 'separate' && displayDates.length > 10) {
-		const lastIdx = displayDates.length - 1;
-		const keepIdx = (_, i) => i % 2 === 0 || i === lastIdx;
-		displayDates = displayDates.filter(keepIdx);
-		MEDIA_TYPES.forEach((type) => {
-			typeData[type].cumulative = typeData[type].cumulative.filter(keepIdx);
-		});
-	}
-
+	const displayDates = [...sortedDates];
 	const isDark = document.documentElement.classList.contains('dark');
 	const isLine = chartType === 'line';
 	const datasets = MEDIA_TYPES.map((type) => {
@@ -893,16 +875,7 @@ export function renderConsumptionSpreadChart(stats) {
 	const consumedData = state.statsStrictTrackingSpread ? stats.consumedByTypeStrict : stats.consumedByType;
 	const labels = Object.keys(consumedData).sort();
 	const data = labels.map((l) => consumedData[l]);
-	const isDark = document.documentElement.classList.contains('dark');
-	const colors = labels.map((l) => {
-		const base = TYPE_COLOR_MAP[l] || '';
-		if (base.includes('violet')) return isDark ? '#8b5cf6' : '#7c3aed';
-		if (base.includes('pink')) return isDark ? '#ec4899' : '#db2777';
-		if (base.includes('blue')) return isDark ? '#3b82f6' : '#2563eb';
-		if (base.includes('red')) return isDark ? '#ef4444' : '#dc2626';
-		if (base.includes('amber')) return isDark ? '#f59e0b' : '#d97706';
-		return '#71717a';
-	});
+	const colors = labels.map((l) => getTypeColorHex(l));
 
 	chartInstances.consumptionSpreadContainer = new Chart(ctx, {
 		type: chartType,

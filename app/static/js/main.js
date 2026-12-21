@@ -17,11 +17,11 @@ import { filterAndSortItems, getEnabledTypes, getEnabledStatuses, extractFilterP
 import { escapeHtml, escapeAttr, sanitizeUrl, safeCreateIcons, toggleExpand, debounce, getRandomPastelHex } from './dom_utils.js';
 import {
 	openModal, closeModal, nextStep, prevStep, jumpToStep,
-	populateAutocomplete, addSpecificLink, addLink, removeLink, updateLink, pasteLink,
-	removeAuthor, addChild, removeChildIdx, updateChild, updateChildRating, renderChildren,
-	removeAltTitle, checkEnterKey, renderDetailView, updateDetailTruncation, updateRatingVisuals,
-	renderAbbrTags, removeAbbreviation, toggleAutoAbbrevs, generateAbbreviation, renderLinks,
-	renderGenericTags, removeTag, incrementRereadCount, decrementRereadCount,
+	populateAutocomplete, addSpecificLink, addLink,
+	addChild, removeChildIdx, updateChild, updateChildRating, renderChildren,
+	checkEnterKey, renderDetailView, updateDetailTruncation, updateRatingVisuals,
+	renderAbbrTags, toggleAutoAbbrevs, generateAbbreviation, renderLinks,
+	renderGenericTags, incrementRereadCount, decrementRereadCount,
 	toggleChildDetails, incrementChildField, decrementChildField,
 	toggleTotalsOverride, updateTotalsUIForType,
 	updateModalTags, renderAltTitles, syncTotalsToChild,
@@ -36,14 +36,11 @@ import {
 	toggleExportTypeFilter, toggleExportStatusFilter, toggleExportRatingFilter
 } from './export_utils.js';
 import {
-	openSettingsModal, closeSettingsModal, saveSettingsAndClose,
-	switchSettingsTab, toggleFeature, toggleHiddenField,
-	toggleGroupCollapse, toggleMediaType, toggleStatus, toggleAutoLaunchSetting,
-	toggleOpenWindowOnStart, setTrayClickAction, setCloseBehavior, toggleDormantMode,
+	closeSettingsModal,
 	saveTagColor, saveTagDesc, addNewTagHandler, renameTagHandler, deleteTagHandler,
-	saveTmdbApiKey, dismissUpdateWarning
+	dismissUpdateWarning
 } from './settings_logic.js';
-import { openExternalSearchModal, closeExternalSearchModal } from './external_search.js';
+import { closeExternalSearchModal } from './external_search.js';
 import './modals/info_modal.js';
 import './modals/update_guide.js';
 import { checkDatabaseSelection } from './modals/db_manager.js';
@@ -197,7 +194,6 @@ window.saveTagDesc = saveTagDesc;
 window.addNewTagHandler = addNewTagHandler;
 window.renameTagHandler = renameTagHandler;
 window.deleteTagHandler = deleteTagHandler;
-window.saveTmdbApiKey = saveTmdbApiKey;
 window.upnextHandleBack = () => closeTopmostModal(document.activeElement);
 
 window.openUpdateGuideWithState = () => {
@@ -313,10 +309,16 @@ window.closeBackupModal = () => {
 	setTimeout(() => modal.classList.add('hidden'), 300);
 };
 
+let _backupFetchController = null;
+
 window.loadBackupsForDb = async (dbName) => {
 	const container = document.getElementById('backupListContainer');
 	const countEl = document.getElementById('backupCount');
 	if (!container) return;
+
+	if (_backupFetchController) _backupFetchController.abort();
+	const controller = new AbortController();
+	_backupFetchController = controller;
 
 	container.innerHTML = `
 		<div class="py-8 text-center text-zinc-400 text-sm">
@@ -327,7 +329,8 @@ window.loadBackupsForDb = async (dbName) => {
 	safeCreateIcons(container);
 
 	try {
-		const result = await getBackups(dbName);
+		const result = await getBackups(dbName, controller.signal);
+		if (_backupFetchController !== controller || result.status === 'aborted') return;
 		const backups = result.backups || [];
 
 		if (countEl) countEl.textContent = `${backups.length} backup${backups.length !== 1 ? 's' : ''}`;
@@ -419,7 +422,6 @@ window.restoreBackupConfirm = (backupPath, dbName) => {
 				if (result.status === 'success') {
 					showToast('Backup restored successfully. Reloading library...', 'success');
 					await loadItems();
-					window.refreshLibraryUI();
 				} else {
 					showToast(`Restore failed: ${result.message}`, 'error');
 				}
@@ -914,7 +916,8 @@ window.smartFilter = (e, key, val) => {
 	if (!isQuoted && val.includes(' ')) term = `"${val}"`;
 
 	const newFilter = `${key}=${term}`;
-	if (!input.value.includes(newFilter)) {
+	const existingTokens = extractFilterPrefixes(input.value).map((t) => t.toLowerCase());
+	if (!existingTokens.includes(newFilter.toLowerCase())) {
 		input.value = `${input.value} ${newFilter}`.trim();
 		renderGrid();
 	}
@@ -927,28 +930,6 @@ window.clearSearch = () => {
 	const mobileInput = document.getElementById('mobileSearchInput');
 	if (mobileInput) mobileInput.value = '';
 	renderGrid();
-};
-
-// =============================================================================
-// IMAGE PREVIEW
-// =============================================================================
-
-window.previewImage = (input) => {
-	if (!input?.files?.[0]) return;
-	const file = input.files[0];
-	const reader = new FileReader();
-	reader.onload = (e) => {
-		const img = document.getElementById('previewImg');
-		if (img) {
-			delete img.dataset.externalUrl;
-			img.src = e.target.result;
-			img.classList.remove('hidden');
-		}
-		document.getElementById('previewPlaceholder')?.classList.add('hidden');
-		const nameEl = document.getElementById('currentCoverName');
-		if (nameEl) nameEl.innerText = file.name;
-	};
-	reader.readAsDataURL(file);
 };
 
 // =============================================================================
@@ -1122,7 +1103,6 @@ window.saveEntry = async () => {
 		state.isDirty = false;
 		closeModal();
 		await loadItems();
-		window.refreshLibraryUI();
 
 		const actionMsg = wasEditMode
 			? 'Item updated successfully.'
@@ -1242,7 +1222,8 @@ window.scrollDetailContent = (direction, largeStep = false, instant = false) => 
 	const detailContent = document.getElementById('detailContent');
 	if (!detailContent) return;
 
-	const scrollablePanel = detailContent.querySelector('.overflow-y-auto') || detailContent;
+	const desktopPane = window.innerWidth >= 1024 ? document.getElementById('detailScrollPane') : null;
+	const scrollablePanel = desktopPane || detailContent.querySelector('[class*="overflow-y-auto"]') || detailContent;
 	const scrollAmount = largeStep ? 200 : (instant ? 25 : 50);
 	scrollablePanel.scrollBy({
 		top: direction * scrollAmount,
@@ -1272,7 +1253,6 @@ window.deleteFromDetail = async (id) => {
 	if (deleted) {
 		window.closeDetail();
 		await loadItems();
-		window.refreshLibraryUI();
 		if (coverUrl) {
 			showRichToast({
 				title: `Deleted '${title}'`,
@@ -1562,15 +1542,8 @@ async function initApp() {
 			return;
 		}
 
-		const blockingModals = [
-			'modal', 'detailModal', 'infoModal', 'statsModal',
-			'exportModal', 'settingsModal', 'calendarModal', 'externalSearchModal',
-			'backupModal', 'createDbModal', 'optimizationModal', 'updateGuideModal'
-		];
-		const isAnyModalOpen = blockingModals.some((id) => {
-			const el = document.getElementById(id);
-			return el && !el.classList.contains('hidden');
-		});
+		const blockingModals = [...CLOSABLE_OVERLAY_IDS, 'dbSelectModal'];
+		const isAnyModalOpen = blockingModals.some(isElementVisible);
 
 		const detailModal = document.getElementById('detailModal');
 		const isDetailModalOpen = detailModal && !detailModal.classList.contains('hidden');
@@ -1578,24 +1551,25 @@ async function initApp() {
 		const isEditable = targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT' || e.target.isContentEditable;
 		if (isDetailModalOpen && !isEditable) {
 			const isCtrl = e.ctrlKey || e.metaKey;
+			const hasModifier = isCtrl || e.altKey;
 			const key = e.key.toLowerCase();
 
-			if (e.key === 'ArrowLeft' || key === 'a') {
+			if (!hasModifier && (e.key === 'ArrowLeft' || key === 'a')) {
 				e.preventDefault();
 				window.navigateDetail(-1);
 				return;
 			}
-			if (e.key === 'ArrowRight' || key === 'd') {
+			if (!hasModifier && (e.key === 'ArrowRight' || key === 'd')) {
 				e.preventDefault();
 				window.navigateDetail(1);
 				return;
 			}
-			if (key === 'w' || e.key === 'ArrowUp') {
+			if ((!hasModifier && key === 'w') || (!e.altKey && e.key === 'ArrowUp')) {
 				e.preventDefault();
 				window.scrollDetailContent(-1, isCtrl, e.repeat);
 				return;
 			}
-			if (key === 's' || e.key === 'ArrowDown') {
+			if ((!hasModifier && key === 's') || (!e.altKey && e.key === 'ArrowDown')) {
 				e.preventDefault();
 				window.scrollDetailContent(1, isCtrl, e.repeat);
 				return;
@@ -1605,8 +1579,8 @@ async function initApp() {
 		if (isEditable) return;
 
 		if (isAnyModalOpen) {
-			const extSearch = document.getElementById('externalSearchModal');
-			if (!extSearch || extSearch.classList.contains('hidden')) {
+			const wizardOpen = isElementVisible('modal') && !isElementVisible('externalSearchModal');
+			if (wizardOpen) {
 				const isCtrl = e.ctrlKey || e.metaKey;
 				const key = e.key.toLowerCase();
 				if (isCtrl && (key === 'd' || key === 'arrowright' || key === 'a' || key === 'arrowleft')) {
@@ -1646,11 +1620,11 @@ async function initApp() {
 
 		const scrollBehavior = e.repeat ? 'auto' : 'smooth';
 		const scrollAmount = isCtrl ? 200 : (e.repeat ? 25 : 50);
-		if (key === 'w' || e.key === 'ArrowUp') {
+		if ((!hasModifier && key === 'w') || (!e.altKey && e.key === 'ArrowUp')) {
 			e.preventDefault();
 			window.scrollBy({ top: -scrollAmount, behavior: scrollBehavior });
 		}
-		if (key === 's' || e.key === 'ArrowDown') {
+		if ((!hasModifier && key === 's') || (!e.altKey && e.key === 'ArrowDown')) {
 			e.preventDefault();
 			window.scrollBy({ top: scrollAmount, behavior: scrollBehavior });
 		}
