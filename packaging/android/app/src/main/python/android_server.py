@@ -58,9 +58,14 @@ def start_server(data_dir: str) -> str:
 
         host = "127.0.0.1"
         port = find_available_port(host)
-        _, server_ref = start_flask_server_thread(create_app, host, port)
+        server_thread, server_ref = start_flask_server_thread(create_app, host, port)
 
-        if not wait_for_server(host, port, timeout=15.0):
+        if not wait_for_server(
+            host,
+            port,
+            timeout=15.0,
+            failed_event=getattr(server_thread, "failed_event", None),
+        ):
             raise RuntimeError("Local UpNext backend failed to start within 15 seconds")
 
         _SERVER_REF = server_ref

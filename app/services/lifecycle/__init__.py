@@ -74,9 +74,11 @@ def run_application_stack(
         logger.info("Exiting - another instance is already running")
         sys.exit(0)
 
-    _server_thread, server_ref = start_flask_server_thread(create_app_func, host, port)
+    server_thread, server_ref = start_flask_server_thread(create_app_func, host, port)
 
-    if not wait_for_server(host, port):
+    if not wait_for_server(
+        host, port, failed_event=getattr(server_thread, "failed_event", None)
+    ):
         logger.error("Server failed to start within timeout. Aborting launch.")
         sys.exit(1)
 

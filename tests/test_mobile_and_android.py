@@ -272,3 +272,39 @@ def test_ipc_lock_file_lifecycle_and_gui_download_validation(tmp_path, monkeypat
         api.download_file("file:///etc/passwd", "out.json")
         == "ERROR: Invalid download URL"
     )
+
+
+def test_waitress_server_thread_starts_serves_and_shuts_down(tmp_path):
+    """start_flask_server_thread should boot Waitress cleanly on an ephemeral port and serve requests."""
+    import urllib.request
+
+    from app.config import find_available_port
+    from app.services.lifecycle.server import start_flask_server_thread, wait_for_server
+    from app.services.lifecycle.shutdown import shutdown_runtime_resources
+
+    data_dir = tmp_path / "waitress_data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    port = find_available_port("127.0.0.1")
+
+    def _make_app():
+        return create_app({"TESTING": True, "DATA_DIR": str(data_dir)})
+
+    thread, server_ref = start_flask_server_thread(_make_app, "127.0.0.1", port)
+    try:
+        ready = wait_for_server(
+            "127.0.0.1",
+            port,
+            timeout=5.0,
+            failed_event=getattr(thread, "failed_event", None),
+        )
+        assert ready is True
+        assert server_ref[0] is not None
+
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{port}/api/database/handshake", timeout=3
+        ) as resp:
+            assert resp.status == 200
+            body = json.loads(resp.read().decode("utf-8"))
+            assert body["service"] == "UpNext"
+    finally:
+        shutdown_runtime_resources(server=server_ref[0])

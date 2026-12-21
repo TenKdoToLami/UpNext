@@ -73,7 +73,6 @@ def start_flask_server_thread(
                 port=port,
                 threads=8,
                 channel_timeout=60,
-                _quiet=True,
             )
             adapter = _WaitressServerAdapter(raw_server, app)
             server_ref[0] = adapter
