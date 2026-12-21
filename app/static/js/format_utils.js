@@ -109,10 +109,13 @@ export function renderTechStatsBar(item, isFieldVisibleFn) {
 		badges.push(`<span class="${badgeCls}"><i data-lucide="type" class="w-3.5 h-3.5 text-blue-400"></i> ${escapeHtml(Number(item.wordCount).toLocaleString())} words</span>`);
 	}
 	if (item.avgDurationMinutes) {
-		const totalMins = item.episodeCount ? item.episodeCount * item.avgDurationMinutes : item.avgDurationMinutes;
-		const durStr = item.episodeCount
+		const isEpisodic = ['Anime', 'Series', 'Podcast'].includes(item.type);
+		const totalMins = isEpisodic && item.episodeCount
+			? item.episodeCount * item.avgDurationMinutes
+			: item.avgDurationMinutes;
+		const durStr = isEpisodic && item.episodeCount
 			? `${item.avgDurationMinutes}m/ep (${formatDuration(totalMins)})`
-			: formatDuration(item.avgDurationMinutes);
+			: formatDuration(totalMins);
 		badges.push(`<span class="${badgeCls}"><i data-lucide="clock" class="w-3.5 h-3.5 text-amber-400"></i> ${escapeHtml(durStr)}</span>`);
 	}
 

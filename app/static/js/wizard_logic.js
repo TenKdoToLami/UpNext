@@ -37,11 +37,18 @@ export {
 // DUPLICATE CHECK
 // =============================================================================
 
+let duplicateCheckController = null;
+
 async function checkDuplicateImpl() {
 	const title = document.getElementById('title')?.value?.trim();
 	const type = document.getElementById('type')?.value;
 	const warningEl = document.getElementById('duplicateWarning');
 	const warningText = document.getElementById('duplicateWarningText');
+
+	if (duplicateCheckController) {
+		duplicateCheckController.abort();
+		duplicateCheckController = null;
+	}
 
 	if (!title || !type || !warningEl || !warningText) {
 		if (warningEl) warningEl.classList.add('hidden');
@@ -49,12 +56,18 @@ async function checkDuplicateImpl() {
 	}
 
 	const currentId = document.getElementById('itemId')?.value;
+	const controller = new AbortController();
+	duplicateCheckController = controller;
 
 	try {
 		const params = new URLSearchParams({ title, type });
 		if (currentId) params.append('exclude_id', currentId);
 
-		const res = await fetch(`/api/items/check?${params}`);
+		const res = await fetch(`/api/items/check?${params}`, { signal: controller.signal });
+		if (!res.ok) {
+			warningEl.classList.add('hidden');
+			return;
+		}
 		const data = await res.json();
 
 		if (data.exists && data.item) {
@@ -64,8 +77,13 @@ async function checkDuplicateImpl() {
 			warningEl.classList.add('hidden');
 		}
 	} catch (e) {
+		if (e.name === 'AbortError') return;
 		console.warn('Duplicate check failed:', e);
 		warningEl.classList.add('hidden');
+	} finally {
+		if (duplicateCheckController === controller) {
+			duplicateCheckController = null;
+		}
 	}
 }
 
@@ -227,7 +245,7 @@ export function getSkippedSteps() {
 	if (!isFieldVisible('external_links')) skipped.push(6);
 	if (status === 'Planning' || status === 'Completed' || !isFieldVisible('progress')) skipped.push(7);
 
-	const reviewFields = ['rating', 'review', 'reread_count', 'completed_at'];
+	const reviewFields = ['rating', 'review', 'reread_count', 'started_at', 'completed_at'];
 	if (status === 'Planning' || !reviewFields.some((f) => isFieldVisible(f))) skipped.push(8);
 	if (!isFieldVisible('notes')) skipped.push(9);
 
@@ -440,10 +458,10 @@ export function validateStep(step) {
 // =============================================================================
 
 export function updateWizardUI() {
-	const type = document.getElementById('type')?.value || '';
 	const seriesWrapper = document.getElementById('seriesWrapper');
 	if (seriesWrapper) {
-		seriesWrapper.style.display = ['Book', 'Movie'].includes(type) ? 'block' : 'none';
+		seriesWrapper.style.display = '';
+		seriesWrapper.classList.toggle('hidden', !isFieldVisible('series'));
 	}
 
 	if (window.updateTotalsUIForType) window.updateTotalsUIForType();
@@ -508,12 +526,19 @@ export function selectStatus(s) {
 		if (startedAtInput && !startedAtInput.value) {
 			startedAtInput.value = formatLocalIsoDate(new Date());
 		}
+		safeVal('rating', 0);
+		window.updateRatingVisuals?.(0);
 	}
 
 	if (s === 'Completed' && !state.isEditMode) {
 		const completedAtInput = document.getElementById('completedAt');
 		if (completedAtInput && !completedAtInput.value) {
 			completedAtInput.value = formatLocalIsoDate(new Date());
+		}
+		const ratingEl = document.getElementById('rating');
+		if (ratingEl && parseInt(ratingEl.value, 10) === 0) {
+			safeVal('rating', 2);
+			window.updateRatingVisuals?.(2);
 		}
 	}
 
@@ -568,6 +593,10 @@ export function initWizard() {
 	}
 	const nav = document.getElementById('editSidebarNav');
 	if (nav) nav.innerHTML = '';
+	const mobileNav = document.getElementById('editMobileNav');
+	if (mobileNav) mobileNav.classList.add('hidden');
+	const mobileNavLinks = document.getElementById('editMobileNavLinks');
+	if (mobileNavLinks) mobileNavLinks.innerHTML = '';
 
 	renderTypeSelection();
 	renderStatusSelection();
@@ -690,11 +719,12 @@ export function resetWizardFields(startStep = 1) {
 	}
 
 	if (startStep <= 4) {
-		safeVal('coverUrl', '');
-		safeHtml('coverPreview', '<div class="text-zinc-500 font-medium">No Image Selected</div>');
 		safeVal('coverImage', '');
 		const prevImg = document.getElementById('previewImg');
 		if (prevImg) {
+			if (prevImg.src?.startsWith('blob:')) {
+				URL.revokeObjectURL(prevImg.src);
+			}
 			delete prevImg.dataset.externalUrl;
 			prevImg.removeAttribute('src');
 			prevImg.classList.add('hidden');
@@ -752,6 +782,7 @@ export function resetWizardFields(startStep = 1) {
 	if (startStep <= 12) {
 		safeCheck('addToCalendar', false);
 		safeVal('calDate', '');
+		safeVal('calTime', '');
 		safeVal('calContent', '');
 		safeCheck('calRecurring', false);
 		safeVal('calFreq', 'weekly');

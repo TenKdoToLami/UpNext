@@ -93,23 +93,28 @@ html.dark ::-webkit-scrollbar-thumb {
 	--col-completed: #34d399;
 }
 
-.media-Anime {
+.media-Anime,
+.media-anime {
 	--theme-col: var(--col-anime);
 }
 
-.media-Manga {
+.media-Manga,
+.media-manga {
 	--theme-col: var(--col-manga);
 }
 
-.media-Book {
+.media-Book,
+.media-book {
 	--theme-col: var(--col-book);
 }
 
-.media-Movie {
+.media-Movie,
+.media-movie {
 	--theme-col: var(--col-movie);
 }
 
-.media-Series {
+.media-Series,
+.media-series {
 	--theme-col: var(--col-series);
 }
 
@@ -695,4 +700,158 @@ a {
 	.wizard-status-card {
 		border-radius: 1rem;
 	}
+}
+
+/* Dense 6-9 type selection grid so all 9 media types fit cleanly without clipping */
+.wizard-type-grid--dense {
+	gap: clamp(0.45rem, 1.5vw, 0.75rem);
+}
+
+.wizard-type-grid--dense .wizard-type-card {
+	min-height: 5.75rem;
+	padding: clamp(0.45rem, 4cqi, 0.75rem);
+	gap: clamp(0.3rem, 3.5cqi, 0.5rem);
+	border-radius: 1.25rem;
+}
+
+.wizard-type-grid--dense .wizard-card-icon-wrap {
+	padding: clamp(0.4rem, 4cqi, 0.625rem);
+}
+
+.wizard-type-grid--dense .wizard-type-icon {
+	width: clamp(1.25rem, 15cqi, 1.85rem);
+	height: clamp(1.25rem, 15cqi, 1.85rem);
+}
+
+.wizard-type-grid--dense .wizard-type-label {
+	font-size: clamp(0.6rem, 8.5cqi, 0.78rem);
+}
+
+@media (min-width: 640px) {
+	.wizard-type-grid--dense .wizard-type-card {
+		min-height: 8.25rem;
+	}
+}
+
+/* ==========================================================================
+   Offline Utility Bridge (ensures newer optional-type & mobile classes work
+   without requiring a Node/Tailwind rebuild)
+   ========================================================================== */
+
+.min-h-\[46px\] {
+	min-height: 46px;
+}
+
+.w-4\.5 {
+	width: 1.125rem;
+}
+
+.h-4\.5 {
+	height: 1.125rem;
+}
+
+.grid-cols-\[100px_1fr\] {
+	grid-template-columns: 100px 1fr;
+}
+
+.slide-in-bottom {
+	animation: slideInBottom 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes slideInBottom {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+/* Optional media type utilities (Game/emerald, Visual Novel/cyan, Board Game/orange, Podcast/indigo) */
+.bg-cyan-100 { background-color: rgb(207 250 254); }
+.bg-orange-100 { background-color: rgb(255 237 213); }
+.bg-emerald-100 { background-color: rgb(209 250 229); }
+.bg-indigo-100 { background-color: rgb(224 231 255); }
+.bg-cyan-600 { background-color: rgb(8 145 178); }
+.bg-orange-600 { background-color: rgb(234 88 12); }
+
+.text-cyan-700 { color: rgb(14 116 144); }
+.text-orange-700 { color: rgb(194 65 12); }
+.text-cyan-600 { color: rgb(8 145 178); }
+.text-orange-600 { color: rgb(234 88 12); }
+.text-cyan-500 { color: rgb(6 182 212); }
+.text-orange-500 { color: rgb(249 115 22); }
+.text-cyan-400 { color: rgb(34 211 238); }
+.text-orange-400 { color: rgb(251 146 60); }
+
+.border-cyan-200 { border-color: rgb(165 243 252); }
+.border-cyan-300 { border-color: rgb(103 232 249); }
+.border-cyan-400 { border-color: rgb(34 211 238); }
+.border-orange-200 { border-color: rgb(254 215 170); }
+.border-orange-300 { border-color: rgb(253 186 116); }
+.border-orange-400 { border-color: rgb(251 146 60); }
+.ring-cyan-500 { --tw-ring-color: rgb(6 182 212); }
+.ring-orange-500 { --tw-ring-color: rgb(249 115 22); }
+.ring-emerald-500 { --tw-ring-color: rgb(16 185 129); }
+
+.hover\:bg-emerald-200:hover { background-color: rgb(167 243 208); }
+.hover\:bg-cyan-200:hover { background-color: rgb(165 243 252); }
+.hover\:bg-orange-200:hover { background-color: rgb(254 215 170); }
+.hover\:bg-indigo-200:hover { background-color: rgb(199 210 254); }
+
+.from-cyan-500\/10 { --tw-gradient-from: rgb(6 182 212 / 0.1) var(--tw-gradient-from-position); --tw-gradient-to: rgb(6 182 212 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+.from-orange-500\/10 { --tw-gradient-from: rgb(249 115 22 / 0.1) var(--tw-gradient-from-position); --tw-gradient-to: rgb(249 115 22 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+.from-cyan-500\/80 { --tw-gradient-from: rgb(6 182 212 / 0.8) var(--tw-gradient-from-position); --tw-gradient-to: rgb(6 182 212 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+.from-orange-500\/80 { --tw-gradient-from: rgb(249 115 22 / 0.8) var(--tw-gradient-from-position); --tw-gradient-to: rgb(249 115 22 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+.from-indigo-500\/80 { --tw-gradient-from: rgb(99 102 241 / 0.8) var(--tw-gradient-from-position); --tw-gradient-to: rgb(99 102 241 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+.via-cyan-500\/20 { --tw-gradient-to: rgb(6 182 212 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), rgb(6 182 212 / 0.2) var(--tw-gradient-via-position), var(--tw-gradient-to); }
+.via-orange-500\/20 { --tw-gradient-to: rgb(249 115 22 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), rgb(249 115 22 / 0.2) var(--tw-gradient-via-position), var(--tw-gradient-to); }
+.via-indigo-500\/20 { --tw-gradient-to: rgb(99 102 241 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), rgb(99 102 241 / 0.2) var(--tw-gradient-via-position), var(--tw-gradient-to); }
+
+.dark .dark\:bg-cyan-500\/10 { background-color: rgb(6 182 212 / 0.1); }
+.dark .dark\:bg-orange-500\/10 { background-color: rgb(249 115 22 / 0.1); }
+.dark .dark\:hover\:bg-cyan-500\/20:hover { background-color: rgb(6 182 212 / 0.2); }
+.dark .dark\:hover\:bg-orange-500\/20:hover { background-color: rgb(249 115 22 / 0.2); }
+.dark .dark\:border-cyan-500\/20 { border-color: rgb(6 182 212 / 0.2); }
+.dark .dark\:border-cyan-500\/30 { border-color: rgb(6 182 212 / 0.3); }
+.dark .dark\:border-orange-500\/20 { border-color: rgb(249 115 22 / 0.2); }
+.dark .dark\:border-orange-500\/30 { border-color: rgb(249 115 22 / 0.3); }
+.dark .dark\:text-cyan-100 { color: rgb(207 250 254); }
+.dark .dark\:text-cyan-300 { color: rgb(103 232 249); }
+.dark .dark\:text-cyan-400 { color: rgb(34 211 238); }
+.dark .dark\:text-cyan-600 { color: rgb(8 145 178); }
+.dark .dark\:text-orange-100 { color: rgb(255 237 213); }
+.dark .dark\:text-orange-300 { color: rgb(253 186 116); }
+.dark .dark\:text-orange-400 { color: rgb(251 146 60); }
+.dark .dark\:text-orange-600 { color: rgb(234 88 12); }
+
+.\[\&\.is-expanded\]\:ring-cyan-500\/50.is-expanded { --tw-ring-color: rgb(6 182 212 / 0.5); }
+.\[\&\.is-expanded\]\:ring-orange-500\/50.is-expanded { --tw-ring-color: rgb(249 115 22 / 0.5); }
+.\[\&\.is-expanded\]\:ring-emerald-500\/50.is-expanded { --tw-ring-color: rgb(16 185 129 / 0.5); }
+.\[\&\.is-expanded\]\:ring-indigo-500\/50.is-expanded { --tw-ring-color: rgb(99 102 241 / 0.5); }
+
+.mobile-edit-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.4rem 0.7rem;
+	border-radius: 0.65rem;
+	font-size: 0.7rem;
+	font-weight: 700;
+	white-space: nowrap;
+	color: rgb(113 113 122);
+	background-color: rgb(244 244 245);
+	transition: all 0.15s ease;
+}
+
+.dark .mobile-edit-pill {
+	color: rgb(161 161 170);
+	background-color: rgb(24 24 27);
+}
+
+.mobile-edit-pill.active {
+	color: #fff;
+	background-color: rgb(99 102 241);
 }

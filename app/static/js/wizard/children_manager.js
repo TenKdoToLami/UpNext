@@ -4,18 +4,36 @@
  */
 
 import { state, isFieldVisible } from '../state.js';
-import { STAR_FILLS } from '../constants.js';
+import { STAR_FILLS, getChildLabel } from '../constants.js';
 import { escapeAttr, safeCreateIcons } from '../dom_utils.js';
 
+const EPISODIC_TYPES = ['Anime', 'Series', 'Podcast'];
+const READING_TYPES = ['Book', 'Manga'];
+const PLAYTIME_TYPES = ['Movie', 'Game', 'Visual Novel', 'Board Game'];
+const CHILD_CAPABLE_TYPES = ['Anime', 'Series', 'Book', 'Podcast', 'Game', 'Visual Novel', 'Board Game'];
+
+const CHILD_SINGULAR_PREFIX = {
+	Anime: 'Season',
+	Series: 'Season',
+	Podcast: 'Season',
+	Book: 'Volume',
+	Manga: 'Volume',
+	Movie: 'Part',
+	Game: 'DLC',
+	'Visual Novel': 'Route',
+	'Board Game': 'Expansion'
+};
+
 /**
- * Renders the children (seasons/volumes) list to the DOM.
+ * Renders the children (seasons/volumes/DLCs/routes/expansions) list to the DOM.
  */
 export function renderChildren() {
 	const container = document.getElementById('childrenContainer');
 	if (!container) return;
 
 	const type = document.getElementById('type')?.value || '';
-	const isBookType = ['Book', 'Manga'].includes(type);
+	const isBookType = READING_TYPES.includes(type);
+	const isPlaytimeType = PLAYTIME_TYPES.includes(type);
 	const techStatsEnabled = isFieldVisible('technical_stats');
 
 	if (state.currentChildren.length === 0) {
@@ -60,6 +78,19 @@ export function renderChildren() {
 						<button type="button" onclick="window.incrementChildField(${idx}, 'avgWords', 100)" class="w-5 h-5 flex items-center justify-center bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-600 rounded text-zinc-600 dark:text-zinc-300 text-xs font-bold transition-colors">+</button>
 					</div>
 				</div>`;
+			} else if (isPlaytimeType) {
+				metaHtml = `
+				<div class="flex items-center justify-center gap-4 mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-800 ${detailsDisabledClass}">
+					<div class="flex items-center gap-1">
+						<span class="text-[10px] text-zinc-400 font-medium uppercase">Min</span>
+						<button type="button" onclick="window.decrementChildField(${idx}, 'duration', 15)" class="w-5 h-5 flex items-center justify-center bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-600 rounded text-zinc-600 dark:text-zinc-300 text-xs font-bold transition-colors">−</button>
+						<input type="number" value="${(child.duration !== undefined && child.duration !== null) ? escapeAttr(child.duration) : ''}" min="0" step="15"
+							oninput="window.updateChild(${idx}, 'duration', this.value === '' ? null : parseInt(this.value, 10))"
+							placeholder="60"
+							class="w-16 bg-zinc-100 dark:bg-zinc-800 border-none rounded px-1 py-0.5 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500 text-center font-bold">
+						<button type="button" onclick="window.incrementChildField(${idx}, 'duration', 15)" class="w-5 h-5 flex items-center justify-center bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-600 rounded text-zinc-600 dark:text-zinc-300 text-xs font-bold transition-colors">+</button>
+					</div>
+				</div>`;
 			} else {
 				metaHtml = `
 				<div class="flex items-center justify-center gap-4 mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-800 ${detailsDisabledClass}">
@@ -73,11 +104,11 @@ export function renderChildren() {
 						<button type="button" onclick="window.incrementChildField(${idx}, 'episodes')" class="w-5 h-5 flex items-center justify-center bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-600 rounded text-zinc-600 dark:text-zinc-300 text-xs font-bold transition-colors">+</button>
 					</div>
 					<div class="flex items-center gap-1">
-						<span class="text-[10px] text-zinc-400 font-medium uppercase">Min</span>
+						<span class="text-[10px] text-zinc-400 font-medium uppercase">Min/Ep</span>
 						<button type="button" onclick="window.decrementChildField(${idx}, 'duration')" class="w-5 h-5 flex items-center justify-center bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-600 rounded text-zinc-600 dark:text-zinc-300 text-xs font-bold transition-colors">−</button>
 						<input type="number" value="${(child.duration !== undefined && child.duration !== null) ? escapeAttr(child.duration) : ''}" min="0"
 							oninput="window.updateChild(${idx}, 'duration', this.value === '' ? null : parseInt(this.value, 10))"
-							placeholder="20"
+							placeholder="24"
 							class="w-12 bg-zinc-100 dark:bg-zinc-800 border-none rounded px-1 py-0.5 text-xs text-zinc-700 dark:text-zinc-300 outline-none focus:ring-1 focus:ring-indigo-500 text-center font-bold">
 						<button type="button" onclick="window.incrementChildField(${idx}, 'duration')" class="w-5 h-5 flex items-center justify-center bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-600 rounded text-zinc-600 dark:text-zinc-300 text-xs font-bold transition-colors">+</button>
 					</div>
@@ -115,12 +146,13 @@ export function renderChildren() {
 }
 
 /**
- * Adds a new child item (Season or Volume) to the list.
+ * Adds a new child item (Season, Volume, DLC, Route, Expansion, etc.) to the list.
  */
 export function addChild() {
 	const type = document.getElementById('type')?.value || '';
-	const isBookType = ['Book', 'Manga'].includes(type);
-	const prefix = isBookType ? 'Volume' : 'Season';
+	const isBookType = READING_TYPES.includes(type);
+	const isPlaytimeType = PLAYTIME_TYPES.includes(type);
+	const prefix = CHILD_SINGULAR_PREFIX[type] || 'Part';
 	const next = state.currentChildren.length + 1;
 
 	const childData = {
@@ -133,9 +165,11 @@ export function addChild() {
 	if (isBookType) {
 		childData.chapters = null;
 		childData.avgWords = 2000;
+	} else if (isPlaytimeType) {
+		childData.duration = 60;
 	} else {
 		childData.episodes = 12;
-		childData.duration = 20;
+		childData.duration = type === 'Podcast' ? 45 : 24;
 	}
 
 	state.currentChildren.push(childData);
@@ -251,13 +285,14 @@ export function toggleChildDetails(idx, enabled) {
 
 	if (enabled) {
 		const type = document.getElementById('type')?.value || '';
-		const isBookType = ['Book', 'Manga'].includes(type);
-		if (isBookType) {
+		if (READING_TYPES.includes(type)) {
 			if (child.chapters === undefined || child.chapters === null) child.chapters = 0;
 			if (child.avgWords === undefined || child.avgWords === null) child.avgWords = 2000;
+		} else if (PLAYTIME_TYPES.includes(type)) {
+			if (child.duration === undefined || child.duration === null) child.duration = 60;
 		} else {
 			if (child.episodes === undefined || child.episodes === null) child.episodes = 12;
-			if (child.duration === undefined || child.duration === null) child.duration = 20;
+			if (child.duration === undefined || child.duration === null) child.duration = type === 'Podcast' ? 45 : 24;
 		}
 	}
 
@@ -303,25 +338,31 @@ function styleTotalsInput(input, readonly) {
 
 /**
  * Calculates totals from children and updates the totals inputs.
+ * Canonical ``avgDurationMinutes`` semantics:
+ * - Episodic types (Anime/Series/Podcast): average minutes per episode.
+ * - Playtime types (Movie/Game/Visual Novel/Board Game): total duration/playtime minutes.
  */
 export function updateChildrenTotals() {
 	const type = document.getElementById('type')?.value || '';
-	const hasChildItems = ['Book', 'Series', 'Anime'].includes(type);
+	const hasChildItems = CHILD_CAPABLE_TYPES.includes(type);
 	if (!hasChildItems) return;
 
 	const isManual = document.getElementById('overrideTotals')?.checked;
 	const children = state.currentChildren.filter((c) => c.hasDetails);
 	let totalEpisodes = 0;
-	let totalDuration = 0;
+	let avgDuration = 0;
 	let totalChapters = 0;
 	let totalWords = 0;
 
-	if (['Book', 'Manga'].includes(type)) {
+	if (READING_TYPES.includes(type)) {
 		totalChapters = children.reduce((sum, c) => sum + (c.chapters || 0), 0);
 		totalWords = children.reduce((sum, c) => sum + ((c.chapters || 0) * (c.avgWords || 0)), 0);
-	} else if (['Anime', 'Series'].includes(type)) {
+	} else if (EPISODIC_TYPES.includes(type)) {
 		totalEpisodes = children.reduce((sum, c) => sum + (c.episodes || 0), 0);
-		totalDuration = children.reduce((sum, c) => sum + ((c.episodes || 0) * (c.duration || 0)), 0);
+		const totalDuration = children.reduce((sum, c) => sum + ((c.episodes || 0) * (c.duration || 0)), 0);
+		avgDuration = totalEpisodes > 0 ? Math.round(totalDuration / totalEpisodes) : 0;
+	} else if (PLAYTIME_TYPES.includes(type)) {
+		avgDuration = children.reduce((sum, c) => sum + (c.duration || 0), 0);
 	}
 
 	const epIn = document.getElementById('episodeCount');
@@ -332,13 +373,24 @@ export function updateChildrenTotals() {
 
 	if (!isManual) {
 		if (epIn) epIn.value = totalEpisodes || '';
-		if (durIn) durIn.value = totalDuration || '';
+		if (durIn && (children.length > 0 || !PLAYTIME_TYPES.includes(type))) {
+			durIn.value = avgDuration || '';
+		}
 		if (chIn) chIn.value = totalChapters || '';
-		if (wIn) wIn.value = totalWords || '';
+		if (wIn) {
+			if (totalWords > 0) {
+				wIn.value = totalWords;
+			} else {
+				const pages = parseInt(document.getElementById('pageCount')?.value, 10) || 0;
+				wIn.value = pages > 0 ? pages * 250 : '';
+			}
+		}
 		if (vIn) vIn.value = state.currentChildren.length || '';
 	}
 
-	const canAutoEdit = state.currentChildren.length <= 1;
+	const canAutoEdit = PLAYTIME_TYPES.includes(type)
+		? children.length === 0
+		: state.currentChildren.length <= 1;
 	[epIn, durIn, chIn, wIn].forEach((input) => {
 		if (!input) return;
 		styleTotalsInput(input, isManual ? false : !canAutoEdit);
@@ -348,20 +400,22 @@ export function updateChildrenTotals() {
 }
 
 /**
- * Synchronizes manually entered totals back to the first season/volume.
+ * Synchronizes manually entered totals back to the first child item when appropriate.
  * @param {string} field - 'episodes' | 'duration' | 'chapters' | 'words'
- * @param {number} value - Total entered value
+ * @param {number} value - Entered value
  */
 export function syncTotalsToChild(field, value) {
 	const type = document.getElementById('type')?.value || '';
-	const hasChildItems = ['Book', 'Series', 'Anime'].includes(type);
+	const hasChildItems = CHILD_CAPABLE_TYPES.includes(type);
 	if (!hasChildItems) return;
 
 	const overrideCheckbox = document.getElementById('overrideTotals');
 	if (overrideCheckbox?.checked || state.currentChildren.length > 1) return;
+	// For playtime types (Game/VN/Board Game), entering total playtime shouldn't auto-spawn a fake DLC/Route
+	if (PLAYTIME_TYPES.includes(type) && state.currentChildren.length === 0) return;
 
-	const isBook = ['Book', 'Manga'].includes(type);
-	const prefix = isBook ? 'Volume' : 'Season';
+	const isBook = READING_TYPES.includes(type);
+	const prefix = CHILD_SINGULAR_PREFIX[type] || 'Part';
 
 	if (state.currentChildren.length === 0) {
 		state.currentChildren.push({
@@ -377,8 +431,7 @@ export function syncTotalsToChild(field, value) {
 
 	if (field === 'episodes') child.episodes = value;
 	if (field === 'duration') {
-		const episodes = child.episodes || 1;
-		child.duration = episodes > 0 ? Math.round(value / episodes) : value;
+		child.duration = value;
 	}
 	if (field === 'chapters') child.chapters = value;
 	if (field === 'words' && isBook) {
@@ -406,12 +459,12 @@ export function toggleTotalsOverride(enabled) {
  */
 export function updateTotalsUIForType() {
 	const type = document.getElementById('type')?.value || '';
-	const hasChildItems = ['Book', 'Series', 'Anime'].includes(type);
+	const hasChildItems = CHILD_CAPABLE_TYPES.includes(type);
 	const techStatsEnabled = isFieldVisible('technical_stats');
 
-	const showEpisodes = ['Anime', 'Series'].includes(type);
-	const showDuration = ['Anime', 'Series', 'Movie'].includes(type);
-	const showChapters = ['Book', 'Manga'].includes(type);
+	const showEpisodes = EPISODIC_TYPES.includes(type);
+	const showDuration = EPISODIC_TYPES.includes(type) || PLAYTIME_TYPES.includes(type);
+	const showChapters = READING_TYPES.includes(type);
 	const showWords = type === 'Book';
 	const showPageCount = type === 'Book';
 
@@ -431,7 +484,7 @@ export function updateTotalsUIForType() {
 
 				const pages = parseInt(pageInput.value, 10) || 0;
 				const wordInput = document.getElementById('wordCount');
-				if (wordInput) {
+				if (wordInput && state.currentChildren.filter((c) => c.hasDetails).length === 0) {
 					wordInput.value = pages > 0 ? pages * 250 : '';
 				}
 			});
@@ -444,7 +497,7 @@ export function updateTotalsUIForType() {
 	const overrideLabel = document.getElementById('overrideTotals')?.closest('label');
 
 	if (type === 'Movie' || type === 'Manga') {
-		if (totalsContainer) totalsContainer.style.display = '';
+		if (totalsContainer) totalsContainer.style.display = techStatsEnabled ? '' : 'none';
 		if (totalsHeader) totalsHeader.style.display = 'none';
 		if (overrideLabel) overrideLabel.style.display = 'none';
 
@@ -460,10 +513,13 @@ export function updateTotalsUIForType() {
 		if (techStatsEnabled) {
 			const overrideCheckbox = document.getElementById('overrideTotals');
 			if (overrideCheckbox && !overrideCheckbox.checked) {
-				const canAutoEdit = state.currentChildren.length <= 1;
+				const detailedCount = state.currentChildren.filter((c) => c.hasDetails).length;
+				const canAutoEdit = PLAYTIME_TYPES.includes(type)
+					? detailedCount === 0
+					: state.currentChildren.length <= 1;
 				totalsContainer?.querySelectorAll('input[type="number"]:not(#pageCount)').forEach((input) => {
 					styleTotalsInput(input, !canAutoEdit);
-					input.placeholder = 'Auto';
+					input.placeholder = PLAYTIME_TYPES.includes(type) ? 'Minutes' : 'Auto';
 				});
 			}
 			styleTotalsInput(pageInput, false);
@@ -472,7 +528,10 @@ export function updateTotalsUIForType() {
 
 	const durationLabel = document.getElementById('durationLabel');
 	if (durationLabel) {
-		durationLabel.textContent = type === 'Movie' ? 'Duration (min)' : 'Total Duration (min)';
+		if (type === 'Movie') durationLabel.textContent = 'Duration (min)';
+		else if (type === 'Game' || type === 'Visual Novel') durationLabel.textContent = 'Playtime (min)';
+		else if (type === 'Board Game') durationLabel.textContent = 'Avg Game Length (min)';
+		else durationLabel.textContent = 'Avg Duration (min/ep)';
 	}
 
 	const chapterLabel = document.querySelector('.reading-total label');
@@ -480,11 +539,12 @@ export function updateTotalsUIForType() {
 		chapterLabel.textContent = type === 'Manga' ? 'Chapters' : 'Total Chapters';
 	}
 
+	const registryChildLabel = getChildLabel(type, state.mediaTypeRegistry);
 	const volumeLabel = document.getElementById('volumeCountLabel');
 	if (volumeLabel) {
 		if (hasChildItems && techStatsEnabled) {
 			volumeLabel.parentElement?.classList.remove('hidden');
-			volumeLabel.textContent = type === 'Book' ? 'Total Volumes' : 'Total Seasons';
+			volumeLabel.textContent = `Total ${registryChildLabel}`;
 		} else {
 			volumeLabel.parentElement?.classList.add('hidden');
 		}
@@ -494,10 +554,8 @@ export function updateTotalsUIForType() {
 	if (childLabel) {
 		if (type === 'Movie' || type === 'Manga') {
 			childLabel.textContent = 'Technical Stats';
-		} else if (type === 'Book') {
-			childLabel.textContent = techStatsEnabled ? 'Volumes & Stats' : 'Volumes';
 		} else {
-			childLabel.textContent = techStatsEnabled ? 'Seasons & Stats' : 'Seasons';
+			childLabel.textContent = techStatsEnabled ? `${registryChildLabel} & Stats` : registryChildLabel;
 		}
 	}
 

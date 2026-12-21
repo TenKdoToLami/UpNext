@@ -41,24 +41,23 @@ const STATUS_COLOR_NAMES = {
 };
 
 const ELEMENT_COLOR_NAMES = {
-	Anime: 'violet',
-	Manga: 'pink',
-	Book: 'blue',
-	Movie: 'red',
-	Series: 'amber',
 	'visual-novel': 'cyan',
 	'board-game': 'orange',
+	anime: 'violet',
+	manga: 'pink',
+	book: 'blue',
+	movie: 'red',
+	series: 'amber',
 	game: 'emerald',
 	podcast: 'indigo',
-	Planning: 'zinc',
-	NumberOne: 'zinc',
-	Reading: 'sky',
-	Watching: 'sky',
-	Dropped: 'red',
-	On: 'orange',
-	Hold: 'orange',
-	Anticipating: 'fuchsia',
-	Completed: 'emerald'
+	planning: 'zinc',
+	reading: 'sky',
+	watching: 'sky',
+	dropped: 'red',
+	onhold: 'orange',
+	hold: 'orange',
+	anticipating: 'fuchsia',
+	completed: 'emerald'
 };
 
 export function updateFormUI() {
@@ -77,7 +76,7 @@ export function updateFormUI() {
 	const showProgress = isFieldVisible('progress') && status !== 'Planning' && status !== 'Completed';
 	markStepSkipped('step-7', !showProgress);
 
-	const reviewFields = ['rating', 'review', 'reread_count', 'completed_at'];
+	const reviewFields = ['rating', 'review', 'reread_count', 'started_at', 'completed_at'];
 	const showReview = reviewFields.some((f) => isFieldVisible(f)) && status !== 'Planning';
 	markStepSkipped('step-8', !showReview);
 
@@ -115,6 +114,7 @@ export function updateFormUI() {
 
 	// Step 8 Fields
 	document.getElementById('rereadCountContainer')?.classList.toggle('hidden', !isFieldVisible('reread_count'));
+	document.getElementById('startedAtContainer')?.classList.toggle('hidden', !isFieldVisible('started_at'));
 	document.getElementById('completedAtContainer')?.classList.toggle('hidden', !isFieldVisible('completed_at'));
 
 	const ratingWrapper = document.getElementById('rating')?.closest('.relative');
@@ -137,8 +137,8 @@ export function updateDynamicLinks(specificType) {
 	const suggestions = LINK_SUGGESTIONS[type] || [];
 	container.innerHTML = suggestions.map((site) => `
 		<button type="button" onclick="window.addSpecificLink('${site}')"
-			class="px-3 py-1.5 rounded-full bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-xs text-zinc-300 hover:text-white transition-all font-bold flex items-center gap-1.5">
-			<i data-lucide="plus" class="w-3 h-3 text-indigo-400"></i> ${site}
+			class="px-3 py-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:border-indigo-400 dark:hover:border-zinc-500 text-xs text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white transition-all font-bold flex items-center gap-1.5">
+			<i data-lucide="plus" class="w-3 h-3 text-indigo-500 dark:text-indigo-400"></i> ${site}
 		</button>
 	`).join('');
 
@@ -149,19 +149,25 @@ export function renderTypeSelection() {
 	const container = document.getElementById('typeSelectionContainer');
 	if (!container) return;
 
-	container.className = 'wizard-selection-grid wizard-type-grid grid grid-cols-2 w-full h-full justify-center items-center';
-	container.style.gridAutoRows = '1fr';
-
 	const currentType = document.getElementById('type')?.value || '';
 
 	const types = MEDIA_TYPES.filter(
 		(type) => currentType === type || isMediaTypeEnabled(type, state.appSettings)
 	);
 
+	const isDense = types.length >= 6;
+	const gridColsClass = types.length <= 4 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3';
+	const denseClass = isDense ? 'wizard-type-grid--dense' : '';
+
+	container.className = `wizard-selection-grid wizard-type-grid grid ${gridColsClass} ${denseClass} w-full ${isDense ? 'h-auto' : 'h-full'} justify-center items-stretch`.trim();
+	container.style.gridAutoRows = isDense ? 'minmax(5.75rem, 1fr)' : '1fr';
+
 	container.innerHTML = types.map((type, i) => {
 		const isLast = i === types.length - 1;
 		const isOdd = types.length % 2 !== 0;
-		const extra = (isLast && isOdd) ? 'col-span-2 justify-self-center w-[calc(50%-0.5rem)]' : 'w-full';
+		const extra = (isLast && isOdd && types.length <= 4)
+			? 'col-span-2 justify-self-center w-[calc(50%-0.5rem)]'
+			: 'w-full';
 		return createTypeCardHtml(type, extra);
 	}).join('');
 
@@ -261,8 +267,9 @@ export function selectTypeVisuals(t) {
 }
 
 export function elementColorName(el) {
+	const idLower = String(el?.id || '').toLowerCase();
 	for (const key of Object.keys(ELEMENT_COLOR_NAMES)) {
-		if (el.id.includes(key)) return ELEMENT_COLOR_NAMES[key];
+		if (idLower.includes(key)) return ELEMENT_COLOR_NAMES[key];
 	}
 	return 'zinc';
 }
@@ -283,8 +290,7 @@ export function restoreDefaultVisuals(el) {
 		Array.from(innerText.classList).forEach((cls) => {
 			if (cls.startsWith('text-') || cls.startsWith('dark:text-')) innerText.classList.remove(cls);
 		});
-		innerText.classList.remove('font-bold');
-		innerText.classList.add(`text-${c}-600`, `dark:text-${c}-400`);
+		innerText.classList.add(`text-${c}-600`, `dark:text-${c}-100`, 'font-bold');
 	}
 
 	const innerIcon = el.querySelector('svg, i');

@@ -996,7 +996,9 @@ window.saveEntry = async () => {
 			notes: document.getElementById('notes')?.value || '',
 			review: document.getElementById('review')?.value || '',
 			progress: document.getElementById('progress')?.value || '',
-			rating: ['Planning', 'Reading/Watching'].includes(status) ? null : (Number.isNaN(rawRating) ? null : rawRating),
+			rating: status === 'Planning'
+				? null
+				: (Number.isNaN(rawRating) || rawRating < 1 ? null : rawRating),
 			children: [...state.currentChildren],
 			externalLinks: [...state.currentLinks],
 			isHidden: Boolean(document.getElementById('isHidden')?.checked),
@@ -1062,7 +1064,7 @@ window.saveEntry = async () => {
 			if (calDateRaw) {
 				const calPayload = {
 					date: calDateRaw,
-					time: null,
+					time: document.getElementById('calTime')?.value || null,
 					content: document.getElementById('calContent')?.value || '',
 					itemId: savedItem.item.id,
 					isTracked: true

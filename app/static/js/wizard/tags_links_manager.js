@@ -109,31 +109,10 @@ export function initWizardAutocompletes() {
 }
 
 /**
- * Populates autocomplete datalists from existing items.
+ * Legacy no-op retained for callers expecting autocomplete refresh hook
+ * (custom autocomplete dropdowns read ``state.items`` dynamically on focus/input).
  */
-export function populateAutocomplete() {
-	const authors = new Set();
-	const universes = new Set();
-	const seriesList = new Set();
-	const tags = new Set();
-
-	state.items.forEach((item) => {
-		if (Array.isArray(item.authors)) item.authors.forEach((a) => authors.add(a));
-		if (Array.isArray(item.tags)) item.tags.forEach((t) => tags.add(t));
-		if (item.universe) universes.add(item.universe);
-		if (item.series) seriesList.add(item.series);
-	});
-
-	const fill = (id, set) => {
-		const el = document.getElementById(id);
-		if (el) el.innerHTML = Array.from(set).sort().map((v) => `<option value="${escapeAttr(v)}">`).join('');
-	};
-
-	fill('authorOptions', authors);
-	fill('tagOptions', tags);
-	fill('universeOptions', universes);
-	fill('seriesOptions', seriesList);
-}
+export function populateAutocomplete() {}
 
 /**
  * Helper to rebuild chip spans inside a container before its text input.

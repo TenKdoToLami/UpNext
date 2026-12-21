@@ -185,10 +185,9 @@ export function getItemConsumedMinutes(item, strict = false) {
 
 		const explicitDur = item.avgDurationMinutes;
 		const hasExplicitData = explicitDur && explicitDur > 0;
-		if (strict && !hasExplicitData && !item.episodeCount) return 0;
+		if (strict && (!hasExplicitData || !item.episodeCount)) return 0;
 
-		const dur = hasExplicitData ? explicitDur : DEFAULT_ANIME_DUR;
-		if (dur > 240 && count > 1) return dur * multiplier;
+		const dur = hasExplicitData ? explicitDur : (type === 'Podcast' ? 45 : DEFAULT_ANIME_DUR);
 		return count * dur * multiplier;
 	}
 

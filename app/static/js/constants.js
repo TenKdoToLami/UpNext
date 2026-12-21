@@ -61,7 +61,8 @@ export const MEDIA_TYPE_REGISTRY = {
 		unitPrefix: 'Ep ',
 		childLabel: 'Seasons',
 		statusLabels: { 'Reading/Watching': 'Watching' },
-		rereadLabel: 'Rewatched'
+		rereadLabel: 'Rewatched',
+		optional: false
 	},
 	Manga: {
 		color: '#ec4899',
@@ -70,7 +71,8 @@ export const MEDIA_TYPE_REGISTRY = {
 		unitPrefix: 'Ch ',
 		childLabel: 'Volumes',
 		statusLabels: { 'Reading/Watching': 'Reading' },
-		rereadLabel: 'Reread'
+		rereadLabel: 'Reread',
+		optional: false
 	},
 	Book: {
 		color: '#3b82f6',
@@ -79,7 +81,8 @@ export const MEDIA_TYPE_REGISTRY = {
 		unitPrefix: 'Pg ',
 		childLabel: 'Volumes',
 		statusLabels: { 'Reading/Watching': 'Reading' },
-		rereadLabel: 'Reread'
+		rereadLabel: 'Reread',
+		optional: false
 	},
 	Movie: {
 		color: '#ef4444',
@@ -88,7 +91,8 @@ export const MEDIA_TYPE_REGISTRY = {
 		unitPrefix: '',
 		childLabel: 'Parts',
 		statusLabels: { 'Reading/Watching': 'Watching' },
-		rereadLabel: 'Rewatched'
+		rereadLabel: 'Rewatched',
+		optional: false
 	},
 	Series: {
 		color: '#f59e0b',
@@ -499,8 +503,9 @@ export const FEATURE_GROUPS = [
 		color: 'blue',
 		fields: [
 			{ id: 'progress', label: 'Current Progress', desc: 'Which episode/chapter are you on?', affects: ['Wizard', 'Edit', 'Details', 'Cards'] },
-			{ id: 'reread_count', label: 'Reread Count', desc: 'How many times have you re-watched/re-read this?', defaultHidden: true, affects: ['Wizard', 'Edit', 'Details'] },
-			{ id: 'completed_at', label: 'Completion Date', desc: 'When did you finish it?', defaultHidden: true, affects: ['Wizard', 'Edit', 'Details'] }
+			{ id: 'started_at', label: 'Start Date', desc: 'When did you start this?', affects: ['Wizard', 'Edit', 'Details'] },
+			{ id: 'reread_count', label: 'Reread Count', desc: 'How many times have you re-watched/re-read this?', affects: ['Wizard', 'Edit', 'Details'] },
+			{ id: 'completed_at', label: 'Completion Date', desc: 'When did you finish it?', affects: ['Wizard', 'Edit', 'Details'] }
 		]
 	},
 	{
@@ -512,7 +517,7 @@ export const FEATURE_GROUPS = [
 		fields: [
 			{ id: 'rating', label: 'Rating', desc: 'Give it a star rating (1-4 stars)', affects: ['Wizard', 'Edit', 'Details', 'Cards'] },
 			{ id: 'review', label: 'Review', desc: 'Write down your thoughts and opinions', affects: ['Wizard', 'Edit', 'Details'] },
-			{ id: 'verdict', label: 'Verdict Badge', desc: 'Show a label like "Masterpiece" on library cards', defaultHidden: true, affects: ['Cards'] }
+			{ id: 'verdict', label: 'Verdict Badge', desc: 'Show a label like "Masterpiece" on library cards', affects: ['Cards'] }
 		]
 	},
 	{
@@ -533,10 +538,10 @@ export const FEATURE_GROUPS = [
 		icon: 'list',
 		color: 'emerald',
 		fields: [
-			{ id: 'alternate_titles', label: 'Alternate Titles', desc: 'Other names (Japanese title, English title, etc.)', defaultHidden: true, affects: ['Wizard', 'Edit', 'Details'] },
-			{ id: 'abbreviations', label: 'Abbreviations', desc: 'Short codes for quick search (AOT, FMAB)', defaultHidden: true, affects: ['Wizard', 'Edit', 'Search'] },
+			{ id: 'alternate_titles', label: 'Alternate Titles', desc: 'Other names (Japanese title, English title, etc.)', affects: ['Wizard', 'Edit', 'Details'] },
+			{ id: 'abbreviations', label: 'Abbreviations', desc: 'Short codes for quick search (AOT, FMAB)', affects: ['Wizard', 'Edit', 'Search'] },
 			{ id: 'release_date', label: 'Release Date', desc: 'When was this first released?', affects: ['Wizard', 'Edit', 'Details'] },
-			{ id: 'technical_stats', label: 'Technical Stats', desc: 'Episode counts, page counts, durations', defaultHidden: true, affects: ['Wizard', 'Edit', 'Details'] },
+			{ id: 'technical_stats', label: 'Technical Stats', desc: 'Episode counts, page counts, durations', affects: ['Wizard', 'Edit', 'Details'] },
 			{ id: 'external_links', label: 'External Links', desc: 'Links to MAL, IMDB, Amazon, etc.', affects: ['Wizard', 'Edit', 'Details'] }
 		]
 	},

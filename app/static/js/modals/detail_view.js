@@ -72,6 +72,7 @@ export function renderDetailView(item, content) {
 	const childLabel = getChildLabel(safeType, state.mediaTypeRegistry);
 	const displayStatus = getStatusLabel(item.status, safeType, state.mediaTypeRegistry);
 	const isBookType = ['Book', 'Manga'].includes(safeType);
+	const isPlaytimeType = ['Movie', 'Game', 'Visual Novel', 'Board Game'].includes(safeType);
 	const showChildStats = isFieldVisible('technical_stats');
 
 	const childrenHtml = (item.children || []).map((c) => {
@@ -81,9 +82,12 @@ export function renderDetailView(item, content) {
 				const totalWords = c.chapters * (c.avgWords || 0);
 				statsText = `${c.chapters} ch`;
 				if (totalWords) statsText += ` • ~${totalWords.toLocaleString()} words (~${(c.avgWords || 0).toLocaleString()}/ch)`;
-			} else if (!isBookType && c.episodes) {
-				const totalDur = c.episodes * (c.duration || 20);
-				statsText = `${c.episodes} ep • ~${formatDuration(totalDur)} (~${c.duration || 20}m/ep)`;
+			} else if (isPlaytimeType && c.duration) {
+				statsText = `~${formatDuration(c.duration)}`;
+			} else if (!isBookType && !isPlaytimeType && c.episodes) {
+				const epDur = c.duration || (safeType === 'Podcast' ? 45 : 24);
+				const totalDur = c.episodes * epDur;
+				statsText = `${c.episodes} ep • ~${formatDuration(totalDur)} (~${epDur}m/ep)`;
 			}
 		}
 		return `
@@ -236,7 +240,7 @@ export function renderDetailView(item, content) {
 
 					${isFieldVisible('series_number') && item.children && item.children.length ? `
 					<div class="bg-zinc-50 dark:bg-zinc-900/5 border border-[color:var(--theme-col)] rounded-xl p-6">
-						<h3 class="text-xl font-heading font-bold text-[var(--theme-col)] mb-6 flex items-center gap-3"><i data-lucide="layers" class="w-6 h-6"></i> ${childLabel}</h3>
+						<h3 class="text-xl font-heading font-bold text-[var(--theme-col)] mb-6 flex items-center gap-3"><i data-lucide="layers" class="w-6 h-6"></i> ${escapeHtml(childLabel)}</h3>
 						<div class="flex flex-col gap-3">${childrenHtml}</div>
 					</div>` : ''}
 				</div>

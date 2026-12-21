@@ -246,14 +246,17 @@ export function closeConfirmationModal() {
 
 /**
  * Updates the visual state of the rating slider and label.
+ * Supports ``0`` as explicit Unrated.
  * @param {number|string} val
  */
 export function updateRatingVisuals(val) {
 	const rVal = parseInt(val, 10);
 	const rLabel = document.getElementById('ratingLabel');
 	const ratingInput = document.getElementById('rating');
+	const clearBtn = document.getElementById('clearRatingBtn');
 
 	const ACCENT_CLASS_MAP = {
+		0: 'accent-zinc-400',
 		1: 'accent-red-500',
 		2: 'accent-amber-500',
 		3: 'accent-blue-500',
@@ -261,15 +264,34 @@ export function updateRatingVisuals(val) {
 	};
 
 	if (ratingInput) {
-		ratingInput.classList.remove('accent-red-500', 'accent-amber-500', 'accent-blue-500', 'accent-emerald-500');
-		ratingInput.classList.add(ACCENT_CLASS_MAP[rVal] || 'accent-amber-500');
+		ratingInput.classList.remove('accent-zinc-400', 'accent-red-500', 'accent-amber-500', 'accent-blue-500', 'accent-emerald-500');
+		ratingInput.classList.add(ACCENT_CLASS_MAP[rVal] || 'accent-zinc-400');
 	}
 
 	if (rLabel) {
-		rLabel.innerText = RATING_LABELS[rVal] || RATING_LABELS[2];
-		rLabel.className = `text-4xl font-black uppercase tracking-tighter drop-shadow-2xl transition-all transform hover:scale-105 ${TEXT_COLORS[rVal] || TEXT_COLORS[2]}`;
+		if (!rVal || rVal <= 0) {
+			rLabel.innerText = 'Unrated';
+			rLabel.className = 'text-3xl font-black uppercase tracking-tighter text-zinc-400 dark:text-zinc-500 transition-all';
+		} else {
+			rLabel.innerText = RATING_LABELS[rVal] || RATING_LABELS[2];
+			rLabel.className = `text-4xl font-black uppercase tracking-tighter drop-shadow-2xl transition-all transform hover:scale-105 ${TEXT_COLORS[rVal] || TEXT_COLORS[2]}`;
+		}
+	}
+
+	if (clearBtn) {
+		clearBtn.classList.toggle('hidden', !rVal || rVal <= 0);
 	}
 }
+
+/**
+ * Clears the current rating to Unrated (0).
+ */
+export function clearRating() {
+	safeVal('rating', 0);
+	updateRatingVisuals(0);
+	state.isDirty = true;
+}
+window.clearRating = clearRating;
 
 /**
  * Resets all form-related state to defaults.
@@ -284,10 +306,18 @@ export function resetFormState() {
 
 	safeVal('itemId', '');
 	safeVal('pageCount', '');
-	safeVal('calendarDate', '');
-	safeVal('calendarTime', '');
-	safeVal('calendarContent', '');
-	safeVal('calendarRecurrence', '');
+	safeCheck('addToCalendar', false);
+	safeVal('calDate', '');
+	safeVal('calTime', '');
+	safeVal('calContent', '');
+	safeCheck('calRecurring', false);
+	safeVal('calFreq', 'weekly');
+	safeVal('calCount', '12');
+	safeCheck('calUseCounter', true);
+	safeVal('calPrefix', '');
+	safeVal('calStartCount', '1');
+	document.getElementById('calendarFields')?.classList.add('hidden');
+	document.getElementById('calRecurrenceFields')?.classList.add('hidden');
 	safeText('currentCoverName', '');
 	safeHtml('linksContainer', '');
 	safeHtml('childrenContainer', '');
@@ -307,6 +337,9 @@ export function resetFormState() {
 	const img = document.getElementById('previewImg');
 	const ph = document.getElementById('previewPlaceholder');
 	if (img) {
+		if (img.src?.startsWith('blob:')) {
+			URL.revokeObjectURL(img.src);
+		}
 		delete img.dataset.externalUrl;
 		img.removeAttribute('src');
 		img.classList.add('hidden');

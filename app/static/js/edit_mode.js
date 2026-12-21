@@ -71,6 +71,11 @@ export function initEditMode(id) {
 		sidebar.classList.add('hidden', 'md:flex');
 		sidebar.scrollTop = 0;
 	}
+	const mobileNav = document.getElementById('editMobileNav');
+	if (mobileNav) {
+		mobileNav.classList.remove('hidden');
+		mobileNav.scrollLeft = 0;
+	}
 
 	// Hide Wizard specific UI
 	const wizardDots = document.getElementById('wizardDots');
@@ -162,12 +167,22 @@ export function renderSidebarNav() {
 	];
 
 	nav.innerHTML = sections.map(sec => `
-        <button onclick="scrollToSection('${sec.id}')" id="nav-${sec.id}" class="sidebar-link group">
+        <button type="button" onclick="scrollToSection('${sec.id}')" id="nav-${sec.id}" class="sidebar-link group">
             <i data-lucide="${sec.icon}" class="w-4 h-4 opacity-70 group-hover:opacity-100"></i> ${sec.label}
         </button>
     `).join('');
 
-	safeCreateIcons();
+	const mobileLinks = document.getElementById('editMobileNavLinks');
+	if (mobileLinks) {
+		mobileLinks.innerHTML = sections.map(sec => `
+			<button type="button" onclick="scrollToSection('${sec.id}')" id="mnav-${sec.id}" class="mobile-edit-pill">
+				<i data-lucide="${sec.icon}" class="w-3.5 h-3.5 opacity-80"></i> ${sec.label}
+			</button>
+		`).join('');
+		safeCreateIcons(mobileLinks);
+	}
+
+	safeCreateIcons(nav);
 	updateSidebarVisibility();
 }
 
@@ -185,9 +200,14 @@ export function scrollToSection(id) {
 		el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
 		// Immediate UI feedback
-		document.querySelectorAll('.sidebar-link').forEach(l => l.classList.remove('active'));
+		document.querySelectorAll('.sidebar-link, .mobile-edit-pill').forEach(l => l.classList.remove('active'));
 		const navLink = document.getElementById(`nav-${id}`);
 		if (navLink) navLink.classList.add('active');
+		const mNavLink = document.getElementById(`mnav-${id}`);
+		if (mNavLink) {
+			mNavLink.classList.add('active');
+			mNavLink.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+		}
 
 		// Re-enable spy after transition
 		autoScrollTimeout = setTimeout(() => {
@@ -231,11 +251,14 @@ export function updateSidebarVisibility() {
 		const sectionId = btn.id.replace('nav-', '');
 		const section = document.getElementById(sectionId);
 		const isHidden = section && (section.classList.contains('hidden') || section.style.display === 'none');
+		const mBtn = document.getElementById(`mnav-${sectionId}`);
 
 		if (isHidden) {
 			btn.classList.add('hidden');
+			mBtn?.classList.add('hidden');
 		} else {
 			btn.classList.remove('hidden');
+			mBtn?.classList.remove('hidden');
 		}
 	});
 }
@@ -257,9 +280,11 @@ function initScrollSpy() {
 
 		entries.forEach(entry => {
 			if (entry.isIntersecting) {
-				document.querySelectorAll('.sidebar-link').forEach(l => l.classList.remove('active'));
+				document.querySelectorAll('.sidebar-link, .mobile-edit-pill').forEach(l => l.classList.remove('active'));
 				const navLink = document.getElementById(`nav-${entry.target.id}`);
 				if (navLink) navLink.classList.add('active');
+				const mNavLink = document.getElementById(`mnav-${entry.target.id}`);
+				if (mNavLink) mNavLink.classList.add('active');
 			}
 		});
 	}, options);
@@ -303,8 +328,8 @@ export function populateFormFromItem(id) {
 	safeVal('wordCount', item.wordCount || '');
 	safeVal('avgDurationMinutes', item.avgDurationMinutes || '');
 
-	// Rating UI
-	const rVal = item.rating || 2;
+	// Rating UI (0 = Unrated)
+	const rVal = item.rating ? Number(item.rating) : 0;
 	safeVal('rating', rVal);
 	if (window.updateRatingVisuals) window.updateRatingVisuals(rVal);
 

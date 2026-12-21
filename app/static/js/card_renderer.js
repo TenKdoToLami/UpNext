@@ -159,7 +159,10 @@ function getTechStatsHtml(item) {
 	if (['Anime', 'Series'].includes(type)) {
 		if (item.volumeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.volumeCount)} seasons</span>`);
 		if (item.episodeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="tv" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.episodeCount)} ep</span>`);
-		if (item.avgDurationMinutes) stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(item.avgDurationMinutes))}</span>`);
+		if (item.avgDurationMinutes) {
+			const totalMins = item.episodeCount ? item.episodeCount * item.avgDurationMinutes : item.avgDurationMinutes;
+			stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(totalMins))}</span>`);
+		}
 	} else if (type === 'Book') {
 		if (item.volumeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.volumeCount)} vol</span>`);
 		if (item.chapterCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="bookmark" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.chapterCount)} ch</span>`);
@@ -173,7 +176,10 @@ function getTechStatsHtml(item) {
 	} else if (type === 'Podcast') {
 		if (item.volumeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.volumeCount)} seasons</span>`);
 		if (item.episodeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="mic" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.episodeCount)} ep</span>`);
-		if (item.avgDurationMinutes) stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(item.avgDurationMinutes))}</span>`);
+		if (item.avgDurationMinutes) {
+			const totalMins = item.episodeCount ? item.episodeCount * item.avgDurationMinutes : item.avgDurationMinutes;
+			stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(totalMins))}</span>`);
+		}
 	} else if (type === 'Game') {
 		if (item.volumeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.volumeCount)} DLC</span>`);
 		if (item.avgDurationMinutes) stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(item.avgDurationMinutes))}</span>`);
@@ -203,10 +209,10 @@ export function generateCardHtml(item) {
 	const typeColorEntry = TYPE_COLOR_MAP[safeType] || TYPE_COLOR_MAP.Book || 'text-zinc-400';
 	const authors = item.authors || (item.author ? [item.author] : []);
 	const authorsHtml = getAuthorsHtml(authors);
-	const showRating = ['Completed', 'Anticipating', 'Dropped', 'On Hold'].includes(item.status)
+	const showRating = item.status !== 'Planning'
 		&& item.rating
 		&& isFieldVisible('rating');
-	const showVerdictBadge = ['Completed', 'Anticipating', 'Dropped', 'On Hold'].includes(item.status)
+	const showVerdictBadge = item.status !== 'Planning'
 		&& item.rating
 		&& isFieldVisible('verdict');
 
