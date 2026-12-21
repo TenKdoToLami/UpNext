@@ -391,52 +391,80 @@ def _parse_host_port(
     raw = (host_header or "").strip()
     if not raw:
         return "", None
-    parsed = urlsplit(f"{default_scheme}://{raw}")
-    return (parsed.hostname or "").lower(), parsed.port
+    try:
+        parsed = urlsplit(f"{default_scheme}://{raw}")
+        return (parsed.hostname or "").lower(), parsed.port
+    except ValueError:
+        return "", None
+
+
+def _default_port_for_scheme(scheme: str) -> int:
+    return 443 if (scheme or "").lower() == "https" else 80
 
 
 def _is_trusted_origin(header_value: Optional[str]) -> bool:
     """Return True if an Origin or Referer header matches the active host/port or trusted proxy."""
     if not header_value:
         return True
-    parsed = urlsplit(header_value)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+    try:
+        parsed = urlsplit(header_value)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        origin_host = parsed.hostname.lower()
+        origin_port = parsed.port
+    except ValueError:
         return False
-    origin_host = parsed.hostname.lower()
-    origin_port = parsed.port
 
-    req_host, req_port = _parse_host_port(request.host, parsed.scheme)
+    origin_eff_port = (
+        origin_port
+        if origin_port is not None
+        else _default_port_for_scheme(parsed.scheme)
+    )
+    req_host, req_port = _parse_host_port(request.host, request.scheme)
+    req_eff_port = (
+        req_port if req_port is not None else _default_port_for_scheme(request.scheme)
+    )
+    is_testing = bool(has_app_context() and current_app.config.get("TESTING"))
 
     # Check trusted reverse-proxy host (e.g., Tailscale Serve / Caddy / Nginx)
     remote_addr = (request.remote_addr or "").strip()
     is_loopback_peer = _is_loopback_addr(remote_addr)
     trust_proxy = bool(
-        is_loopback_peer
+        os.environ.get("UPNEXT_TRUST_PROXY") == "1"
         or (has_app_context() and current_app.config.get("TRUST_PROXY_HEADERS"))
+        or is_loopback_peer
     )
     if trust_proxy:
         forwarded_raw = (
             (request.headers.get("X-Forwarded-Host") or "").split(",")[0].strip()
         )
-        fwd_host, fwd_port = _parse_host_port(forwarded_raw, parsed.scheme)
+        fwd_proto = (
+            (request.headers.get("X-Forwarded-Proto") or parsed.scheme)
+            .split(",")[0]
+            .strip()
+            .lower()
+        )
+        fwd_host, fwd_port = _parse_host_port(forwarded_raw, fwd_proto or "http")
         if fwd_host and origin_host == fwd_host:
-            if fwd_port is None or origin_port == fwd_port:
+            fwd_eff_port = (
+                fwd_port
+                if fwd_port is not None
+                else _default_port_for_scheme(fwd_proto or parsed.scheme)
+            )
+            if origin_eff_port == fwd_eff_port:
                 return True
 
-    # Direct host match (require matching port when both sides specify one)
+    # Direct host match (strict effective port equality; TESTING allows portless test_client Host)
     if req_host and origin_host == req_host:
-        if req_port is not None and origin_port is not None:
-            return origin_port == req_port
-        return True
+        if req_port is None and is_testing:
+            return True
+        return origin_eff_port == req_eff_port
 
-    # Loopback alias match (localhost <-> 127.0.0.1 <-> ::1) ONLY on matching port
+    # Loopback alias match (localhost <-> 127.0.0.1 <-> ::1) ONLY on matching effective port
     if origin_host in LOCALHOST_HOSTS and req_host in LOCALHOST_HOSTS:
-        if req_port is not None and origin_port is not None:
-            return origin_port == req_port
-        if req_port is None and origin_port is not None:
-            # Allow Flask test_client where Host defaults to "localhost" without port
-            return bool(has_app_context() and current_app.config.get("TESTING"))
-        return True
+        if req_port is None and is_testing:
+            return True
+        return origin_eff_port == req_eff_port
 
     return False
 

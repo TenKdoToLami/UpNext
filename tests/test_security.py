@@ -409,5 +409,21 @@ def test_proxy_image_system_routes_and_trust_proxy(app, client, monkeypatch):
             },
         )
         assert proxied_csrf.status_code == 200
+
+        # 5. Default-port mismatch (http://localhost -> port 80 vs Host: localhost:5000) rejected with 403
+        default_port_mismatch = client.post(
+            "/api/config",
+            json={"theme": "dark"},
+            headers={"Host": "localhost:5000", "Origin": "http://localhost"},
+        )
+        assert default_port_mismatch.status_code == 403
+
+        # 6. Malformed out-of-range port in Origin returns 403 (never unhandled 500)
+        malformed_port = client.post(
+            "/api/config",
+            json={"theme": "dark"},
+            headers={"Host": "localhost:5000", "Origin": "http://localhost:99999"},
+        )
+        assert malformed_port.status_code == 403
     finally:
         app.config["TESTING"] = True

@@ -48,6 +48,7 @@ def resolve_active_source(config: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "id": matched["id"],
         "url": matched["url"],
         "remote_db": active_source.get("remote_db") or matched.get("remote_db"),
+        "api_token": matched.get("api_token") or None,
     }
 
 

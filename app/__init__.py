@@ -170,12 +170,12 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
         else ":memory:"
     )
 
-    from app.services.db_lifecycle import has_db_config, resolve_active_source
+    from app.services.db_lifecycle import resolve_active_source
 
     config_data = load_config(data_dir=data_dir)
-    app.config["NEEDS_DB_SELECTION"] = len(dbs) > 1 and not has_db_config(config_data)
     app.config["ACTIVE_SOURCE_TYPE"] = "local"
     app.config["REMOTE_SERVER_URL"] = None
+    app.config["REMOTE_SERVER_TOKEN"] = None
     app.config["ACTIVE_REMOTE_ID"] = None
     app.config["ACTIVE_REMOTE_DB"] = None
 
@@ -183,6 +183,7 @@ def create_app(test_config: Optional[Mapping[str, Any]] = None) -> Flask:
     if resolved_remote:
         app.config["ACTIVE_SOURCE_TYPE"] = "remote"
         app.config["REMOTE_SERVER_URL"] = resolved_remote["url"]
+        app.config["REMOTE_SERVER_TOKEN"] = resolved_remote.get("api_token")
         app.config["ACTIVE_REMOTE_ID"] = resolved_remote["id"]
         app.config["ACTIVE_REMOTE_DB"] = resolved_remote["remote_db"]
 

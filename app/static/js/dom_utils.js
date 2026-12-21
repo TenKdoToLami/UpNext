@@ -445,10 +445,17 @@ const FOCUSABLE_SELECTOR = [
 
 let _focusTrapBound = false;
 
+function isElementVisibleForFocus(el) {
+	if (!el || el.classList.contains('hidden')) return false;
+	const style = getComputedStyle(el);
+	if (style.display === 'none' || style.visibility === 'hidden') return false;
+	return el.getClientRects().length > 0;
+}
+
 /**
  * Installs a single delegated Tab focus trap across all open modal dialogs
  * (``[role="dialog"][aria-modal="true"]``) so keyboard focus stays inside the
- * topmost active modal.
+ * topmost active modal (works with ``position: fixed`` dialogs).
  */
 export function initGlobalModalFocusTrap() {
 	if (_focusTrapBound || typeof document === 'undefined') return;
@@ -458,7 +465,7 @@ export function initGlobalModalFocusTrap() {
 		if (e.key !== 'Tab') return;
 		const dialogs = Array.from(
 			document.querySelectorAll('[role="dialog"][aria-modal="true"]')
-		).filter((el) => !el.classList.contains('hidden') && el.offsetParent !== null);
+		).filter(isElementVisibleForFocus);
 		if (dialogs.length === 0) return;
 
 		// Pick the dialog with highest computed z-index (tie-break: last in DOM)
@@ -473,7 +480,7 @@ export function initGlobalModalFocusTrap() {
 		}
 
 		const focusables = Array.from(topDialog.querySelectorAll(FOCUSABLE_SELECTOR))
-			.filter((el) => el.offsetParent !== null && !el.closest('.hidden'));
+			.filter((el) => !el.closest('.hidden') && isElementVisibleForFocus(el));
 		if (focusables.length === 0) return;
 
 		const first = focusables[0];

@@ -189,10 +189,10 @@
 	}
 
 	function filterItemsForDemoExport(items, params) {
-		const typesRaw = params.get('types');
-		const statusesRaw = params.get('statuses');
-		const ratingsRaw = params.get('ratings');
-		const excludeHidden = params.get('excludeHidden') !== 'false';
+		const typesRaw = params.get('filterTypes') || params.get('types');
+		const statusesRaw = params.get('filterStatuses') || params.get('statuses');
+		const ratingsRaw = params.get('filterRatings') || params.get('ratings');
+		const excludeHidden = params.get('excludeHidden') === 'true';
 
 		const typeSet = typesRaw && typesRaw !== 'All' ? new Set(typesRaw.split(',').filter(Boolean)) : null;
 		const statusSet = statusesRaw && statusesRaw !== 'All' ? new Set(statusesRaw.split(',').filter(Boolean)) : null;

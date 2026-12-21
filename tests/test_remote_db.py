@@ -376,3 +376,41 @@ def test_remote_proxy_smart_cache_and_immediate_write_through(tmp_path):
     status_after = local_client.get("/api/database/status?probe=1").get_json()
     assert status_after["activeSource"]["remote_db"] == "showcase.db"
     assert "showcase.db" in status_after["remoteServers"][0]["status"]["availableDbs"]
+
+
+def test_remote_bearer_token_persists_across_restart(tmp_path):
+    """create_app() must restore REMOTE_SERVER_TOKEN from config.json when restarting in remote mode."""
+    from app.database import db
+    from app.utils.config_manager import save_config
+
+    data_dir = tmp_path / "restart_data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    save_config(
+        {
+            "remote_servers": [
+                {
+                    "id": "rem1",
+                    "name": "AuthHost",
+                    "url": "http://100.64.0.9:5000",
+                    "remote_db": "library.db",
+                    "api_token": "persisted-bearer-secret",
+                }
+            ],
+            "active_source": {
+                "type": "remote",
+                "id": "rem1",
+                "remote_db": "library.db",
+            },
+        },
+        data_dir=str(data_dir),
+    )
+
+    restarted_app = create_app({"TESTING": True, "DATA_DIR": str(data_dir)})
+    try:
+        assert restarted_app.config["ACTIVE_SOURCE_TYPE"] == "remote"
+        assert restarted_app.config["REMOTE_SERVER_URL"] == "http://100.64.0.9:5000"
+        assert restarted_app.config["REMOTE_SERVER_TOKEN"] == "persisted-bearer-secret"
+    finally:
+        with restarted_app.app_context():
+            db.session.remove()
+            db.engine.dispose()
