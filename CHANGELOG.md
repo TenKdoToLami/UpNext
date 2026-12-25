@@ -13,7 +13,7 @@ All notable changes to **UpNext** are documented in this file.
 - **Repository Hygiene**: Added `.env.example`, `CHANGELOG.md`, and `SECURITY.md`.
 
 ### Fixed
-- **Versioning & Remote Mismatch Diagnostics**: Bumped app version to `2.1.0` after post-`v2.0.2` schema changes, derived Android `versionName`/`versionCode` directly from `app/utils/constants.py`, and included short `schemaSignature` hashes in remote mismatch messages and verification badges.
+- **Remote Mismatch Diagnostics & Android Version Sync**: Derived Android `versionName`/`versionCode` directly from `app/utils/constants.py` and included short `schemaSignature` hashes in remote mismatch messages and verification badges.
 - **Security**: Hardened SSRF validation (blocking non-global/CGNAT IPs, IPv4-mapped loopback, URL credentials, redirects, ambient proxies), strict `Origin`/`Referer`/`Sec-Fetch-Site` CSRF validation, strict allowlist `sanitizeRichHtml()` & `sanitizeUrl()`, HTML export XSS & Zip Slip prevention, CSV formula sanitization, and masked API secrets in `JsApi.get_app_config()` and `/api/database/status`.
 - **Data Integrity & Core**: Fixed SQLite engine switch race (`db.engines[None]` atomic swap with pre-swap migration), corrupt-DB-safe backup restoration, pre-migration backup pruning protection, atomic temp-staged backups, `v0`→`v3` column preservation, SSE image optimizer lock release on disconnect, and alpha preservation in `image_processor.py` and `image_editor.js`.
 - **Export Modal**: Fixed crash in `export_utils.js`, hidden-item export filtering parity, light-mode contrast, and safe frozen-mode `export_full()`.
