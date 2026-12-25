@@ -352,7 +352,7 @@ def test_run_auto_backup_interval_and_remote_db_routes(client, tmp_path, monkeyp
             "readable": True,
             "writable": True,
             "schemaCompatible": True,
-            "remoteAppVersion": "2.0.2",
+            "remoteAppVersion": "2.1.0",
             "activeDb": "library.db",
             "availableDbs": ["library.db"],
             "revision": "rev123",

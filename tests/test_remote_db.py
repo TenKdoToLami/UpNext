@@ -414,3 +414,43 @@ def test_remote_bearer_token_persists_across_restart(tmp_path):
         with restarted_app.app_context():
             db.session.remove()
             db.engine.dispose()
+
+
+def test_probe_remote_server_reports_schema_signatures_on_mismatch(app):
+    """Mismatch message should include local and remote schema signatures even when versions match."""
+    from app.services.migrations import LATEST_SCHEMA_VERSION
+    from app.services.remote_db import compute_schema_signature, probe_remote_server
+    from app.utils.constants import APP_VERSION
+
+    local_sig = compute_schema_signature()
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "service": "UpNext",
+                "appVersion": APP_VERSION,
+                "schemaVersion": LATEST_SCHEMA_VERSION,
+                "schemaSignature": "000000000000",
+                "activeDb": "library.db",
+                "availableDbs": ["library.db"],
+                "exists": True,
+                "readable": True,
+                "writable": True,
+                "revision": "rev1",
+            }
+
+    class _FakeSession:
+        def get(self, *_args, **_kwargs):
+            return _FakeResp()
+
+    result = probe_remote_server(
+        "http://100.64.0.10:5000", app, session=_FakeSession()
+    )
+    assert result["ready"] is False
+    assert result["schemaCompatible"] is False
+    assert local_sig in result["message"]
+    assert "000000000000" in result["message"]
+    assert result["localSchemaSignature"] == local_sig
+    assert result["remoteSchemaSignature"] == "000000000000"

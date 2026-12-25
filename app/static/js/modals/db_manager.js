@@ -470,6 +470,18 @@ function _setCheckBadge(id, ok, okText, failText) {
 	el.className = `font-bold ${ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`;
 }
 
+function _formatSchemaMismatch(res) {
+	if (!res.reachable) return 'Unchecked';
+	const localVer = res.localAppVersion || '?';
+	const remoteVer = res.remoteAppVersion || '?';
+	if (localVer !== remoteVer) {
+		return `Mismatch (v${localVer} vs v${remoteVer})`;
+	}
+	const localSig = res.localSchemaSignature || '?';
+	const remoteSig = res.remoteSchemaSignature || 'none';
+	return `Mismatch (v${localVer}, sig ${localSig} vs ${remoteSig})`;
+}
+
 export async function testRemoteDbConnection() {
 	const url = document.getElementById('remoteDbUrlInput')?.value?.trim() || '';
 	const apiToken = document.getElementById('remoteDbTokenInput')?.value?.trim() || '';
@@ -496,8 +508,8 @@ export async function testRemoteDbConnection() {
 		_setCheckBadge(
 			'remoteCheckSchema',
 			Boolean(res.schemaCompatible),
-			`Match (v${res.remoteAppVersion || '?'})`,
-			res.reachable ? 'Mismatch' : 'Unchecked'
+			`Match (v${res.remoteAppVersion || '?'}${res.remoteSchemaVersion != null ? `, s${res.remoteSchemaVersion}` : ''})`,
+			_formatSchemaMismatch(res)
 		);
 
 		const msgEl = document.getElementById('remoteCheckMessage');

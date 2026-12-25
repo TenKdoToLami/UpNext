@@ -341,9 +341,11 @@ def probe_remote_server(
             if remote_schema_ver is not None
             else f"schema v{LATEST_SCHEMA_VERSION} vs legacy remote"
         )
+        sig_detail = f"sig {local_schema} vs {remote_schema or 'none'}"
         message = (
             f"Database schema/version mismatch ({ver_detail}; "
-            f"app local {local_app_version}, remote {remote_version or 'unknown'}). "
+            f"app local {local_app_version}, remote {remote_version or 'unknown'}; "
+            f"{sig_detail}). "
             f"Please update both apps to match."
         )
     else:

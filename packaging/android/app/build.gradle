@@ -7,6 +7,18 @@ plugins {
 def stagedPythonDir = layout.buildDirectory.dir("python-src")
 def stagedResDir = layout.buildDirectory.dir("generated-res")
 
+// Derive Android versionName/versionCode from app/utils/constants.py (single source of truth).
+def upnextConstantsFile = file("../../../app/utils/constants.py")
+def upnextVersionMatch = upnextConstantsFile.getText("UTF-8") =~ /APP_VERSION\s*=\s*["'](\d+)\.(\d+)\.(\d+)["']/
+if (!upnextVersionMatch.find()) {
+    throw new GradleException("Could not parse APP_VERSION from ${upnextConstantsFile}")
+}
+def upnextVersionMajor = upnextVersionMatch.group(1).toInteger()
+def upnextVersionMinor = upnextVersionMatch.group(2).toInteger()
+def upnextVersionPatch = upnextVersionMatch.group(3).toInteger()
+def upnextVersionName = "${upnextVersionMajor}.${upnextVersionMinor}.${upnextVersionPatch}"
+def upnextVersionCode = upnextVersionMajor * 10000 + upnextVersionMinor * 100 + upnextVersionPatch
+
 tasks.register("syncUpNextPythonSources", Sync) {
     from("../../../app") {
         into("app")
@@ -41,8 +53,8 @@ android {
         applicationId "io.upnext.mobile"
         minSdk 26
         targetSdk 35
-        versionCode 20002
-        versionName "2.0.2"
+        versionCode upnextVersionCode
+        versionName upnextVersionName
 
         ndk {
             if (project.hasProperty("includeEmulatorAbi")) {

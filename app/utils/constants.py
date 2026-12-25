@@ -1,6 +1,6 @@
 """Constants and validation mappings for UpNext."""
 
-APP_VERSION = "2.0.2"
+APP_VERSION = "2.1.0"
 
 LOCALHOST_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
