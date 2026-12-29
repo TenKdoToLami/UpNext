@@ -223,7 +223,7 @@ def test_is_local_client_handles_forwarded_headers_and_ipv4_mapped(app):
 
 
 def test_public_demo_server_side_lockdown(client, monkeypatch):
-    """UPNEXT_PUBLIC_DEMO=1 must reject DB switching, image proxy, and writes server-side."""
+    """UPNEXT_PUBLIC_DEMO=1 must reject writes, outbound calls, and internal/heavy routes."""
     monkeypatch.setenv("UPNEXT_PUBLIC_DEMO", "1")
     assert (
         client.post(
@@ -238,6 +238,35 @@ def test_public_demo_server_side_lockdown(client, monkeypatch):
         client.post("/api/tags", json={"name": "DemoTag", "color": "#fff"}).status_code
         == 403
     )
+    for blocked_path in (
+        "/api/external/search?q=matrix&type=Movie",
+        "/api/backups/databases",
+        "/api/backups/settings",
+        "/api/database/schema",
+        "/api/database/handshake",
+        "/api/export?format=html_card&includeCovers=true",
+        "/api/export/full",
+        "/quick_add",
+    ):
+        assert client.get(blocked_path).status_code == 403
+
+    # /api/system/check_update must short-circuit locally without calling GitHub
+    import requests
+
+    def _forbid_network(*args, **kwargs):
+        raise AssertionError("Public demo must not make outbound HTTP requests")
+
+    monkeypatch.setattr(requests, "get", _forbid_network)
+    upd = client.get("/api/system/check_update")
+    assert upd.status_code == 200
+    upd_json = upd.get_json()
+    assert upd_json["update_available"] is False
+    assert upd_json["demo"] is True
+
+    # Core read-only demo endpoints remain accessible
+    assert client.get("/api/items").status_code == 200
+    assert client.get("/api/config").status_code == 200
+    assert client.get("/api/database/status").status_code == 200
 
 
 def test_bearer_token_auth_and_remote_admin_access(app, client, monkeypatch):

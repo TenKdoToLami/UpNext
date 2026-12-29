@@ -489,9 +489,42 @@ def register_security_hooks(app: Flask) -> None:
 
         # 1. Server-side lockdown for public demo deployments
         if os.environ.get("UPNEXT_PUBLIC_DEMO") == "1":
+            if path == "/api/system/check_update":
+                current_version = str(
+                    current_app.config.get("APP_VERSION", APP_VERSION)
+                )
+                return (
+                    jsonify(
+                        {
+                            "current_version": current_version,
+                            "latest_version": current_version,
+                            "update_available": False,
+                            "demo": True,
+                        }
+                    ),
+                    200,
+                )
             if path == "/api/proxy/image":
                 return (
                     jsonify({"error": "Image proxy is disabled in public demo mode"}),
+                    403,
+                )
+            if (
+                path.startswith("/api/external/")
+                or path.startswith("/api/backups/")
+                or path in ("/api/database/schema", "/api/database/handshake")
+                or path == "/api/export"
+                or path.startswith("/api/export/")
+                or path == "/quick_add"
+            ):
+                return (
+                    jsonify(
+                        {
+                            "status": "error",
+                            "error": "Disabled in public demo mode",
+                            "message": "Disabled in public demo mode",
+                        }
+                    ),
                     403,
                 )
             if path.startswith("/api/") and request.method in (
