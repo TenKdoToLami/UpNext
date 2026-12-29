@@ -153,6 +153,10 @@ node_modules/
 package-lock.json
 data/browser_profile/
 data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
 
 
 # Local demo deployment script
