@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   release:
-    types: [ published ]
+    types: [ created ]
 
 permissions:
   contents: read
@@ -87,7 +87,9 @@ jobs:
           path: dist-apk
 
       - name: Upload APK to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: dist-apk/UpNext-android-arm64.apk
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "${{ github.event.release.tag_name }}" dist-apk/UpNext-android-arm64.apk --clobber
+          GITHUB_TOKEN: ${{ github.token }}
