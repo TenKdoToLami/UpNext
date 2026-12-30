@@ -9,7 +9,7 @@ Self-contained Android APK wrapper for **UpNext** built with **Chaquopy (Python 
 - **Unified responsive UI**: Serves `/` (`index.html` with `UPNEXT_ANDROID=1`) with native file picker support, safe loopback Downloads saving, WebView error recovery, and hardware Back-gesture navigation via `window.upnextHandleBack()`.
 
 ## Downloading the Prebuilt APK (Recommended)
-Every release (and pushes affecting `app/` or `packaging/android/`, or manual dispatch of **Build Android APK** in GitHub Actions) produces a ready-to-install `UpNext-android-arm64.apk` artifact — no local Android Studio setup required.
+Every GitHub Release (or manual dispatch of **Build Android APK** in GitHub Actions) produces and attaches a ready-to-install `UpNext-android-arm64.apk` — no local Android Studio setup required.
 
 ## Building Locally
 Prerequisites: **JDK 17**, **Python 3.11** on `PATH`, **Gradle 8.10+**, and the **Android SDK** (`ANDROID_HOME` set with `platforms;android-35` and `build-tools;35.0.0`).

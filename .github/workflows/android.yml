@@ -4,13 +4,6 @@ on:
   workflow_dispatch:
   release:
     types: [ published ]
-  push:
-    branches: [ main ]
-    paths:
-      - 'app/**'
-      - 'packaging/android/**'
-      - 'requirements-server.txt'
-      - '.github/workflows/android.yml'
 
 permissions:
   contents: read
