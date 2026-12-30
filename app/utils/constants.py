@@ -5,7 +5,7 @@ APP_VERSION = "2.0.2"
 LOCALHOST_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 CORE_MEDIA_TYPES = ["Anime", "Manga", "Book", "Movie", "Series"]
-OPTIONAL_MEDIA_TYPES = ["Game", "Visual Novel", "Board Game", "Podcast"]
+OPTIONAL_MEDIA_TYPES = ["Game", "Visual Novel", "Board Game", "Podcast", "Audiobook"]
 MEDIA_TYPES = [*CORE_MEDIA_TYPES, *OPTIONAL_MEDIA_TYPES]
 STATUS_TYPES = [
     "Planning",
@@ -44,6 +44,7 @@ MEDIA_COLOR_MAP = {
     "Visual Novel": "#06b6d4",
     "Board Game": "#f97316",
     "Podcast": "#6366f1",
+    "Audiobook": "#14b8a6",
 }
 
 STATUS_TEXT_MAP = {
@@ -65,6 +66,7 @@ DEFAULT_SEARCH_PRIORITIES = {
     "Visual Novel": "vndb",
     "Board Game": "bgg",
     "Podcast": "itunes",
+    "Audiobook": "itunes",
 }
 
 MEDIA_TYPE_REGISTRY = {
@@ -154,6 +156,16 @@ MEDIA_TYPE_REGISTRY = {
         "providers": ["itunes"],
         "unitPrefix": "Ep ",
         "childLabel": "Seasons",
+        "statusLabels": {"Reading/Watching": "Listening"},
+        "rereadLabel": "Relistened",
+        "optional": True,
+    },
+    "Audiobook": {
+        "color": MEDIA_COLOR_MAP["Audiobook"],
+        "defaultProvider": "itunes",
+        "providers": ["itunes", "openlibrary", "googlebooks"],
+        "unitPrefix": "Ch ",
+        "childLabel": "Parts",
         "statusLabels": {"Reading/Watching": "Listening"},
         "rereadLabel": "Relistened",
         "optional": True,

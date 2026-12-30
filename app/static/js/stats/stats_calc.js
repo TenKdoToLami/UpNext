@@ -198,6 +198,19 @@ export function getItemConsumedMinutes(item, strict = false) {
 		return explicitDur && explicitDur > 0 ? explicitDur * multiplier : 0;
 	}
 
+	if (type === 'Audiobook') {
+		const explicitDur = item.avgDurationMinutes;
+		if (!explicitDur || explicitDur <= 0) return 0;
+		if (isCompleted || item.status === 'Anticipating') {
+			return explicitDur * multiplier;
+		}
+		if (progress > 0 && item.chapterCount && item.chapterCount > 0) {
+			const ratio = Math.min(1, progress / item.chapterCount);
+			return explicitDur * ratio * multiplier;
+		}
+		return 0;
+	}
+
 	if (type === 'Manga') {
 		const totalCh = item.chapterCount || 60;
 		let count = isCompleted ? totalCh : progress;

@@ -249,7 +249,7 @@ export function getSkippedSteps() {
 	if (status === 'Planning' || !reviewFields.some((f) => isFieldVisible(f))) skipped.push(8);
 	if (!isFieldVisible('notes')) skipped.push(9);
 
-	const hasChildItems = ['Book', 'Series', 'Anime', 'Game', 'Visual Novel', 'Board Game', 'Podcast'].includes(type);
+	const hasChildItems = ['Book', 'Series', 'Anime', 'Game', 'Visual Novel', 'Board Game', 'Podcast', 'Audiobook'].includes(type);
 	const showForStats = isFieldVisible('technical_stats');
 	const showForChildren = isFieldVisible('series_number') && hasChildItems;
 	if (!showForStats && !showForChildren) skipped.push(10);

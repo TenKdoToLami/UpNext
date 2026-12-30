@@ -300,13 +300,13 @@
 			const delta = Number.isFinite(Number(payload.delta)) ? Number(payload.delta) : 1;
 			const totalCandidates = target.type === 'Anime' || target.type === 'Series' || target.type === 'Podcast'
 				? [target.episodeCount]
-				: (target.type === 'Manga' || target.type === 'Game' || target.type === 'Visual Novel' || target.type === 'Board Game'
+				: (target.type === 'Manga' || target.type === 'Game' || target.type === 'Visual Novel' || target.type === 'Board Game' || target.type === 'Audiobook'
 					? [target.chapterCount, target.volumeCount]
 					: [target.pageCount, target.chapterCount]);
 			const total = totalCandidates.find((v) => Number.isInteger(v) && v > 0) || null;
 			const defPrefix = (target.type === 'Anime' || target.type === 'Series' || target.type === 'Podcast')
 				? 'Ep '
-				: (target.type === 'Manga' ? 'Ch ' : (target.type === 'Book' ? 'Pg ' : ''));
+				: ((target.type === 'Manga' || target.type === 'Audiobook') ? 'Ch ' : (target.type === 'Book' ? 'Pg ' : ''));
 			let nextProgress = '';
 			let nextNum = 0;
 			if (payload.progress !== undefined && payload.progress !== null) {
@@ -575,7 +575,7 @@
 				let prefix = String(recurrence.prefix || '').trim();
 				if (!prefix && useCounter) {
 					if (linkedItem && ['Anime', 'Series', 'Podcast'].includes(linkedItem.type)) prefix = 'Episode';
-					else if (linkedItem && ['Manga', 'Book'].includes(linkedItem.type)) prefix = 'Chapter';
+					else if (linkedItem && ['Manga', 'Book', 'Audiobook'].includes(linkedItem.type)) prefix = 'Chapter';
 					else prefix = 'Part';
 				}
 				const contentBase = String(payload.content || '').trim();

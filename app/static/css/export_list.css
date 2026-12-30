@@ -397,3 +397,9 @@ p {
 	border-color: #6366f1;
 	background: rgba(99, 102, 241, 0.14);
 }
+
+.type-Audiobook {
+	color: #14b8a6;
+	border-color: #14b8a6;
+	background: rgba(20, 184, 166, 0.14);
+}

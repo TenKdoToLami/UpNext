@@ -206,13 +206,14 @@ def test_index_asset_cache_sync_headers(client):
 
 
 def test_optional_media_types_supported_with_current_schema(client):
-    """Optional types (Game, Visual Novel, Board Game, Podcast) save cleanly and expose registry metadata."""
+    """Optional types (Game, Visual Novel, Board Game, Podcast, Audiobook) save cleanly and expose registry metadata."""
     cfg = client.get("/api/config").get_json()
     assert cfg["optionalMediaTypes"] == [
         "Game",
         "Visual Novel",
         "Board Game",
         "Podcast",
+        "Audiobook",
     ]
     for mtype in cfg["optionalMediaTypes"]:
         assert mtype in cfg["mediaTypes"]
@@ -227,12 +228,21 @@ def test_optional_media_types_supported_with_current_schema(client):
         }
         if mtype == "Podcast":
             payload["episodeCount"] = 10
+        if mtype == "Audiobook":
+            payload["chapterCount"] = 20
         resp = client.post("/api/items", data={"data": json.dumps(payload)})
         assert resp.status_code == 200
         item = resp.get_json()["item"]
         assert item["type"] == mtype
         assert item["avgDurationMinutes"] == 120
         assert len(item["children"]) == 1
+
+        if mtype == "Audiobook":
+            prog_resp = client.post(
+                f"/api/items/{item['id']}/progress", json={"delta": 1}
+            )
+            assert prog_resp.status_code == 200
+            assert prog_resp.get_json()["item"]["progress"] == "Ch 1/20"
 
 
 def test_quick_add_item_update_and_gzip_compression(client, sample_item_payload):

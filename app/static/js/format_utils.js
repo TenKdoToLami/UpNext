@@ -92,6 +92,7 @@ export function renderTechStatsBar(item, isFieldVisibleFn) {
 			Anime: 'seasons',
 			Series: 'seasons',
 			Podcast: 'seasons',
+			Audiobook: 'parts',
 			Game: 'DLCs',
 			'Visual Novel': 'routes',
 			'Board Game': 'expansions'

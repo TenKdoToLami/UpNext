@@ -385,6 +385,60 @@ def test_new_optional_media_type_providers(monkeypatch):
     assert pod_details["authors"] == ["Jack Rhysider"]
     assert "Technology" in pod_details["tags"]
 
+    # iTunes (Audiobook - keyless, upgrades 100x100bb art and uses primaryGenreName)
+    seen_itunes_params = []
+
+    def fake_itunes_request(method, url, **kwargs):
+        seen_itunes_params.append(kwargs.get("params") or {})
+        return {
+            "results": [
+                {
+                    "collectionId": 987654,
+                    "collectionName": "Project Hail Mary",
+                    "artistName": "Andy Weir",
+                    "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg",
+                    "primaryGenreName": "Sci-Fi & Fantasy",
+                    "description": "<p>A lone astronaut wakes up.</p>",
+                    "trackCount": 1,
+                    "trackTimeMillis": 58200000,
+                    "releaseDate": "2021-05-04T00:00:00Z",
+                    "collectionViewUrl": "https://books.apple.com/audiobook/id987654",
+                }
+            ]
+        }
+
+    monkeypatch.setattr(service.itunes, "request_json", fake_itunes_request)
+    ab_hits = service.search("Project Hail Mary", "Audiobook", source="itunes")
+    assert seen_itunes_params[-1]["media"] == "audiobook"
+    assert seen_itunes_params[-1]["entity"] == "audiobook"
+    assert ab_hits[0]["id"] == "987654"
+    assert ab_hits[0]["episodes"] is None
+    assert "600x600bb" in ab_hits[0]["cover_url"]
+    assert ab_hits[0]["description_preview"] == "A lone astronaut wakes up."
+
+    ab_details = service.get_details("987654", "Audiobook", "itunes")
+    assert seen_itunes_params[-1]["entity"] == "audiobook"
+    assert ab_details is not None
+    assert ab_details["episodes"] is None
+    assert ab_details["avg_duration_minutes"] == 970
+    assert ab_details["description"] == "A lone astronaut wakes up."
+    assert ab_details["tags"] == ["Sci-Fi & Fantasy"]
+    assert "600x600bb" in ab_details["cover_url"]
+
+    # Audiobook fallback routing to Open Library and Google Books
+    monkeypatch.setattr(
+        service.openlibrary,
+        "search",
+        lambda q, media_type=None: [{"id": "OL1W", "source": "openlibrary"}],
+    )
+    monkeypatch.setattr(
+        service.googlebooks,
+        "search",
+        lambda q, media_type=None: [{"id": "gb1", "source": "googlebooks"}],
+    )
+    assert service.search("Dune", "Audiobook", source="openlibrary")[0]["id"] == "OL1W"
+    assert service.search("Dune", "Audiobook", source="googlebooks")[0]["id"] == "gb1"
+
 
 def test_tmdb_and_provider_edge_cases(monkeypatch):
     """TMDB search/details, MangaDex 'inf' guard, and OpenLibrary pagination parsing."""
@@ -481,3 +535,16 @@ def test_external_routes_key_checks_and_priority_validation(client, monkeypatch)
         "/api/external/priority", json={"type": "Game", "source": "steam"}
     )
     assert good_prio.status_code == 200
+
+    for valid_src in ("itunes", "openlibrary", "googlebooks"):
+        res = client.post(
+            "/api/external/priority",
+            json={"type": "Audiobook", "source": valid_src},
+        )
+        assert res.status_code == 200
+
+    bad_ab_prio = client.post(
+        "/api/external/priority",
+        json={"type": "Audiobook", "source": "mangadex"},
+    )
+    assert bad_ab_prio.status_code == 400

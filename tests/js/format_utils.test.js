@@ -72,6 +72,19 @@ describe('format_utils', () => {
       }
     });
 
+    it('renders Audiobook parts, chapters, and total duration without /ep', () => {
+      const html = renderTechStatsBar({
+        type: 'Audiobook',
+        volumeCount: 2,
+        chapterCount: 24,
+        avgDurationMinutes: 750
+      });
+      expect(html).toContain('2 parts');
+      expect(html).toContain('24 ch');
+      expect(html).toContain('12h 30m');
+      expect(html).not.toContain('/ep');
+    });
+
     it('respects isFieldVisibleFn', () => {
       const html = renderTechStatsBar(
         { type: 'Movie', avgDurationMinutes: 95 },

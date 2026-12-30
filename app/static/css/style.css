@@ -82,6 +82,7 @@ html.dark ::-webkit-scrollbar-thumb {
 	--col-visual-novel: #06b6d4;
 	--col-board-game: #f97316;
 	--col-podcast: #6366f1;
+	--col-audiobook: #14b8a6;
 	--col-hidden: #f97316;
 
 	--col-planning: #a1a1aa;
@@ -134,6 +135,11 @@ html.dark ::-webkit-scrollbar-thumb {
 .media-Podcast,
 .media-podcast {
 	--theme-col: var(--col-podcast);
+}
+
+.media-Audiobook,
+.media-audiobook {
+	--theme-col: var(--col-audiobook);
 }
 
 /* ==========================================================================

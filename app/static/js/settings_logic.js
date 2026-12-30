@@ -168,7 +168,8 @@ export async function saveSettingsAndClose() {
 		['Game', 'priority-game'],
 		['Visual Novel', 'priority-visual-novel'],
 		['Board Game', 'priority-board-game'],
-		['Podcast', 'priority-podcast']
+		['Podcast', 'priority-podcast'],
+		['Audiobook', 'priority-audiobook']
 	].forEach(([type, selectId]) => {
 		const select = document.getElementById(selectId);
 		if (select) prioritiesObj[type] = select.value;
@@ -690,7 +691,8 @@ export async function loadExternalConfig() {
 			['Game', 'priority-game'],
 			['Visual Novel', 'priority-visual-novel'],
 			['Board Game', 'priority-board-game'],
-			['Podcast', 'priority-podcast']
+			['Podcast', 'priority-podcast'],
+			['Audiobook', 'priority-audiobook']
 		].forEach(([type, selectId]) => {
 			if (priorities[type]) {
 				const select = document.getElementById(selectId);

@@ -88,6 +88,32 @@ describe('stats_calc', () => {
       ).toBe(0);
     });
 
+    it('calculates Audiobook minutes from explicit duration and chapter progress', () => {
+      expect(
+        getItemConsumedMinutes({
+          type: 'Audiobook',
+          status: 'Completed',
+          avgDurationMinutes: 600,
+          rereadCount: 1
+        })
+      ).toBe(1200);
+      expect(
+        getItemConsumedMinutes({
+          type: 'Audiobook',
+          status: 'Reading/Watching',
+          avgDurationMinutes: 600,
+          chapterCount: 20,
+          progress: 'Ch 5/20'
+        })
+      ).toBe(150);
+      expect(
+        getItemConsumedMinutes({
+          type: 'Audiobook',
+          status: 'Completed'
+        })
+      ).toBe(0);
+    });
+
     it('ignores Planning, On Hold, and Dropped items', () => {
       for (const status of ['Planning', 'On Hold', 'Dropped']) {
         expect(

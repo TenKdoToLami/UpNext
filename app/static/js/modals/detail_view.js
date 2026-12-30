@@ -72,7 +72,7 @@ export function renderDetailView(item, content) {
 	const childLabel = getChildLabel(safeType, state.mediaTypeRegistry);
 	const displayStatus = getStatusLabel(item.status, safeType, state.mediaTypeRegistry);
 	const isBookType = ['Book', 'Manga'].includes(safeType);
-	const isPlaytimeType = ['Movie', 'Game', 'Visual Novel', 'Board Game'].includes(safeType);
+	const isPlaytimeType = ['Movie', 'Game', 'Visual Novel', 'Board Game', 'Audiobook'].includes(safeType);
 	const showChildStats = isFieldVisible('technical_stats');
 
 	const childrenHtml = (item.children || []).map((c) => {

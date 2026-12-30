@@ -1,6 +1,6 @@
 # UpNext - Personal Media Tracker
 
-**UpNext** is a local-first web application designed for tracking your personal media consumption. Whether it's Anime, Manga, Books, Movies, Series, Games, Visual Novels, Board Games, or Podcasts, UpNext provides a glassmorphism interface to organize your collections, track your progress, and visualize your habits.
+**UpNext** is a local-first web application designed for tracking your personal media consumption. Whether it's Anime, Manga, Books, Movies, Series, Games, Visual Novels, Board Games, Podcasts, or Audiobooks, UpNext provides a glassmorphism interface to organize your collections, track your progress, and visualize your habits.
 
 > 🌐 **[Try the Live Demo](https://upnextdemo.duckdns.org)** — hosted read-only with `showcase.db` (browser-local demo edits reset anytime via **Reset Demo**).
 
@@ -8,9 +8,9 @@
 
 ## ✨ Features
 
--   **Multi-Type Tracking**: Deep support for **Anime**, **Manga**, **Books**, **Movies**, and **Series** by default, plus opt-in **Games**, **Visual Novels**, **Board Games**, and **Podcasts** in **Settings → Content**, with tailored metadata and labels per medium.
+-   **Multi-Type Tracking**: Deep support for **Anime**, **Manga**, **Books**, **Movies**, and **Series** by default, plus opt-in **Games**, **Visual Novels**, **Board Games**, **Podcasts**, and **Audiobooks** in **Settings → Content**, with tailored metadata and labels per medium.
 -   **Universal Discovery (12 Providers)**:
-    -   **Keyless (out of the box)**: **AniList** (Anime, Manga, Movies, Series), **MangaDex** (Manga), **Open Library** (Books), **Google Books** (Books; optional API key raises quotas), **TVMaze** (Series, Anime), **Steam** (Games), **VNDB** (Visual Novels), and **Apple Podcasts / iTunes** (Podcasts).
+    -   **Keyless (out of the box)**: **AniList** (Anime, Manga, Movies, Series), **MangaDex** (Manga), **Open Library** (Books, Audiobooks), **Google Books** (Books, Audiobooks; optional API key raises quotas), **TVMaze** (Series, Anime), **Steam** (Games), **VNDB** (Visual Novels), and **Apple iTunes** (Podcasts, Audiobooks).
     -   **Optional / Keyed (configured in Settings → Other)**: **TMDB** (Movies, Series, Anime), **Comic Vine** (Manga, Books), **RAWG** (cross-platform Games), and **BoardGameGeek** (Board Games via registered Bearer token).
 -   **100% Offline Frontend**: Bundled, locally vendored UI dependencies (`Chart.js`, `chartjs-plugin-datalabels`, `SortableJS`, `Marked`, `Lucide`) and precompiled `tailwind.min.css` — zero external CDN runtime requests.
 -   **Modern Wizard Entry**: A dynamic 12-step wizard that adapts its questions based on the media type and status you select, with inline Edit Mode and mobile jump navigation.

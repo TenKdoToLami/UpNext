@@ -115,6 +115,16 @@ export const TYPE_THEME_CLASSES = {
 		cardFrame: 'from-indigo-500/80 via-indigo-500/20 to-transparent',
 		expanded: '[&.is-expanded]:bg-gradient-to-br [&.is-expanded]:from-indigo-500/10 [&.is-expanded]:via-transparent [&.is-expanded]:to-transparent [&.is-expanded]:ring-2 [&.is-expanded]:ring-indigo-500/50 [&.is-expanded]:border-transparent'
 	},
+	Audiobook: {
+		bg: 'bg-teal-500',
+		border: 'border-teal-500',
+		text: 'text-teal-500',
+		badgeBox: 'bg-teal-50 dark:bg-teal-500/10 border-teal-200 dark:border-teal-500/20',
+		badgeIcon: 'text-teal-500/70 dark:text-teal-400/70',
+		badgeText: 'text-teal-700 dark:text-teal-300',
+		cardFrame: 'from-teal-500/80 via-teal-500/20 to-transparent',
+		expanded: '[&.is-expanded]:bg-gradient-to-br [&.is-expanded]:from-teal-500/10 [&.is-expanded]:via-transparent [&.is-expanded]:to-transparent [&.is-expanded]:ring-2 [&.is-expanded]:ring-teal-500/50 [&.is-expanded]:border-transparent'
+	},
 	Other: {
 		bg: 'bg-emerald-500',
 		border: 'border-emerald-500',

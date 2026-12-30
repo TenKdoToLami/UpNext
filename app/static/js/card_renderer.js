@@ -180,6 +180,10 @@ function getTechStatsHtml(item) {
 			const totalMins = item.episodeCount ? item.episodeCount * item.avgDurationMinutes : item.avgDurationMinutes;
 			stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(totalMins))}</span>`);
 		}
+	} else if (type === 'Audiobook') {
+		if (item.volumeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.volumeCount)} parts</span>`);
+		if (item.chapterCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="bookmark" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.chapterCount)} ch</span>`);
+		if (item.avgDurationMinutes) stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(formatDuration(item.avgDurationMinutes))}</span>`);
 	} else if (type === 'Game') {
 		if (item.volumeCount) stats.push(`<span class="flex items-center gap-1"><i data-lucide="layers" class="w-3.5 h-3.5 opacity-60"></i> ${escapeHtml(item.volumeCount)} DLC</span>`);
 		if (item.avgDurationMinutes) stats.push(`<span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 opacity-60"></i> ~${escapeHtml(formatDuration(item.avgDurationMinutes))}</span>`);
@@ -259,6 +263,7 @@ export function generateCardHtml(item) {
 	if (safeType === 'Visual Novel') iconColorClass = 'text-white bg-cyan-600 border-cyan-400';
 	if (safeType === 'Board Game') iconColorClass = 'text-white bg-orange-600 border-orange-400';
 	if (safeType === 'Podcast') iconColorClass = 'text-white bg-indigo-600 border-indigo-400';
+	if (safeType === 'Audiobook') iconColorClass = 'text-white bg-teal-600 border-teal-400';
 
 	const seriesDisplayText = item.seriesNumber ? `${item.series} #${item.seriesNumber}` : (item.series || '');
 	const safeItemId = escapeAttr(item.id);

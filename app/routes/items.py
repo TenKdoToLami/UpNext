@@ -252,7 +252,7 @@ def _resolve_item_total_units(item: Dict[str, Any]) -> Optional[int]:
             if mtype == "Manga"
             else (
                 (item.get("chapterCount"), item.get("volumeCount"))
-                if mtype in ("Game", "Visual Novel", "Board Game")
+                if mtype in ("Game", "Visual Novel", "Board Game", "Audiobook")
                 else (item.get("pageCount"), item.get("chapterCount"))
             )
         )

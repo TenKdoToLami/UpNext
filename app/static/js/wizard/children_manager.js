@@ -9,13 +9,14 @@ import { escapeAttr, safeCreateIcons } from '../dom_utils.js';
 
 const EPISODIC_TYPES = ['Anime', 'Series', 'Podcast'];
 const READING_TYPES = ['Book', 'Manga'];
-const PLAYTIME_TYPES = ['Movie', 'Game', 'Visual Novel', 'Board Game'];
-const CHILD_CAPABLE_TYPES = ['Anime', 'Series', 'Book', 'Podcast', 'Game', 'Visual Novel', 'Board Game'];
+const PLAYTIME_TYPES = ['Movie', 'Game', 'Visual Novel', 'Board Game', 'Audiobook'];
+const CHILD_CAPABLE_TYPES = ['Anime', 'Series', 'Book', 'Podcast', 'Audiobook', 'Game', 'Visual Novel', 'Board Game'];
 
 const CHILD_SINGULAR_PREFIX = {
 	Anime: 'Season',
 	Series: 'Season',
 	Podcast: 'Season',
+	Audiobook: 'Part',
 	Book: 'Volume',
 	Manga: 'Volume',
 	Movie: 'Part',
@@ -376,7 +377,7 @@ export function updateChildrenTotals() {
 		if (durIn && (children.length > 0 || !PLAYTIME_TYPES.includes(type))) {
 			durIn.value = avgDuration || '';
 		}
-		if (chIn) chIn.value = totalChapters || '';
+		if (chIn && READING_TYPES.includes(type)) chIn.value = totalChapters || '';
 		if (wIn) {
 			if (totalWords > 0) {
 				wIn.value = totalWords;
@@ -395,8 +396,11 @@ export function updateChildrenTotals() {
 		if (!input) return;
 		styleTotalsInput(input, isManual ? false : !canAutoEdit);
 	});
-	// Keep pageCount always editable for books
+	// Keep pageCount always editable for books, and chapterCount for audiobooks
 	styleTotalsInput(document.getElementById('pageCount'), false);
+	if (type === 'Audiobook') {
+		styleTotalsInput(chIn, false);
+	}
 }
 
 /**
@@ -464,7 +468,7 @@ export function updateTotalsUIForType() {
 
 	const showEpisodes = EPISODIC_TYPES.includes(type);
 	const showDuration = EPISODIC_TYPES.includes(type) || PLAYTIME_TYPES.includes(type);
-	const showChapters = READING_TYPES.includes(type);
+	const showChapters = READING_TYPES.includes(type) || type === 'Audiobook';
 	const showWords = type === 'Book';
 	const showPageCount = type === 'Book';
 
@@ -518,6 +522,11 @@ export function updateTotalsUIForType() {
 					? detailedCount === 0
 					: state.currentChildren.length <= 1;
 				totalsContainer?.querySelectorAll('input[type="number"]:not(#pageCount)').forEach((input) => {
+					if (type === 'Audiobook' && input.id === 'chapterCount') {
+						styleTotalsInput(input, false);
+						input.placeholder = '';
+						return;
+					}
 					styleTotalsInput(input, !canAutoEdit);
 					input.placeholder = PLAYTIME_TYPES.includes(type) ? 'Minutes' : 'Auto';
 				});
@@ -528,7 +537,7 @@ export function updateTotalsUIForType() {
 
 	const durationLabel = document.getElementById('durationLabel');
 	if (durationLabel) {
-		if (type === 'Movie') durationLabel.textContent = 'Duration (min)';
+		if (type === 'Movie' || type === 'Audiobook') durationLabel.textContent = 'Duration (min)';
 		else if (type === 'Game' || type === 'Visual Novel') durationLabel.textContent = 'Playtime (min)';
 		else if (type === 'Board Game') durationLabel.textContent = 'Avg Game Length (min)';
 		else durationLabel.textContent = 'Avg Duration (min/ep)';
@@ -536,7 +545,7 @@ export function updateTotalsUIForType() {
 
 	const chapterLabel = document.querySelector('.reading-total label');
 	if (chapterLabel) {
-		chapterLabel.textContent = type === 'Manga' ? 'Chapters' : 'Total Chapters';
+		chapterLabel.textContent = (type === 'Manga' || type === 'Audiobook') ? 'Chapters' : 'Total Chapters';
 	}
 
 	const registryChildLabel = getChildLabel(type, state.mediaTypeRegistry);

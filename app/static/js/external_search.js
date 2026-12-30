@@ -26,6 +26,13 @@ const SOURCE_CONFIG = {
 	itunes: { name: 'Apple Podcasts', icon: 'mic', color: 'text-indigo-400' }
 };
 
+function getSourceDisplayConfig(sourceId, mediaType = currentSearchType) {
+	if (sourceId === 'itunes' && mediaType === 'Audiobook') {
+		return { name: 'Apple Books / iTunes', icon: 'headphones', color: 'text-teal-400' };
+	}
+	return SOURCE_CONFIG[sourceId];
+}
+
 let searchDebounceTimer = null;
 let activeSearchController = null;
 let openModalToken = 0;
@@ -44,7 +51,7 @@ function updateSearchSourceBadge() {
 		badge.textContent = 'Search Parameters';
 		return;
 	}
-	const cfg = SOURCE_CONFIG[currentSearchSource];
+	const cfg = getSourceDisplayConfig(currentSearchSource);
 	badge.textContent = cfg ? `Searching in ${cfg.name}` : 'Search Parameters';
 }
 
@@ -325,7 +332,7 @@ function renderSecondarySearchOptions(query) {
 	const candidates = Array.isArray(regEntry?.providers) ? regEntry.providers : [];
 	const secondarySources = candidates
 		.filter((id) => id !== currentSearchSource && SOURCE_CONFIG[id])
-		.map((id) => ({ id, ...SOURCE_CONFIG[id] }));
+		.map((id) => ({ id, ...getSourceDisplayConfig(id) }));
 
 	if (secondarySources.length === 0) return '';
 
@@ -433,7 +440,7 @@ function renderSearchResults(results) {
 
 	Object.keys(grouped).forEach((sourceKey) => {
 		const items = grouped[sourceKey];
-		const config = SOURCE_CONFIG[sourceKey] || { name: 'Unknown', icon: 'help-circle', color: 'text-zinc-500' };
+		const config = getSourceDisplayConfig(sourceKey) || { name: 'Unknown', icon: 'help-circle', color: 'text-zinc-500' };
 
 		const groupEl = document.createElement('div');
 		groupEl.className = 'mb-4 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/50';
@@ -483,7 +490,7 @@ function createResultItem(item) {
 	el.className = 'p-3 hover:bg-zinc-800/50 transition-colors cursor-pointer group flex gap-4';
 	el.onclick = () => selectExternalResult(item.id, item.source, currentSearchType || document.getElementById('externalSearchType')?.textContent || '');
 
-	const config = SOURCE_CONFIG[item.source] || SOURCE_CONFIG.anilist;
+	const config = getSourceDisplayConfig(item.source) || SOURCE_CONFIG.anilist;
 	const year = item.year ? `<span class="text-zinc-500">• ${escapeHtml(item.year)}</span>` : '';
 	const itemsLabel = item.episodes ? `${item.episodes} eps` : (item.chapters ? `${item.chapters} ch` : '');
 	const meta = itemsLabel ? `<span class="bg-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded text-[10px]">${escapeHtml(itemsLabel)}</span>` : '';
@@ -539,7 +546,7 @@ export async function selectExternalResult(id, source, type) {
 		closeExternalSearchModal();
 		await prefillWizardFromExternal(details);
 
-		showToast(`Imported "${details.title}" from ${SOURCE_CONFIG[source]?.name || source}`, 'success');
+		showToast(`Imported "${details.title}" from ${getSourceDisplayConfig(source, type)?.name || source}`, 'success');
 	} catch (error) {
 		console.error('Failed to fetch details:', error);
 		showToast('Failed to fetch item details', 'error');
@@ -711,7 +718,7 @@ async function prefillWizardFromExternal(data) {
 	if (data.external_link) {
 		if (!state.currentLinks) state.currentLinks = [];
 		const srcKey = String(data.source || '').toLowerCase();
-		const sourceName = SOURCE_CONFIG[srcKey]?.name || 'External';
+		const sourceName = getSourceDisplayConfig(srcKey)?.name || 'External';
 
 		state.currentLinks.push({ label: sourceName, url: data.external_link });
 		window.renderLinks?.();

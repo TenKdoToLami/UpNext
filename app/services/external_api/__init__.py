@@ -82,7 +82,7 @@ class ExternalAPIService:
             if source == "openlibrary":
                 return (
                     self.openlibrary.search(cleaned_query)
-                    if media_type == "Book"
+                    if media_type in ("Book", "Audiobook")
                     else []
                 )
             if source == "mangadex":
@@ -94,7 +94,7 @@ class ExternalAPIService:
             if source == "googlebooks":
                 return (
                     self.googlebooks.search(cleaned_query, media_type)
-                    if media_type == "Book"
+                    if media_type in ("Book", "Audiobook")
                     else []
                 )
             if source == "comicvine":
@@ -119,7 +119,9 @@ class ExternalAPIService:
                 )
             if source == "itunes":
                 return (
-                    self.itunes.search(cleaned_query) if media_type == "Podcast" else []
+                    self.itunes.search(cleaned_query, media_type)
+                    if media_type in ("Podcast", "Audiobook")
+                    else []
                 )
             return []
 
@@ -176,7 +178,14 @@ class ExternalAPIService:
             return self.bgg.search(cleaned_query)
 
         if media_type == "Podcast":
-            return self.itunes.search(cleaned_query)
+            return self.itunes.search(cleaned_query, "Podcast")
+
+        if media_type == "Audiobook":
+            if priority_source == "openlibrary":
+                return self.openlibrary.search(cleaned_query)
+            if priority_source == "googlebooks":
+                return self.googlebooks.search(cleaned_query, "Audiobook")
+            return self.itunes.search(cleaned_query, "Audiobook")
 
         logger.warning("Unknown media type for search: %s", media_type)
         return []
@@ -209,7 +218,7 @@ class ExternalAPIService:
         if source == "bgg":
             return self.bgg.get_details(external_id)
         if source == "itunes":
-            return self.itunes.get_details(external_id)
+            return self.itunes.get_details(external_id, media_type)
 
         logger.warning("Unknown source: %s", source)
         return None

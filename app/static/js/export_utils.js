@@ -411,7 +411,8 @@ const FILTER_COLORS = {
 		Game: { text: 'text-emerald-600 dark:text-emerald-400', border: 'border-emerald-500/50', bg: 'bg-emerald-500/10', activeBorder: 'border-emerald-400', activeBg: 'bg-emerald-500/25' },
 		'Visual Novel': { text: 'text-cyan-600 dark:text-cyan-400', border: 'border-cyan-500/50', bg: 'bg-cyan-500/10', activeBorder: 'border-cyan-400', activeBg: 'bg-cyan-500/25' },
 		'Board Game': { text: 'text-orange-600 dark:text-orange-400', border: 'border-orange-500/50', bg: 'bg-orange-500/10', activeBorder: 'border-orange-400', activeBg: 'bg-orange-500/25' },
-		Podcast: { text: 'text-indigo-600 dark:text-indigo-400', border: 'border-indigo-500/50', bg: 'bg-indigo-500/10', activeBorder: 'border-indigo-400', activeBg: 'bg-indigo-500/25' }
+		Podcast: { text: 'text-indigo-600 dark:text-indigo-400', border: 'border-indigo-500/50', bg: 'bg-indigo-500/10', activeBorder: 'border-indigo-400', activeBg: 'bg-indigo-500/25' },
+		Audiobook: { text: 'text-teal-600 dark:text-teal-400', border: 'border-teal-500/50', bg: 'bg-teal-500/10', activeBorder: 'border-teal-400', activeBg: 'bg-teal-500/25' }
 	},
 	status: {
 		Planning: { text: 'text-zinc-600 dark:text-zinc-400', border: 'border-zinc-500/50', bg: 'bg-zinc-500/10', activeBorder: 'border-zinc-400', activeBg: 'bg-zinc-500/25' },

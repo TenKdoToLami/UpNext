@@ -28,7 +28,8 @@ const TYPE_COLOR_NAMES = {
 	Game: 'emerald',
 	'Visual Novel': 'cyan',
 	'Board Game': 'orange',
-	Podcast: 'indigo'
+	Podcast: 'indigo',
+	Audiobook: 'teal'
 };
 
 const STATUS_COLOR_NAMES = {
@@ -50,6 +51,7 @@ const ELEMENT_COLOR_NAMES = {
 	series: 'amber',
 	game: 'emerald',
 	podcast: 'indigo',
+	audiobook: 'teal',
 	planning: 'zinc',
 	reading: 'sky',
 	watching: 'sky',
@@ -82,7 +84,7 @@ export function updateFormUI() {
 
 	markStepSkipped('step-9', !isFieldVisible('notes'));
 
-	const hasChildItems = ['Book', 'Series', 'Anime', 'Game', 'Visual Novel', 'Board Game', 'Podcast'].includes(type);
+	const hasChildItems = ['Book', 'Series', 'Anime', 'Game', 'Visual Novel', 'Board Game', 'Podcast', 'Audiobook'].includes(type);
 	const showForStats = isFieldVisible('technical_stats');
 	const showForChildren = isFieldVisible('series_number') && hasChildItems;
 	markStepSkipped('step-10', !showForStats && !showForChildren);

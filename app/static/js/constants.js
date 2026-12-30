@@ -12,7 +12,7 @@
 export const CORE_MEDIA_TYPES = ['Anime', 'Manga', 'Book', 'Movie', 'Series'];
 
 /** Optional media types disabled by default (opt-in via Settings) */
-export const OPTIONAL_MEDIA_TYPES = ['Game', 'Visual Novel', 'Board Game', 'Podcast'];
+export const OPTIONAL_MEDIA_TYPES = ['Game', 'Visual Novel', 'Board Game', 'Podcast', 'Audiobook'];
 
 /** Available media types */
 export const MEDIA_TYPES = [...CORE_MEDIA_TYPES, ...OPTIONAL_MEDIA_TYPES];
@@ -143,6 +143,16 @@ export const MEDIA_TYPE_REGISTRY = {
 		statusLabels: { 'Reading/Watching': 'Listening' },
 		rereadLabel: 'Relistened',
 		optional: true
+	},
+	Audiobook: {
+		color: '#14b8a6',
+		defaultProvider: 'itunes',
+		providers: ['itunes', 'openlibrary', 'googlebooks'],
+		unitPrefix: 'Ch ',
+		childLabel: 'Parts',
+		statusLabels: { 'Reading/Watching': 'Listening' },
+		rereadLabel: 'Relistened',
+		optional: true
 	}
 };
 
@@ -221,7 +231,8 @@ export const ICON_MAP = {
 	'Game': 'gamepad-2',
 	'Visual Novel': 'book-open',
 	'Board Game': 'dices',
-	'Podcast': 'mic'
+	'Podcast': 'mic',
+	'Audiobook': 'headphones'
 };
 
 /** Lucide icon names for each status type */
@@ -258,7 +269,8 @@ export const TYPE_COLOR_MAP = {
 	'Game': 'text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30 bg-emerald-100 dark:bg-emerald-500/10 hover:bg-emerald-200 dark:hover:bg-emerald-500/20 ring-emerald-500',
 	'Visual Novel': 'text-cyan-600 dark:text-cyan-400 border-cyan-300 dark:border-cyan-500/30 bg-cyan-100 dark:bg-cyan-500/10 hover:bg-cyan-200 dark:hover:bg-cyan-500/20 ring-cyan-500',
 	'Board Game': 'text-orange-600 dark:text-orange-400 border-orange-300 dark:border-orange-500/30 bg-orange-100 dark:bg-orange-500/10 hover:bg-orange-200 dark:hover:bg-orange-500/20 ring-orange-500',
-	'Podcast': 'text-indigo-600 dark:text-indigo-400 border-indigo-300 dark:border-indigo-500/30 bg-indigo-100 dark:bg-indigo-500/10 hover:bg-indigo-200 dark:hover:bg-indigo-500/20 ring-indigo-500'
+	'Podcast': 'text-indigo-600 dark:text-indigo-400 border-indigo-300 dark:border-indigo-500/30 bg-indigo-100 dark:bg-indigo-500/10 hover:bg-indigo-200 dark:hover:bg-indigo-500/20 ring-indigo-500',
+	'Audiobook': 'text-teal-600 dark:text-teal-400 border-teal-300 dark:border-teal-500/30 bg-teal-100 dark:bg-teal-500/10 hover:bg-teal-200 dark:hover:bg-teal-500/20 ring-teal-500'
 };
 
 /** Canonical hex colors shared by charts and tooltips */
@@ -271,7 +283,8 @@ export const TYPE_HEX_COLORS = {
 	Game: '#059669',
 	'Visual Novel': '#0891b2',
 	'Board Game': '#ea580c',
-	Podcast: '#4f46e5'
+	Podcast: '#4f46e5',
+	Audiobook: '#0d9488'
 };
 
 export const STATUS_HEX_COLORS = {
@@ -313,7 +326,8 @@ export const LINK_SUGGESTIONS = {
 	'Game': ['Steam', 'IGDB', 'HowLongToBeat', 'Wikipedia', 'Fandom'],
 	'Visual Novel': ['VNDB', 'Steam', 'Wikipedia', 'Fandom'],
 	'Board Game': ['BoardGameGeek', 'Publisher', 'Wikipedia'],
-	'Podcast': ['Spotify', 'Apple Podcasts', 'Pocket Casts', 'Official Site']
+	'Podcast': ['Spotify', 'Apple Podcasts', 'Pocket Casts', 'Official Site'],
+	'Audiobook': ['Audible', 'Libro.fm', 'Storytel', 'Apple Books', 'Goodreads']
 };
 
 // ============================================================================
