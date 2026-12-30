@@ -445,9 +445,7 @@ def test_probe_remote_server_reports_schema_signatures_on_mismatch(app):
         def get(self, *_args, **_kwargs):
             return _FakeResp()
 
-    result = probe_remote_server(
-        "http://100.64.0.10:5000", app, session=_FakeSession()
-    )
+    result = probe_remote_server("http://100.64.0.10:5000", app, session=_FakeSession())
     assert result["ready"] is False
     assert result["schemaCompatible"] is False
     assert local_sig in result["message"]
