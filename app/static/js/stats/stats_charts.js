@@ -71,12 +71,13 @@ function buildChartOptions({
 	datalabelsFontSize = 12,
 	scales = {},
 	cutout = 0,
-	tooltipCallbacks = undefined
+	tooltipCallbacks = undefined,
+	interaction = { mode: 'nearest', intersect: true }
 } = {}) {
 	return {
 		responsive: true,
 		maintainAspectRatio: false,
-		interaction: { mode: 'index', intersect: false },
+		interaction,
 		cutout,
 		scales,
 		layout: { padding: 20 },
@@ -339,7 +340,7 @@ function externalTooltipHandler(context) {
 	const chartWidth = chart.width;
 	const tooltipWidth = tooltipEl.offsetWidth || 160;
 	const x = tooltip.caretX;
-	const offset = 30;
+	const offset = 14;
 
 	if (x + offset + tooltipWidth > chartWidth) {
 		tooltipEl.style.left = `${positionX + x - offset}px`;
@@ -598,6 +599,7 @@ export function renderGrowthChart(stats) {
 		},
 		options: buildChartOptions({
 			datalabelsDisplay: false,
+			interaction: { mode: 'index', intersect: false },
 			scales: {
 				x: {
 					grid: { display: false },
@@ -704,6 +706,7 @@ export function renderMediaGrowthChart(stats, activeMediaTypes) {
 		data: { labels: displayDates, datasets },
 		options: buildChartOptions({
 			datalabelsDisplay: false,
+			interaction: { mode: 'index', intersect: false },
 			scales: {
 				x: {
 					grid: { display: false },
@@ -846,6 +849,7 @@ export function renderConsumptionGrowthChart(stats, activeMediaTypes) {
 		data: { labels: displayDates, datasets },
 		options: buildChartOptions({
 			datalabelsDisplay: false,
+			interaction: { mode: 'index', intersect: false },
 			scales: {
 				x: {
 					grid: { display: false },
@@ -1007,6 +1011,9 @@ export function renderVintageChart(stats, activeMediaTypes) {
 		data: { labels, datasets },
 		options: buildChartOptions({
 			cutout: isDoughnut ? '75%' : 0,
+			interaction: isLine
+				? { mode: 'index', intersect: false }
+				: { mode: 'nearest', intersect: true },
 			showLegend: !isMultiDataset,
 			legendLabels: {
 				color: isDark ? '#a1a1aa' : '#71717a',
