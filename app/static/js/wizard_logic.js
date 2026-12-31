@@ -308,7 +308,10 @@ export function animateStepChange(from, to, direction) {
 	updateNavigationButtons(to);
 
 	if (to === 6) updateDynamicLinks();
-	if (to === 10 && window.renderChildren) window.renderChildren();
+	if (to === 10) {
+		if (window.updateTotalsUIForType) window.updateTotalsUIForType();
+		if (window.renderChildren) window.renderChildren();
+	}
 
 	if (to === 4) {
 		const previewImg = document.getElementById('previewImg');

@@ -373,11 +373,14 @@ export function updateChildrenTotals() {
 	const vIn = document.getElementById('volumeCount');
 
 	if (!isManual) {
-		if (epIn) epIn.value = totalEpisodes || '';
-		if (durIn && (children.length > 0 || !PLAYTIME_TYPES.includes(type))) {
+		const hasDetailedChildren = children.length > 0;
+		if (epIn && (hasDetailedChildren || !epIn.value)) epIn.value = totalEpisodes || '';
+		if (durIn && (hasDetailedChildren || !PLAYTIME_TYPES.includes(type))) {
 			durIn.value = avgDuration || '';
 		}
-		if (chIn && READING_TYPES.includes(type)) chIn.value = totalChapters || '';
+		if (chIn && READING_TYPES.includes(type) && (hasDetailedChildren || !chIn.value)) {
+			chIn.value = totalChapters || '';
+		}
 		if (wIn) {
 			if (totalWords > 0) {
 				wIn.value = totalWords;
@@ -386,13 +389,15 @@ export function updateChildrenTotals() {
 				wIn.value = pages > 0 ? pages * 250 : '';
 			}
 		}
-		if (vIn) vIn.value = state.currentChildren.length || '';
+		if (vIn && (state.currentChildren.length > 0 || !vIn.value)) {
+			vIn.value = state.currentChildren.length || '';
+		}
 	}
 
 	const canAutoEdit = PLAYTIME_TYPES.includes(type)
 		? children.length === 0
 		: state.currentChildren.length <= 1;
-	[epIn, durIn, chIn, wIn].forEach((input) => {
+	[epIn, durIn, chIn, wIn, vIn].forEach((input) => {
 		if (!input) return;
 		styleTotalsInput(input, isManual ? false : !canAutoEdit);
 	});
