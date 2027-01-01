@@ -8,10 +8,10 @@
 
 		<!-- Header -->
 		<div
-			class="px-3 py-3 sm:px-6 sm:py-5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#0c0c0e] relative">
+			class="px-3 py-3 sm:px-6 sm:py-5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 bg-white dark:bg-[#0c0c0e] relative">
 
 			<!-- Left: Quick Navigation -->
-			<div class="flex items-center sm:w-1/3 gap-2 sm:gap-3 order-1">
+			<div class="flex items-center sm:flex-1 gap-2 sm:gap-3 order-1">
 				<button id="btnCalToday" onclick="goToToday()"
 					class="px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-950/50 transition-all flex items-center gap-1.5 sm:gap-2">
 					<i data-lucide="calendar" class="w-4 h-4"></i>
@@ -25,7 +25,7 @@
 			</div>
 
 			<!-- Center: Month Navigation (Visible in Month View only) -->
-			<div id="monthNavNew" class="hidden items-center justify-center gap-1 sm:gap-2 w-full sm:w-1/3 order-3 sm:order-2 pt-1 sm:pt-0">
+			<div id="monthNavNew" class="hidden items-center justify-center gap-1 sm:gap-2 w-full sm:w-auto order-3 sm:order-2 pt-1 sm:pt-0">
 				<button type="button" onclick="navigateMonth(-1)" aria-label="Previous Month"
 					class="min-w-[40px] min-h-[40px] flex items-center justify-center p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all">
 					<i data-lucide="chevron-left" class="w-5 h-5"></i>
@@ -41,7 +41,7 @@
 			</div>
 
 			<!-- Right: View Modes & Close -->
-			<div class="flex items-center justify-end gap-2 sm:gap-3 shrink-0 sm:w-1/3 order-2 sm:order-3">
+			<div class="flex items-center justify-end gap-2 sm:gap-3 shrink-0 sm:shrink sm:flex-1 order-2 sm:order-3">
 				<div
 					class="flex p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shrink-0">
 					<button type="button" id="calViewMonth" onclick="setCalendarView('month')"

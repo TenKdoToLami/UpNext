@@ -186,7 +186,7 @@ function renderDayCell(day, dateStr, releases, isOtherMonth, isToday) {
 
 	return `
 		<div data-date="${escapeAttr(dateStr)}"
-			class="calendar-day-cell aspect-square rounded-xl flex flex-col items-stretch justify-start overflow-hidden transition-all relative group/cell cursor-pointer
+			class="calendar-day-cell min-w-0 sm:aspect-square rounded-xl flex flex-col items-stretch justify-start overflow-hidden transition-all relative group/cell cursor-pointer
 				${isOtherMonth ? 'bg-zinc-50 dark:bg-zinc-900/30' : 'bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800'}
 				${isToday ? 'ring-2 ring-emerald-500 ring-offset-2 dark:ring-offset-zinc-950' : ''}">
 			<div class="absolute top-1 left-2 z-[70] pointer-events-none">
