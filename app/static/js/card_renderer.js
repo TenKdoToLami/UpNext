@@ -476,7 +476,7 @@ export function generateCardHtml(item) {
 					</div>
 
 					<div class="flex flex-wrap items-center gap-2 text-xs font-medium text-zinc-500">
-						${isFieldVisible('authors') ? (authors.length ? `<span class="flex items-center gap-1 hover:text-zinc-800 dark:hover:text-zinc-300 transition-colors cursor-pointer" data-stop-prop="true"><i data-lucide="pen-tool" class="w-3 h-3 opacity-50"></i> ${authorsHtml}</span>` : '<span class="italic text-zinc-500">No Author/Studio</span>') : ''}
+						${isFieldVisible('authors') ? (authors.length ? `<span class="flex flex-wrap items-center gap-1 hover:text-zinc-800 dark:hover:text-zinc-300 transition-colors cursor-pointer" data-stop-prop="true"><i data-lucide="pen-tool" class="w-3 h-3 opacity-50"></i> ${authorsHtml}</span>` : '<span class="italic text-zinc-500">No Author/Studio</span>') : ''}
 					</div>
 				</div>
 			</div>
