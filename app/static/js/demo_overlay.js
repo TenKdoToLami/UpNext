@@ -274,12 +274,17 @@
 				const id = formData.id || (crypto.randomUUID ? crypto.randomUUID() : `demo-${Date.now()}`);
 				const prev = isUpdate ? existingItems.find((i) => i.id === id) || {} : {};
 
+				const activityChanged = isUpdate
+					? ['status', 'progress', 'rereadCount'].some((k) => k in formData && (formData[k] || '') !== (prev[k] || ''))
+					: formData.status !== 'Planning' || Boolean(formData.progress) || formData.rereadCount > 0;
+
 				const saved = {
 					...prev,
 					...formData,
 					id,
 					createdAt: prev.createdAt || nowIso,
 					updatedAt: nowIso,
+					lastActivityAt: activityChanged ? nowIso : (prev.lastActivityAt || null),
 					coverUrl: coverDataUrl || coverUrl || prev.coverUrl || '',
 				};
 				overlay.items.deleted = (overlay.items.deleted || []).filter((d) => d !== id);
@@ -339,7 +344,8 @@
 					nextProgress = total && total > 0 ? `${defPrefix}${Math.min(nextNum, total)}/${total}`.trim() : `${defPrefix}${nextNum}`.trim();
 				}
 			}
-			const updated = { ...target, progress: nextProgress, updatedAt: new Date().toISOString() };
+			const nowIso = new Date().toISOString();
+			const updated = { ...target, progress: nextProgress, updatedAt: nowIso, lastActivityAt: nowIso };
 			if (total && total > 0 && nextNum >= total && updated.status === 'Reading/Watching') {
 				updated.status = 'Completed';
 				if (!updated.completedAt) {

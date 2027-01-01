@@ -2,10 +2,30 @@ import { describe, expect, it } from 'vitest';
 import {
   formatMinutes,
   getItemConsumedMinutes,
+  getItemTimelineDate,
   parseProgressValue
 } from '../../app/static/js/stats/stats_calc.js';
 
 describe('stats_calc', () => {
+  describe('getItemTimelineDate', () => {
+    const dates = {
+      createdAt: '2025-01-01T10:00:00',
+      lastActivityAt: '2025-03-01T10:00:00',
+      updatedAt: '2026-12-31T10:00:00'
+    };
+
+    it('ignores later metadata edits when the last activity is known', () => {
+      expect(getItemTimelineDate({ ...dates, status: 'Dropped' })).toBe(dates.lastActivityAt);
+    });
+
+    it('prefers the completion date and falls back to updatedAt, then createdAt', () => {
+      expect(getItemTimelineDate({ ...dates, status: 'Completed', completedAt: '2025-02-01' })).toBe('2025-02-01');
+      expect(getItemTimelineDate({ ...dates, lastActivityAt: null, status: 'Planning' })).toBe(dates.updatedAt);
+      expect(getItemTimelineDate({ createdAt: dates.createdAt })).toBe(dates.createdAt);
+      expect(getItemTimelineDate({})).toBeNull();
+    });
+  });
+
   describe('parseProgressValue', () => {
     it('parses fractions, prefixed counts, and ignores years', () => {
       expect(parseProgressValue('12/24')).toBe(12);

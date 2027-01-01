@@ -35,6 +35,8 @@ export function toTimelineIsoDay(raw) {
 
 /**
  * Returns the prioritized timeline date string for an item.
+ * Uses the last status/progress/repeat change, so plain metadata edits (which only bump
+ * ``updatedAt``) do not make an old item look recent.
  * @param {Object} item
  * @returns {string|null}
  */
@@ -42,7 +44,7 @@ export function getItemTimelineDate(item) {
 	if (item.completedAt && ['Completed', 'Anticipating'].includes(item.status)) {
 		return item.completedAt;
 	}
-	return item.updatedAt || item.createdAt || null;
+	return item.lastActivityAt || item.updatedAt || item.createdAt || null;
 }
 
 /**
