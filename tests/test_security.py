@@ -1,10 +1,11 @@
 """Security tests for filename sanitization, SSRF guards, and CSRF Origin checks."""
 
+import logging
 from pathlib import Path
 
 import pytest
 
-from app.utils import security
+from app.utils import logging_setup, security
 
 
 @pytest.mark.parametrize(
@@ -564,3 +565,32 @@ def test_remote_config_update_and_x_forwarded_port(app, client, monkeypatch):
         assert demo_resp.status_code == 403
     finally:
         app.config["TESTING"] = True
+
+
+def test_log_output_redacts_provider_api_keys(tmp_path: Path, monkeypatch):
+    """Provider keys must never reach app.log through urllib3 URLs or tracebacks."""
+    monkeypatch.setattr(logging_setup, "get_data_dir", lambda: str(tmp_path))
+    root = logging.getLogger()
+    saved_handlers, saved_level = root.handlers[:], root.level
+    root.handlers = []
+    try:
+        logging_setup.setup_logging()
+        logging.getLogger("urllib3.connectionpool").debug(
+            '%s "GET %s HTTP/1.1"',
+            "https://api.themoviedb.org:443",
+            "/3/search/movie?query=Cats&api_key=s3cret1&language=en",
+        )
+        try:
+            raise RuntimeError("404 for url: https://example.com/v1?key=s3cret2")
+        except RuntimeError:
+            logging.getLogger("app").exception("Lookup failed")
+        for handler in root.handlers:
+            handler.close()
+    finally:
+        root.handlers = saved_handlers
+        root.setLevel(saved_level)
+
+    text = (tmp_path / "app.log").read_text(encoding="utf-8")
+    assert "s3cret" not in text
+    assert "query=Cats&api_key=[REDACTED]&language=en" in text
+    assert "?key=[REDACTED]" in text

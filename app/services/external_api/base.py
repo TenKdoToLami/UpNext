@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 from app.utils.constants import APP_VERSION
+from app.utils.logging_setup import redact_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,6 @@ _BLOCK_END_RE = re.compile(r"</\s*(?:p|div|li|h[1-6])\s*>", re.I)
 _TAG_RE = re.compile(r"<[^>]+>")
 _WHITESPACE_RE = re.compile(r"[ \t]+")
 _MULTI_NL_RE = re.compile(r"\n{3,}")
-_SECRET_QUERY_RE = re.compile(r"([?&](?:api_key|key)=)[^&\s]+", re.I)
 _YEAR_RE = re.compile(r"\b(\d{4})\b")
 _DATE_YMD_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 _DATE_YM_RE = re.compile(r"(\d{4})-(\d{2})")
@@ -230,7 +230,7 @@ class BaseAPIClient(ABC):
     @staticmethod
     def redact_secrets(message: object) -> str:
         """Redact query-string API secrets before writing exceptions to logs."""
-        return _SECRET_QUERY_RE.sub(r"\1[REDACTED]", str(message))
+        return redact_secrets(message)
 
     def _perform_request(
         self,
