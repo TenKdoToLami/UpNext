@@ -113,6 +113,28 @@ function setupIntersectionObserver() {
 }
 
 /**
+ * Re-renders one visible card in place, keeping its position, loaded cover, and keyboard focus.
+ * @param {Object} item
+ */
+export function refreshCard(item) {
+	const oldCard = document.querySelector(`#gridContainer [data-item-id="${CSS.escape(item.id)}"]`);
+	if (!oldCard) return;
+
+	const hadFocus = oldCard.contains(document.activeElement);
+	const temp = document.createElement('div');
+	temp.innerHTML = generateCardHtml(item);
+	const newCard = temp.firstElementChild;
+
+	const oldCover = oldCard.querySelector('img');
+	if (oldCover) newCard.querySelector('img')?.replaceWith(oldCover);
+
+	oldCard.replaceWith(newCard);
+	safeCreateIcons(newCard);
+	updateGridTruncation([item.id]);
+	if (hadFocus) (newCard.querySelector('[data-step-progress-id]') || newCard).focus({ preventScroll: true });
+}
+
+/**
  * Loads the next batch of items cleanly via document fragment append.
  */
 export function loadMoreItems() {

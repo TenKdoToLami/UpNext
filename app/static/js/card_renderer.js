@@ -12,7 +12,7 @@ import {
 	getStatusLabel, getRereadLabel, getChildLabel, getTypeSlug
 } from './constants.js';
 import { escapeHtml, escapeAttr, resolveCoverUrl, sanitizeUrl, toggleExpand } from './dom_utils.js';
-import { formatDisplayDate, formatDuration } from './format_utils.js';
+import { formatDisplayDate, formatDuration, renderStepProgressButton } from './format_utils.js';
 
 let interactionsBound = false;
 
@@ -45,6 +45,13 @@ export function initCardInteractions() {
 				expandEl.getAttribute('data-toggle-expand-id'),
 				expandEl.getAttribute('data-toggle-expand-type')
 			);
+			return;
+		}
+
+		const stepEl = target.closest('[data-step-progress-id]');
+		if (stepEl) {
+			event.stopPropagation();
+			window.stepProgress?.(stepEl.getAttribute('data-step-progress-id'));
 			return;
 		}
 
@@ -238,9 +245,12 @@ export function generateCardHtml(item) {
 
 	let progressHtml = '';
 	if (item.progress) {
-		progressHtml = `<div class="absolute top-3 right-3 z-20 bg-transparent backdrop-blur-md px-2 py-1 rounded-md border border-amber-500/30 shadow-lg flex items-center gap-1.5 pointer-events-none">
-					<div class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></div>
-					<span class="text-[10px] font-bold text-amber-600 dark:text-amber-300 drop-shadow-md dark:[text-shadow:0_1px_3px_rgba(0,0,0,0.9)] truncate max-w-[80px]">${escapeHtml(item.progress)}</span>
+		progressHtml = `<div class="absolute top-3 right-3 z-20 flex flex-col items-end gap-1 pointer-events-none">
+					<div class="bg-transparent backdrop-blur-md px-2 py-1 rounded-md border border-amber-500/30 shadow-lg flex items-center gap-1.5">
+						<div class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></div>
+						<span class="text-[10px] font-bold text-amber-600 dark:text-amber-300 drop-shadow-md dark:[text-shadow:0_1px_3px_rgba(0,0,0,0.9)] truncate max-w-[80px]">${escapeHtml(item.progress)}</span>
+					</div>
+					${renderStepProgressButton(item)}
 				</div>`;
 	}
 
@@ -431,7 +441,7 @@ export function generateCardHtml(item) {
 								   ${childrenListHtml}
 								</div>` : ''}
 
-								 ${isFieldVisible('progress') && item.progress ? `<div class="mt-auto pt-2"><div class="text-xs font-mono text-amber-600 dark:text-amber-500 bg-amber-500/10 border border-amber-500/20 rounded px-2 py-1 inline-block">Progress: ${escapeHtml(item.progress)}</div></div>` : ''}
+								 ${isFieldVisible('progress') && item.progress ? `<div class="mt-auto pt-2 flex items-center gap-1"><div class="text-xs font-mono text-amber-600 dark:text-amber-500 bg-amber-500/10 border border-amber-500/20 rounded px-2 py-1 inline-block">Progress: ${escapeHtml(item.progress)}</div>${renderStepProgressButton(item)}</div>` : ''}
 						   </div>
 					  </div>
 				 </div>
@@ -482,6 +492,7 @@ export function generateCardHtml(item) {
 				${isFieldVisible('progress') && item.progress ? `
 					<div class="flex items-center gap-1 justify-center">
 						<span class="text-xs font-mono font-bold text-amber-600 dark:text-amber-500 whitespace-nowrap bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">${escapeHtml(item.progress)}</span>
+						${renderStepProgressButton(item)}
 					</div>` : ''}
 			</div>
 		</div>`;

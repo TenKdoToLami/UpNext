@@ -249,6 +249,17 @@ export async function saveItem(formData) {
 	});
 }
 
+/**
+ * Adds ``delta`` to an item's progress counter.
+ * @param {string} id
+ * @param {number} [delta=1]
+ * @returns {Promise<Object>} The updated item
+ */
+export async function stepItemProgress(id, delta = 1) {
+	const data = await postJson(`/api/items/${encodeURIComponent(id)}/progress`, { delta });
+	return data.item;
+}
+
 export async function saveTag(name, color, description = '') {
 	const tagData = await postJson('/api/tags', { name, color, description });
 	state.allTags[name] = tagData;

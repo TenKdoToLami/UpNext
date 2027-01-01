@@ -12,7 +12,7 @@ import {
 import {
 	escapeHtml, escapeAttr, sanitizeUrl, resolveCoverUrl, safeCreateIcons, checkOverflow
 } from '../dom_utils.js';
-import { formatDisplayDate, formatDuration, renderTechStatsBar } from '../format_utils.js';
+import { formatDisplayDate, formatDuration, renderStepProgressButton, renderTechStatsBar } from '../format_utils.js';
 import { loadItemEvents } from '../events_carousel.js';
 
 let detailSwipeBound = false;
@@ -49,6 +49,34 @@ function bindDetailTouchSwipe() {
 }
 
 /**
+ * Renders the type, status, and progress badges shown above the title.
+ * @param {Object} item
+ * @returns {string}
+ */
+function renderBadgesHtml(item) {
+	const safeType = item.type || 'Book';
+	const displayStatus = getStatusLabel(item.status, safeType, state.mediaTypeRegistry);
+	return `
+		<span class="media-badge px-3 sm:px-4 py-1.5 rounded text-xs font-black uppercase tracking-widest flex items-center gap-1.5 transition-colors"><i data-lucide="${ICON_MAP[safeType] || 'book'}" class="w-3.5 h-3.5"></i> ${escapeHtml(safeType)}</span>
+		<span class="${STATUS_COLOR_MAP[item.status] || 'text-zinc-400'} px-3 sm:px-4 py-1.5 rounded text-xs font-black uppercase tracking-widest border border-current/20 flex items-center gap-1.5"><i data-lucide="${STATUS_ICON_MAP[item.status] || 'circle'}" class="w-3.5 h-3.5"></i> ${escapeHtml(displayStatus)}</span>
+		${isFieldVisible('progress') && item.progress ? `<span class="px-3 sm:px-4 py-1.5 rounded text-xs font-black font-mono uppercase tracking-widest border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-500 flex items-center gap-1.5">Progress: ${escapeHtml(item.progress)}</span>${renderStepProgressButton(item)}` : ''}
+	`;
+}
+
+/**
+ * Updates only the badges of an already rendered detail view.
+ * @param {Object} item
+ */
+export function updateDetailBadges(item) {
+	const badges = document.getElementById('detailBadges');
+	if (!badges) return;
+	const hadFocus = badges.contains(document.activeElement);
+	badges.innerHTML = renderBadgesHtml(item);
+	safeCreateIcons(badges);
+	if (hadFocus) badges.querySelector('[data-step-progress-id]')?.focus({ preventScroll: true });
+}
+
+/**
  * Renders the detail view for an item inside the provided container element.
  * @param {Object} item - Item to display
  * @param {HTMLElement} content - Container element
@@ -70,7 +98,6 @@ export function renderDetailView(item, content) {
 	const coverUrl = resolveCoverUrl(item.coverUrl) || null;
 	const seriesText = item.seriesNumber ? `${item.series} #${item.seriesNumber}` : (item.series || '');
 	const childLabel = getChildLabel(safeType, state.mediaTypeRegistry);
-	const displayStatus = getStatusLabel(item.status, safeType, state.mediaTypeRegistry);
 	const isBookType = ['Book', 'Manga'].includes(safeType);
 	const isPlaytimeType = ['Movie', 'Game', 'Visual Novel', 'Board Game', 'Audiobook'].includes(safeType);
 	const showChildStats = isFieldVisible('technical_stats');
@@ -183,11 +210,7 @@ export function renderDetailView(item, content) {
 				</div>
 				<div class="p-5 sm:p-10 pb-5 sm:pb-6 border-b border-zinc-100 dark:border-white/5 relative">
 					${isFieldVisible('external_links') && linksHtml ? `<div class="sm:absolute sm:top-8 sm:right-16 sm:mr-6 flex flex-wrap gap-2 mb-4 sm:mb-0 z-20">${linksHtml}</div>` : ''}
-					<div class="flex flex-wrap gap-2 mb-4 sm:mt-12">
-						<span class="media-badge px-3 sm:px-4 py-1.5 rounded text-xs font-black uppercase tracking-widest flex items-center gap-1.5 transition-colors"><i data-lucide="${ICON_MAP[safeType] || 'book'}" class="w-3.5 h-3.5"></i> ${escapeHtml(safeType)}</span>
-						<span class="${STATUS_COLOR_MAP[item.status] || 'text-zinc-400'} px-3 sm:px-4 py-1.5 rounded text-xs font-black uppercase tracking-widest border border-current/20 flex items-center gap-1.5"><i data-lucide="${STATUS_ICON_MAP[item.status] || 'circle'}" class="w-3.5 h-3.5"></i> ${escapeHtml(displayStatus)}</span>
-						${isFieldVisible('progress') && item.progress ? `<span class="px-3 sm:px-4 py-1.5 rounded text-xs font-black font-mono uppercase tracking-widest border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-500 flex items-center gap-1.5">Progress: ${escapeHtml(item.progress)}</span>` : ''}
-					</div>
+					<div id="detailBadges" class="flex flex-wrap items-center gap-2 mb-4 sm:mt-12">${renderBadgesHtml(item)}</div>
 					${isFieldVisible('tags') && tagsHtml ? `<div class="flex flex-wrap gap-1.5 mb-4">${tagsHtml}</div>` : ''}
 					<h1 class="text-3xl sm:text-5xl md:text-6xl font-heading font-black text-zinc-900 dark:text-[var(--theme-col)] leading-tight sm:leading-none tracking-tight mb-2 drop-shadow-sm break-words">${escapeHtml(item.title || '')}</h1>
 					${isFieldVisible('alternate_titles') && item.alternateTitles && item.alternateTitles.length ? `<h2 class="text-base sm:text-xl text-zinc-500 dark:text-zinc-400 font-bold mb-4 font-heading">${escapeHtml(item.alternateTitles.join(', '))}</h2>` : ''}

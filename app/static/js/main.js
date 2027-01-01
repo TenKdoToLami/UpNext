@@ -37,6 +37,7 @@ import './modals/update_guide.js';
 import './modals/backup_modal.js';
 import './modals/detail_controller.js';
 import './entry_save.js';
+import './quick_progress.js';
 import { checkDatabaseSelection } from './modals/db_manager.js';
 import {
 	updateThemeIcon, applyGridContainerClasses,

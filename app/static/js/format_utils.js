@@ -3,7 +3,7 @@
  * @module format_utils
  */
 
-import { escapeHtml } from './dom_utils.js';
+import { escapeAttr, escapeHtml } from './dom_utils.js';
 
 /**
  * Formats a duration in minutes into a concise ``Xh Ym`` string.
@@ -67,6 +67,34 @@ export function formatDisplayDate(dateOrStr, options, precision = '') {
 		return parsed.toLocaleDateString(options ? 'en-US' : undefined, options);
 	}
 	return escapeHtml(String(dateOrStr));
+}
+
+/**
+ * Checks whether an item's progress can be advanced with one tap: it must be in progress,
+ * not yet at its stated total, and hold a single counter (``Ep 8/12``, ``Ch 42``, ``34h``).
+ * Texts with several counters (``S2 E5``) are excluded because the API only steps the first number.
+ * @param {Object} item
+ * @returns {boolean}
+ */
+export function canStepProgress(item) {
+	if (item?.status !== 'Reading/Watching') return false;
+	const match = /^\D*(\d+)(?:\s*\/\s*(\d+))?\D*$/.exec(item.progress || '');
+	return Boolean(match) && (!match[2] || Number(match[1]) < Number(match[2]));
+}
+
+/**
+ * Renders the quick "+1 progress" button, or an empty string when it does not apply.
+ * Clicks are handled by the delegated listener in card_renderer.js.
+ * @param {Object} item
+ * @returns {string}
+ */
+export function renderStepProgressButton(item) {
+	if (!canStepProgress(item)) return '';
+	const label = escapeAttr(`Add 1 to progress of ${item.title || 'entry'} (${item.progress})`);
+	return `<button type="button" data-step-progress-id="${escapeAttr(item.id)}" aria-label="${label}" title="Add 1 to progress"
+		class="group/step w-11 h-11 shrink-0 flex items-center justify-center rounded-full pointer-events-auto cursor-pointer outline-none aria-busy:opacity-50 aria-busy:cursor-wait">
+		<span class="w-9 h-9 flex items-center justify-center rounded-full bg-amber-400 group-hover/step:bg-amber-300 group-active/step:scale-90 group-focus-visible/step:ring-4 ring-indigo-500 text-zinc-900 text-sm font-black shadow-lg transition-all">+1</span>
+	</button>`;
 }
 
 /**

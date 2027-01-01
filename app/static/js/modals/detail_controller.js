@@ -8,6 +8,7 @@ import { getTypeSlug } from '../constants.js';
 import { loadItems, deleteItem } from '../api_service.js';
 import { filterAndSortItems } from '../filter_engine.js';
 import { renderDetailView } from '../main_helpers.js';
+import { updateDetailBadges } from './detail_view.js';
 import { showToast, showRichToast } from '../toast.js';
 
 let currentDetailItemId = null;
@@ -59,6 +60,28 @@ export function openDetail(id) {
 	setTimeout(() => modal.classList.remove('opacity-0'), 10);
 	renderDetailView(item, content);
 	updateDetailNavButtons();
+}
+
+/**
+ * Refreshes the open detail view after its item changed, if that item is the one shown.
+ * @param {Object} item
+ * @param {boolean} [full=false] - Re-render everything (keeping scroll) instead of only the badges
+ */
+export function refreshDetail(item, full = false) {
+	if (currentDetailItemId !== item.id) return;
+	if (!full) {
+		updateDetailBadges(item);
+		return;
+	}
+
+	const content = document.getElementById('detailContent');
+	if (!content) return;
+	const contentTop = content.scrollTop;
+	const paneTop = document.getElementById('detailScrollPane')?.scrollTop || 0;
+	renderDetailView(item, content);
+	content.scrollTop = contentTop;
+	const pane = document.getElementById('detailScrollPane');
+	if (pane) pane.scrollTop = paneTop;
 }
 
 export function navigateDetail(direction) {

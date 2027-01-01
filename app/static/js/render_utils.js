@@ -6,6 +6,7 @@
 export { getCounts, renderFilters } from './filter_renderer.js';
 export {
 	renderGrid,
+	refreshCard,
 	loadMoreItems,
 	goToPage,
 	getBatchSize,
