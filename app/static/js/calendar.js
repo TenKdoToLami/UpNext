@@ -46,7 +46,11 @@ function refreshActiveCalendarView(keepDayDetail = false) {
 // MODAL CONTROLS
 // =============================================================================
 
-export function openCalendarModal() {
+/**
+ * Opens the release calendar.
+ * @param {'month'|'upcoming'|null} [view=null] - View for this opening only; defaults to the last one used
+ */
+export function openCalendarModal(view = null) {
 	const modal = document.getElementById('calendarModal');
 	if (!modal) return;
 
@@ -62,7 +66,7 @@ export function openCalendarModal() {
 	const today = new Date();
 	calendarState.currentYear = today.getFullYear();
 	calendarState.currentMonth = today.getMonth();
-	calendarState.currentView = state.calendarView || calendarState.currentView || 'month';
+	calendarState.currentView = view || state.calendarView || calendarState.currentView || 'month';
 
 	modal.classList.remove('hidden');
 	requestAnimationFrame(() => {

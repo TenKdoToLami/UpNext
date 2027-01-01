@@ -47,7 +47,8 @@ import {
 import { closeTopmostModal, initKeyboardAndMouseShortcuts } from './keyboard_shortcuts.js';
 import './calendar.js';
 import './stats.js';
-import { showToast, showRichToast } from './toast.js';
+import { formatMissedReleases } from './format_utils.js';
+import { showToast, showActionToast } from './toast.js';
 
 // =============================================================================
 // STARTUP CHECKS
@@ -130,22 +131,12 @@ function createUpdateToast(version, url, currentVersion) {
 
 async function checkOverdueReleases() {
 	try {
-		const res = await fetch(`/api/releases/overdue?limit=5&t=${Date.now()}`);
+		// count is the total number of missed releases; only items are capped by limit
+		const res = await fetch(`/api/releases/overdue?limit=1&t=${Date.now()}`);
 		if (!res.ok) return;
-		const data = await res.json();
-		if (data.count > 0 && Array.isArray(data.items)) {
-			data.items.forEach((item, index) => {
-				setTimeout(() => {
-					showRichToast({
-						title: item.item?.title || 'Unseen Release',
-						message: `Missed: ${item.content || 'New Release'} (${item.date})`,
-						coverUrl: item.item?.coverUrl,
-						type: 'info',
-						actionLabel: 'Mark as Seen',
-						onAction: () => window.toggleReleaseSeen?.(item.id, true)
-					});
-				}, index * 200);
-			});
+		const { count } = await res.json();
+		if (count > 0) {
+			showActionToast(formatMissedReleases(count), 'View in Calendar', () => window.openCalendarModal?.('upcoming'));
 		}
 	} catch (e) {
 		console.error('Error checking overdue releases:', e);

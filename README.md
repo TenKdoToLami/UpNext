@@ -23,7 +23,7 @@
 -   **Quick +1 Progress**: Advance an in-progress entry by one episode, chapter, or page straight from its card or detail view; reaching the last one marks it Completed.
 -   **Automated Technical Stats**: Automatically calculate total chapters, episode counts, and durations/playtime from child items (seasons/volumes/DLCs) with manual override support.
 -   **Tag Customization**: Create custom tags with persistent colors and descriptions to categorize your library beyond media types.
--   **Release Calendar**: Track upcoming releases in Month or Upcoming timeline views with recurring events (`daily`, `weekly`, `monthly`) and overdue notifications with a **Catch Up** workflow.
+-   **Release Calendar**: Track upcoming releases in Month or Upcoming timeline views with recurring events (`daily`, `weekly`, `monthly`) and a single startup reminder of missed releases that opens the **Catch Up** workflow.
 -   **Library Statistics**: Visualize your consumption habits with interactive Chart.js graphs (Type, Status, Rating, Time Spent with Strict Mode, Release Vintage, and Cumulative Growth).
 -   **Privacy & Hidden Vault**: Mark sensitive entries as **Hidden**, toggle global Hidden visibility (Shield icon), or inspect hidden entries exclusively with **Show ONLY Hidden**.
 -   **Multi-Database, Remote Server Linking & Auth**: Switch between isolated local SQLite libraries (e.g., "Main", "Vault") or link a remote `UpNext-server` over LAN/Tailscale/HTTPS with optional Bearer token authentication (`UPNEXT_API_TOKEN`), revision-based smart caching, immediate write-through, and remote backup/optimizer management.

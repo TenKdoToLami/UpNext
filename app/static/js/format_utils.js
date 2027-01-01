@@ -70,6 +70,15 @@ export function formatDisplayDate(dateOrStr, options, precision = '') {
 }
 
 /**
+ * Returns the startup reminder text for missed releases.
+ * @param {number} count
+ * @returns {string}
+ */
+export function formatMissedReleases(count) {
+	return `You have ${count} missed ${count === 1 ? 'release' : 'releases'}.`;
+}
+
+/**
  * Checks whether an item's progress can be advanced with one tap: it must be in progress,
  * not yet at its stated total, and hold a single counter (``Ep 8/12``, ``Ch 42``, ``34h``).
  * Texts with several counters (``S2 E5``) are excluded because the API only steps the first number.

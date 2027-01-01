@@ -88,6 +88,17 @@ def test_release_calendar_crud_recurring_and_catch_up(client, sample_item_payloa
     assert del_resp.status_code == 200
 
 
+def test_overdue_count_is_not_capped_by_limit(client):
+    """The startup reminder relies on ``count`` being the total, not the page size."""
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    for idx in range(3):
+        client.post("/api/releases", json={"date": yesterday, "content": f"Ep {idx}"})
+
+    data = client.get("/api/releases/overdue?limit=1").get_json()
+    assert data["count"] == 3
+    assert len(data["items"]) == 1
+
+
 def test_tags_crud_and_rename(client, sample_item_payload):
     """Tag API should validate hex colors, rename tags across items, and cascade deletes."""
     # Create an item containing tags ["Sci-Fi", "Thriller"]

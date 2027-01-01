@@ -505,7 +505,8 @@
 		}
 
 		if (path === '/api/releases/overdue' && method === 'GET') {
-			const resp = await nativeFetch(rawUrl, init);
+			// Always fetch the full baseline: count must be the real total, not capped by the caller's limit
+			const resp = await nativeFetch('/api/releases/overdue?limit=500', init);
 			const baseData = resp.ok ? await resp.json() : { count: 0, items: [] };
 			const overlay = loadOverlay();
 			const deletedSet = new Set((overlay.releases.deleted || []).map(String));

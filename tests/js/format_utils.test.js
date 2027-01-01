@@ -3,11 +3,19 @@ import {
   formatDisplayDate,
   formatDuration,
   formatLocalIsoDate,
+  formatMissedReleases,
   parseLocalDate,
   renderTechStatsBar
 } from '../../app/static/js/format_utils.js';
 
 describe('format_utils', () => {
+  describe('formatMissedReleases', () => {
+    it('handles singular and plural counts', () => {
+      expect(formatMissedReleases(1)).toBe('You have 1 missed release.');
+      expect(formatMissedReleases(12)).toBe('You have 12 missed releases.');
+    });
+  });
+
   describe('formatDuration', () => {
     it('formats minutes into concise hours and minutes', () => {
       expect(formatDuration(0)).toBe('');
