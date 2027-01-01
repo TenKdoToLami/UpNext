@@ -1,6 +1,9 @@
 """Tests for database management and backup/restore API endpoints."""
 
 import json
+from pathlib import Path
+
+from app.utils.backup_manager import run_auto_backup
 
 
 def test_database_create_switch_schema_and_delete(client, sample_item_payload):
@@ -395,3 +398,35 @@ def test_run_auto_backup_interval_and_remote_db_routes(client, tmp_path, monkeyp
     rm_resp = client.post("/api/database/remote/remove", json={"id": remote_id})
     assert rm_resp.status_code == 200
     assert client.get("/api/database/status").get_json()["remoteServers"] == []
+
+
+def test_invalid_settings_fall_back_instead_of_breaking_saves(app, client):
+    """Broken config values are ignored: good settings survive and backups keep working."""
+    from app.utils.config_manager import load_config, save_config
+
+    data_dir = app.config["DATA_DIR"]
+    save_config({"appSettings": {"closeBehavior": "exit"}}, data_dir=data_dir)
+
+    # A bad section in a request must not wipe the stored one.
+    assert client.post("/api/config", json={"appSettings": None}).status_code == 200
+    assert load_config(data_dir=data_dir)["appSettings"] == {"closeBehavior": "exit"}
+
+    # A config file that already contains bad values must still load, save and back up.
+    config_file = Path(data_dir) / "config.json"
+    config_file.write_text(
+        json.dumps({"theme": "dark", "appSettings": None, "window": 5}),
+        encoding="utf-8",
+    )
+    assert load_config(data_dir=data_dir) == {"theme": "dark"}
+    assert client.get("/api/backups/settings").status_code == 200
+    resp = client.post("/api/config", json={"appSettings": {"dormantMode": False}})
+    assert resp.status_code == 200
+    saved = load_config(data_dir=data_dir)
+    assert saved == {"theme": "dark", "appSettings": {"dormantMode": False}}
+
+    broken = {"backupSettings": {"maxBackups": "abc", "frequencyDays": None}}
+    save_config({"appSettings": broken}, data_dir=data_dir)
+    db_name = app.config["ACTIVE_DB"]
+    result = client.post(f"/api/backups/{db_name}").get_json()
+    assert result["status"] == "success", result
+    assert run_auto_backup(db_name, broken["backupSettings"], data_dir=data_dir) is None

@@ -69,6 +69,19 @@ def _deep_merge_dicts(base: Dict[str, Any], updates: Dict[str, Any]) -> Dict[str
     return merged
 
 
+def _drop_invalid_sections(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Drop sections that must be objects but are not, so callers fall back to defaults."""
+    cleaned: Dict[str, Any] = {}
+    for key, value in data.items():
+        if key in _NESTED_DICT_KEYS:
+            if not isinstance(value, dict):
+                logger.warning("Ignoring invalid config section: %s", key)
+                continue
+            value = _drop_invalid_sections(value)
+        cleaned[key] = value
+    return cleaned
+
+
 def _read_config_checked(data_dir: Optional[str] = None) -> Tuple[Dict[str, Any], bool]:
     """Read ``config.json`` returning ``(data, ok)`` so corrupt files are not wiped."""
     config_file = _get_config_file(data_dir)
@@ -78,7 +91,7 @@ def _read_config_checked(data_dir: Optional[str] = None) -> Tuple[Dict[str, Any]
         with open(config_file, "r", encoding="utf-8") as handle:
             loaded = json.load(handle)
         if isinstance(loaded, dict):
-            return loaded, True
+            return _drop_invalid_sections(loaded), True
         logger.error("Config file root is not a JSON object: %s", config_file)
         return {}, False
     except Exception as exc:
@@ -120,7 +133,9 @@ def save_config(new_data: Dict[str, Any], data_dir: Optional[str] = None) -> boo
                     "Refusing to overwrite unreadable config file: %s", config_file
                 )
                 return False
-            merged_config = _deep_merge_dicts(current_config, new_data)
+            merged_config = _deep_merge_dicts(
+                current_config, _drop_invalid_sections(new_data)
+            )
 
             with tempfile.NamedTemporaryFile(
                 mode="w",

@@ -237,6 +237,14 @@ def should_backup(
     return days_since_backup >= frequency_days
 
 
+def _positive_int(value: Any, default: int) -> int:
+    """Return ``value`` as an int of at least 1, or ``default`` when it is unreadable."""
+    try:
+        return max(1, int(value))
+    except (TypeError, ValueError):
+        return default
+
+
 def create_backup(
     db_name: str, max_backups: int = 3, data_dir: Optional[str] = None
 ) -> Dict[str, Any]:
@@ -272,7 +280,7 @@ def create_backup(
         logger.info("Created backup: %s", backup_filename)
 
         stat = os.stat(backup_path)
-        retention = max(1, int(max_backups))
+        retention = _positive_int(max_backups, DEFAULT_BACKUP_SETTINGS["maxBackups"])
         _prune_old_backups(
             safe_db_name,
             retention,
@@ -301,7 +309,7 @@ def _prune_old_backups(
     keep_filename: Optional[str] = None,
 ) -> None:
     """Remove oldest regular backups exceeding ``max_backups`` (preserving pre-migration backups)."""
-    retention = max(1, int(max_backups))
+    retention = _positive_int(max_backups, DEFAULT_BACKUP_SETTINGS["maxBackups"])
     backups = [
         b
         for b in list_backups(db_name, data_dir=data_dir)
@@ -448,8 +456,12 @@ def run_auto_backup(
     if not effective.get("enabled", True):
         return None
 
-    frequency = max(1, int(effective.get("frequencyDays", 7)))
-    max_backups = max(1, int(effective.get("maxBackups", 3)))
+    frequency = _positive_int(
+        effective.get("frequencyDays"), DEFAULT_BACKUP_SETTINGS["frequencyDays"]
+    )
+    max_backups = _positive_int(
+        effective.get("maxBackups"), DEFAULT_BACKUP_SETTINGS["maxBackups"]
+    )
 
     if should_backup(db_name, frequency, data_dir=data_dir):
         return create_backup(db_name, max_backups, data_dir=data_dir)
