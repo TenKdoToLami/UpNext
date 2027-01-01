@@ -11,6 +11,7 @@ All notable changes to **UpNext** are documented in this file.
 - **Production WSGI & Remote Security**: Switched embedded server from Werkzeug to **Waitress**, added opt-in `UPNEXT_API_TOKEN` Bearer authentication (`@require_local_or_token`) with remote client UI support, centralized `UPNEXT_PUBLIC_DEMO=1` lockdown, and sliding-window image proxy rate limiting.
 - **Opt-In SQLite WAL Mode**: Added `UPNEXT_SQLITE_WAL=1` for concurrent headless servers while keeping single-file `.db` portability as the default.
 - **Quick +1 Progress**: In-progress cards (grid and list) and the detail view have a **+1** button that advances the episode, chapter, or page counter in place and completes the entry at its last unit.
+- **Save Now in the Entry Wizard**: Once the title is filled in, later steps offer **Save now** to skip the rest.
 - **Repository Hygiene**: Added `.env.example`, `CHANGELOG.md`, and `SECURITY.md`.
 
 ### Fixed

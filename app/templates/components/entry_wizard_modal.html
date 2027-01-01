@@ -752,19 +752,19 @@
 
 		<!-- Wizard Footer Navigation -->
 		<div
-			class="px-4 py-3 sm:px-8 sm:py-5 pb-safe border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-white dark:bg-[#0c0c0e] relative z-50 shrink-0">
-			<div class="hidden sm:flex gap-2 w-16 invisible"> <!-- Placeholder to balance layout -->
-				<span id="stepIndicator" class="text-xs font-mono text-zinc-600 font-bold"></span>
-			</div>
+			class="px-4 py-3 sm:px-8 sm:py-5 pb-safe border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap sm:flex-nowrap justify-between items-center gap-3 bg-white dark:bg-[#0c0c0e] relative z-50 shrink-0">
+			<span id="stepIndicator" class="hidden"></span>
 
-			<!-- Centered Dots Container -->
+			<!-- Step Dots (own row on phones) -->
 			<div id="wizardDots"
-				class="sm:absolute sm:left-1/2 sm:-translate-x-1/2 flex gap-2 sm:gap-3 overflow-x-auto no-scrollbar max-w-[45vw] sm:max-w-none">
+				class="w-full sm:w-auto flex justify-center gap-2 py-1">
 			</div>
 
-			<div class="flex gap-2 sm:gap-3 ml-auto sm:ml-0">
+			<div class="flex gap-2 sm:gap-3 ml-auto">
 				<button type="button" id="prevBtn" onclick="prevStep()"
 					class="hidden min-h-[42px] px-4 sm:px-6 py-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white text-sm font-bold transition-colors">Back</button>
+				<button type="button" id="saveNowBtn" onclick="saveEntry()" title="Save and skip the remaining steps"
+					class="hidden min-h-[42px] px-3 sm:px-5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-sm font-bold whitespace-nowrap active:scale-95 transition-all">Save now</button>
 				<button type="button" id="nextBtn" onclick="nextStep()"
 					class="min-h-[42px] bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-zinc-700 dark:hover:bg-zinc-200 px-6 sm:px-8 py-2.5 rounded-xl font-bold shadow-lg shadow-black/10 dark:shadow-white/10 text-sm active:scale-95 transition-all">Next</button>
 				<button type="button" id="submitBtn" onclick="saveEntry()"

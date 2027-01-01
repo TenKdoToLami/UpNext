@@ -9,6 +9,8 @@ import { safeCreateIcons, getRandomPastelHex } from './dom_utils.js';
 import { closeModal } from './main_helpers.js';
 import { showToast, showRichToast } from './toast.js';
 
+const REVIEW_STEP = 8;
+
 let isWizardSaving = false;
 
 function getIntOrNull(id) {
@@ -23,7 +25,9 @@ async function collectEntryFormData() {
 	const status = document.getElementById('status')?.value || 'Planning';
 	const ratingEl = document.getElementById('rating');
 	const rawRating = parseInt(ratingEl?.value, 10);
-	const isUnrated = ratingEl?.dataset?.unrated === '1';
+	// Choosing "Completed" presets a rating; drop it if the user saved before ever reaching that step
+	const skippedReview = !state.isEditMode && state.maxReachedStep < REVIEW_STEP;
+	const isUnrated = ratingEl?.dataset?.unrated === '1' || skippedReview;
 	const releaseDate = document.getElementById('releaseDate')?.value || null;
 
 	const data = {
@@ -152,16 +156,16 @@ async function finishQuickAdd() {
 
 export async function saveEntry() {
 	if (isWizardSaving) return;
-	const submitBtn = document.getElementById('submitBtn');
+	const saveButtons = ['submitBtn', 'saveNowBtn'].map((id) => document.getElementById(id)).filter(Boolean);
 
 	try {
 		isWizardSaving = true;
-		if (submitBtn) {
-			submitBtn.disabled = true;
-			submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
-			submitBtn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Saving';
-			safeCreateIcons(submitBtn);
-		}
+		saveButtons.forEach((btn) => {
+			btn.disabled = true;
+			btn.classList.add('opacity-50', 'cursor-not-allowed');
+			btn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Saving';
+			safeCreateIcons(btn);
+		});
 
 		const editorArea = document.getElementById('imageEditorArea');
 		if (editorArea && !editorArea.classList.contains('hidden') && window.imageEditor?.saveCropPromise) {
@@ -212,11 +216,12 @@ export async function saveEntry() {
 		showToast(`Failed to save entry: ${e.message}`, 'error');
 	} finally {
 		isWizardSaving = false;
-		if (submitBtn) {
-			submitBtn.disabled = false;
-			submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-			submitBtn.innerHTML = state.isEditMode ? 'Save Changes' : 'Finish';
-		}
+		saveButtons.forEach((btn) => {
+			btn.disabled = false;
+			btn.classList.remove('opacity-50', 'cursor-not-allowed');
+			if (btn.id === 'saveNowBtn') btn.textContent = 'Save now';
+			else btn.textContent = state.isEditMode ? 'Save Changes' : 'Finish';
+		});
 	}
 }
 

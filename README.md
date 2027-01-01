@@ -13,7 +13,7 @@
     -   **Keyless (out of the box)**: **AniList** (Anime, Manga, Movies, Series), **MangaDex** (Manga), **Open Library** (Books, Audiobooks), **Google Books** (Books, Audiobooks; optional API key raises quotas), **TVMaze** (Series, Anime), **Steam** (Games), **VNDB** (Visual Novels), and **Apple iTunes** (Podcasts, Audiobooks).
     -   **Optional / Keyed (configured in Settings → Other)**: **TMDB** (Movies, Series, Anime), **Comic Vine** (Manga, Books), **RAWG** (cross-platform Games), and **BoardGameGeek** (Board Games via registered Bearer token).
 -   **100% Offline Frontend**: Bundled, locally vendored UI dependencies (`Chart.js`, `chartjs-plugin-datalabels`, `SortableJS`, `Marked`, `Lucide`) and precompiled `tailwind.min.css` — zero external CDN runtime requests.
--   **Modern Wizard Entry**: A dynamic 12-step wizard that adapts its questions based on the media type and status you select, with inline Edit Mode and mobile jump navigation.
+-   **Modern Wizard Entry**: A dynamic 12-step wizard that adapts its questions based on the media type and status you select, with **Save now** to skip the remaining steps, inline Edit Mode, and mobile jump navigation.
 -   **Integrated Image Editor & Optimizer**: Native canvas cropper/resizer with a **Resolution Warning** system, plus batch WebP/AVIF/JPEG/PNG recompression under **Settings → Images**.
 -   **Advanced Search, Filtering & Grouping**:
     -   Omnisearch across Titles, Alternate Titles, Abbreviations, Authors/Studios, Series, Universe, and Tags.

@@ -86,6 +86,7 @@ export function initEditMode(id) {
 	if (wizardDots) wizardDots.classList.add('hidden');
 	if (prevBtn) prevBtn.classList.add('hidden');
 	if (nextBtn) nextBtn.classList.add('hidden');
+	document.getElementById('saveNowBtn')?.classList.add('hidden');
 	if (stepIndicator) stepIndicator.innerText = '';
 
 	// Configure Save Button

@@ -33,6 +33,8 @@ export {
 	restoreDefaultVisuals
 };
 
+const TITLE_STEP = 3;
+
 // =============================================================================
 // DUPLICATE CHECK
 // =============================================================================
@@ -378,6 +380,16 @@ export function showStep(step) {
 // NAVIGATION UI
 // =============================================================================
 
+/**
+ * Checks whether "Save now" is offered: past the title step, before the last one, title filled in.
+ * @param {number} step
+ * @param {boolean} isLastStep
+ * @returns {boolean}
+ */
+export function canSaveEarly(step, isLastStep) {
+	return step > TITLE_STEP && !isLastStep && Boolean(document.getElementById('title')?.value.trim());
+}
+
 function updateNavigationButtons(step) {
 	const prevBtn = document.getElementById('prevBtn');
 	const nextBtn = document.getElementById('nextBtn');
@@ -391,6 +403,7 @@ function updateNavigationButtons(step) {
 
 	nextBtn?.classList.toggle('hidden', isLastStep);
 	submitBtn?.classList.toggle('hidden', !isLastStep);
+	document.getElementById('saveNowBtn')?.classList.toggle('hidden', !canSaveEarly(step, isLastStep));
 }
 
 export function updateDots(currentStep) {
@@ -618,6 +631,7 @@ export function initWizard() {
 	document.getElementById('wizardDots')?.classList.remove('hidden');
 	document.getElementById('prevBtn')?.classList.add('hidden');
 	document.getElementById('nextBtn')?.classList.remove('hidden');
+	document.getElementById('saveNowBtn')?.classList.add('hidden');
 	const submitBtn = document.getElementById('submitBtn');
 	if (submitBtn) {
 		submitBtn.classList.add('hidden');
