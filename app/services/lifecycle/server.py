@@ -39,7 +39,7 @@ class _WaitressServerAdapter:
 def wait_for_server(
     host: str,
     port: int,
-    timeout: float = 5.0,
+    timeout: float = 60.0,
     failed_event: Optional[threading.Event] = None,
 ) -> bool:
     """Poll the local server socket until it accepts connections, fails, or times out."""
@@ -73,6 +73,9 @@ def start_flask_server_thread(
                 port=port,
                 threads=8,
                 channel_timeout=60,
+                # The app reads X-Forwarded-For itself to tell proxied visitors from
+                # local ones. Stripping it would grant them localhost-only admin access.
+                clear_untrusted_proxy_headers=False,
             )
             adapter = _WaitressServerAdapter(raw_server, app)
             server_ref[0] = adapter

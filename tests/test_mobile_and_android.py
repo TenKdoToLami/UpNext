@@ -278,6 +278,8 @@ def test_waitress_server_thread_starts_serves_and_shuts_down(tmp_path):
     """start_flask_server_thread should boot Waitress cleanly on an ephemeral port and serve requests."""
     import urllib.request
 
+    from flask import request
+
     from app.config import find_available_port
     from app.services.lifecycle.server import start_flask_server_thread, wait_for_server
     from app.services.lifecycle.shutdown import shutdown_runtime_resources
@@ -287,7 +289,11 @@ def test_waitress_server_thread_starts_serves_and_shuts_down(tmp_path):
     port = find_available_port("127.0.0.1")
 
     def _make_app():
-        return create_app({"TESTING": True, "DATA_DIR": str(data_dir)})
+        flask_app = create_app({"TESTING": True, "DATA_DIR": str(data_dir)})
+        flask_app.add_url_rule(
+            "/_xff", view_func=lambda: request.headers.get("X-Forwarded-For", "")
+        )
+        return flask_app
 
     thread, server_ref = start_flask_server_thread(_make_app, "127.0.0.1", port)
     try:
@@ -307,5 +313,12 @@ def test_waitress_server_thread_starts_serves_and_shuts_down(tmp_path):
             assert resp.status == 200
             body = json.loads(resp.read().decode("utf-8"))
             assert body["service"] == "UpNext"
+
+        # Proxied visitors must stay recognizable, or they would count as localhost.
+        proxied = urllib.request.Request(
+            f"http://127.0.0.1:{port}/_xff", headers={"X-Forwarded-For": "100.64.0.9"}
+        )
+        with opener.open(proxied, timeout=3) as resp:
+            assert resp.read().decode("utf-8") == "100.64.0.9"
     finally:
         shutdown_runtime_resources(server=server_ref[0])

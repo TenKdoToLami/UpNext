@@ -18,6 +18,7 @@ All notable changes to **UpNext** are documented in this file.
 - **Image Decoding**: Updated to Pillow 13 and limited cover decoding to JPEG, PNG, WebP, GIF, and AVIF.
 - **Log Secrets**: Redacted provider API keys from every log line; `urllib3` debug output previously wrote them to `app.log`.
 - **Settings Recovery**: Invalid or unreadable values in `config.json` now fall back to defaults instead of breaking settings saves and backups.
+- **Waitress Behind a Proxy**: Kept `X-Forwarded-For` under Waitress so proxied visitors are not treated as localhost, and extended the startup timeout to 60 s for large libraries.
 - **Data Integrity & Core**: Fixed SQLite engine switch race (`db.engines[None]` atomic swap with pre-swap migration), corrupt-DB-safe backup restoration, pre-migration backup pruning protection, atomic temp-staged backups, `v0`→`v3` column preservation, SSE image optimizer lock release on disconnect, and alpha preservation in `image_processor.py` and `image_editor.js`.
 - **Export Modal**: Fixed crash in `export_utils.js`, hidden-item export filtering parity, light-mode contrast, and safe frozen-mode `export_full()`.
 - **Packaging & CI**: Standardized Linux desktop builds on **WebKitGTK** with `pystray` and geometry persistence; hardened Android APK (`allowBackup="false"`, safe downloads/file chooser, WebView error recovery, server liveness probe, release signing guard); tightened GitHub Actions workflows with SHA256 checksums and test gates.
