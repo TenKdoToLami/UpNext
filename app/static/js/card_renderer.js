@@ -246,9 +246,9 @@ export function generateCardHtml(item) {
 	let progressHtml = '';
 	if (item.progress) {
 		progressHtml = `<div class="absolute top-3 right-3 z-20 flex flex-col items-end gap-1 pointer-events-none">
-					<div class="bg-transparent backdrop-blur-md px-2 py-1 rounded-md border border-amber-500/30 shadow-lg flex items-center gap-1.5">
-						<div class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></div>
-						<span class="text-[10px] font-bold text-amber-600 dark:text-amber-300 drop-shadow-md dark:[text-shadow:0_1px_3px_rgba(0,0,0,0.9)] truncate max-w-[80px]">${escapeHtml(item.progress)}</span>
+					<div class="bg-black/80 px-2 py-1 rounded-md border border-amber-400/40 shadow-lg flex items-center gap-1.5">
+						<div class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></div>
+						<span class="text-[11px] font-bold text-amber-300 truncate max-w-[88px]">${escapeHtml(item.progress)}</span>
 					</div>
 					${renderStepProgressButton(item)}
 				</div>`;
@@ -468,7 +468,7 @@ export function generateCardHtml(item) {
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
 						<div class="flex items-center gap-1.5 shrink-0 px-2 py-0.5 ${typeColorEntry} backdrop-blur-md shadow-md">
 							<i data-lucide="${ICON_MAP[safeType] || 'book'}" class="w-3.5 h-3.5"></i>
-							<span class="font-bold uppercase tracking-wide text-[9px]">${escapeHtml(safeType)}</span>
+							<span class="font-bold uppercase tracking-wide text-[10px]">${escapeHtml(safeType)}</span>
 						</div>
 
 						${isFieldVisible('series') && item.series ? `<button type="button" data-smart-filter-type="series" data-smart-filter-val="${escapeAttr(item.series)}" class="bg-transparent border-none p-0 flex items-center gap-1 text-emerald-600 dark:text-emerald-400/90 hover:text-emerald-500 dark:hover:text-emerald-300 transition-colors cursor-pointer truncate"><i data-lucide="library" class="w-3.5 h-3.5 opacity-70"></i> <span class="truncate max-w-[150px] md:max-w-[200px]">${escapeHtml(seriesDisplayText)}</span></button>` : ''}
@@ -588,7 +588,7 @@ export function generateGroupCardHtml(group) {
 					${renderCoversCollage(group.covers)}
 				</div>
 				<div class="flex flex-col gap-1.5 min-w-0 flex-1">
-					<span class="text-[9px] uppercase font-black tracking-widest text-indigo-500 dark:text-indigo-400 flex items-center gap-1">
+					<span class="text-[11px] uppercase font-black tracking-widest text-indigo-500 dark:text-indigo-400 flex items-center gap-1">
 						<i data-lucide="${groupIcon}" class="w-3 h-3"></i> ${safeType}
 					</span>
 					<h3 class="font-heading font-black text-xl md:text-2xl text-zinc-900 dark:text-zinc-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">${safeName}</h3>

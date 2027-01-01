@@ -392,7 +392,7 @@ export function renderSettings() {
 				const isFieldHidden = currentSettings.hiddenFields.includes(field.id);
 				if (field.locked === true) {
 					const affectsBadges = (field.affects || []).map(
-						(a) => `<span class="px-1.5 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-400 text-[9px] font-bold rounded uppercase">${a}</span>`
+						(a) => `<span class="px-1.5 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-400 text-[10px] font-bold rounded uppercase">${a}</span>`
 					).join('');
 
 					return `
@@ -410,7 +410,7 @@ export function renderSettings() {
 				}
 
 				const affectsBadges = (field.affects || []).map(
-					(a) => `<span class="px-1.5 py-0.5 bg-${group.color}-50 dark:bg-${group.color}-500/10 text-${group.color}-600 dark:text-${group.color}-400 text-[9px] font-bold rounded uppercase">${a}</span>`
+					(a) => `<span class="px-1.5 py-0.5 bg-${group.color}-50 dark:bg-${group.color}-500/10 text-${group.color}-600 dark:text-${group.color}-400 text-[10px] font-bold rounded uppercase">${a}</span>`
 				).join('');
 
 				return `
@@ -758,10 +758,10 @@ function renderImageGuide() {
 
 			if (isMatch) {
 				rowBg = 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-500/30';
-				statusBadge = '<span class="text-[8px] font-bold text-emerald-600 dark:text-emerald-400 uppercase flex items-center gap-1"><i data-lucide="check-circle" class="w-2.5 h-2.5"></i> Active Configuration</span>';
+				statusBadge = '<span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase flex items-center gap-1"><i data-lucide="check-circle" class="w-2.5 h-2.5"></i> Active Configuration</span>';
 			} else if (isCurrentWidth) {
 				rowBg = 'bg-indigo-50/30 dark:bg-indigo-500/5';
-				statusBadge = '<span class="text-[8px] font-bold text-indigo-400 uppercase">Selected Res</span>';
+				statusBadge = '<span class="text-[10px] font-bold text-indigo-400 uppercase">Selected Res</span>';
 			}
 
 			let sizeKB = data.sizes[w] || data.sizes[800];

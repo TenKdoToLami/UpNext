@@ -168,7 +168,7 @@ function renderDayCell(day, dateStr, releases, isOtherMonth, isToday) {
 					style="height: 100%;">
 					<div class="h-full relative" style="aspect-ratio: 3/4;">
 						${content}
-						${r.time ? `<div class="absolute bottom-1 right-1 bg-black/60 backdrop-blur-[2px] px-1.5 py-0.5 rounded text-[9px] font-bold text-white z-[71] pointer-events-none border border-white/10 ring-1 ring-black/20">${escapeHtml(r.time)}</div>` : ''}
+						${r.time ? `<div class="absolute bottom-1 right-1 bg-black/60 backdrop-blur-[2px] px-1.5 py-0.5 rounded text-[10px] font-bold text-white z-[71] pointer-events-none border border-white/10 ring-1 ring-black/20">${escapeHtml(r.time)}</div>` : ''}
 					</div>
 				</div>`;
 		}).join('')}

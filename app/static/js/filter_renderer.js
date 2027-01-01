@@ -198,7 +198,7 @@ export function renderFilters() {
 			typeHtml += `<button onclick="setFilterType('${t}')"
 					class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wide border transition-all ${btnClass} ${isActive ? 'scale-110 shadow-lg' : 'hover:scale-105'}">
 					<i data-lucide="${icon}" class="w-3.5 h-3.5 shrink-0"></i>
-					<span class="truncate">${t}</span> <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-black/20">${count}</span>
+					<span class="truncate">${t}</span> <span class="px-1.5 py-0.5 rounded-full text-[10px] bg-black/20">${count}</span>
 				</button>`;
 
 			let mobileBtnClass = isActive
@@ -256,7 +256,7 @@ export function renderFilters() {
 			} else if (!isActive && s !== 'All') {
 				btnClass = `${STATUS_COLOR_MAP[s] || ''} font-medium border bg-opacity-10`;
 			}
-			extra = `${s} <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-black/20">${count}</span>`;
+			extra = `${s} <span class="px-1.5 py-0.5 rounded-full text-[10px] bg-black/20">${count}</span>`;
 		}
 
 		return `<button onclick="setFilterStatus('${s}'); ${isMobile ? 'event.stopPropagation();' : ''}"
@@ -327,7 +327,7 @@ export function renderFilters() {
 		const anyCountClass = anyActive ? 'bg-white/20 dark:bg-black/20' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500';
 
 		const anyBtn = `<button onclick="setFilterRating('Any')" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wide border border-transparent transition-all ${anyBg}">
-			Any <span class="px-1.5 py-0.5 rounded-full text-[9px] ${anyCountClass}">${counts.ratingCounts.Any}</span>
+			Any <span class="px-1.5 py-0.5 rounded-full text-[10px] ${anyCountClass}">${counts.ratingCounts.Any}</span>
 		</button>`;
 
 		const buttonsHtml = [1, 2, 3, 4].map((r) => {
@@ -340,7 +340,7 @@ export function renderFilters() {
 				: `bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 ${colorClass} hover:scale-105 opacity-80 dark:opacity-60 hover:opacity-100`;
 
 			return `<button onclick="setFilterRating(${r})" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black uppercase transition-all duration-200 border border-transparent ${btnClass}">
-				${RATING_LABELS[r]} <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-black/10 dark:bg-black/30 text-zinc-600 dark:text-white/70 ml-1">${count}</span>
+				${RATING_LABELS[r]} <span class="px-1.5 py-0.5 rounded-full text-[10px] bg-black/10 dark:bg-black/30 text-zinc-600 dark:text-white/70 ml-1">${count}</span>
 			</button>`;
 		}).join('');
 

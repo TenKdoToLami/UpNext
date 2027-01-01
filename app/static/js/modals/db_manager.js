@@ -158,14 +158,14 @@ export async function checkDatabaseSelection(forceRender = false) {
 				: (srv.remote_db ? [srv.remote_db] : []);
 
 			if (!probe?.ready || remoteDbs.length === 0) {
-				let statusBadge = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-zinc-500/10 text-zinc-500 border border-zinc-500/20">Unverified</span>';
+				let statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-zinc-500/10 text-zinc-500 border border-zinc-500/20">Unverified</span>';
 				if (probe) {
 					if (!probe.reachable) {
-						statusBadge = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">Offline</span>';
+						statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">Offline</span>';
 					} else if (!probe.schemaCompatible) {
-						statusBadge = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Version Mismatch</span>';
+						statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Version Mismatch</span>';
 					} else if (!probe.writable) {
-						statusBadge = '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Read-Only</span>';
+						statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Read-Only</span>';
 					}
 				}
 				return `
@@ -200,7 +200,7 @@ export async function checkDatabaseSelection(forceRender = false) {
 						</div>
 						<div class="flex flex-col flex-grow min-w-0 gap-1">
 							<span class="font-bold text-zinc-700 dark:text-zinc-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors text-lg truncate">${escapeHtml(dbName.replace(/\.db$/i, ''))}</span>
-							<span class="w-fit max-w-full inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+							<span class="w-fit max-w-full inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
 								<i data-lucide="globe" class="w-2.5 h-2.5 shrink-0"></i>
 								<span class="truncate">Remote • ${escapeHtml(serverLabel)}</span>
 							</span>
