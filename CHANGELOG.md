@@ -28,6 +28,7 @@ All notable changes to **UpNext** are documented in this file.
 - **Missed Release Reminder**: Startup now shows one reminder with the total number of missed releases and a link to the calendar's Upcoming view, instead of up to five stacked pop-ups.
 - **Calendar Layout**: The close button stays in the header row on wide screens, and the Sunday column is no longer cut off on phones.
 - **Detail View Actions**: Edit and Delete are now always visible buttons on desktop instead of an overlay that only appeared when hovering the cover.
+- **Phone List Cards**: Verdict and progress are stacked again in the compact list on phones, so titles are no longer squeezed to a few letters.
 - **Badge Readability**: The progress badge on covers now has a dark backing that stays readable on any cover in both themes, and the smallest card and badge labels were enlarged to 10–11 px.
 - **Statistics Timeline**: Charts now date unfinished entries by their last status, progress, or repeat change, so editing a title or tag no longer makes an old entry look recent.
 - **Documentation & In-App Help**: Overhauled `info_modal.html`, `stats_modal.html` tooltips, `README.md`, `ARCHITECTURE.md`, `packaging/android/README.md`, and `manifest.json`.

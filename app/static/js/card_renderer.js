@@ -481,7 +481,7 @@ export function generateCardHtml(item) {
 				</div>
 			</div>
 
-			<div class="flex flex-col items-center gap-1 shrink-0 relative z-10 pl-2 ml-auto">
+			<div class="grid justify-items-center gap-1 shrink-0 relative z-10 sm:pl-2 ml-auto">
 				<div class="hidden sm:block">${statusBadge}</div>
 
 				${showRating ? `
