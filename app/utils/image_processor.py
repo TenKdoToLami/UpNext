@@ -25,6 +25,10 @@ THUMB_QUALITY = 78
 _MAX_IMAGE_PIXELS = 40_000_000
 Image.init()
 _AVIF_SUPPORTED = "AVIF" in Image.SAVE
+# Untrusted bytes only reach these decoders, not every format Pillow can parse.
+SAFE_INPUT_FORMATS = tuple(
+    fmt for fmt in ("JPEG", "PNG", "WEBP", "GIF", "AVIF") if fmt in Image.OPEN
+)
 
 
 def process_image(
@@ -52,7 +56,7 @@ def process_image(
     clamped_quality = max(10, min(100, int(quality)))
 
     try:
-        with Image.open(io.BytesIO(image_data)) as raw_img:
+        with Image.open(io.BytesIO(image_data), formats=SAFE_INPUT_FORMATS) as raw_img:
             if raw_img.width * raw_img.height > _MAX_IMAGE_PIXELS:
                 raise ValueError("Image dimensions exceed maximum allowed size")
             img = ImageOps.exif_transpose(raw_img)
@@ -100,7 +104,7 @@ def get_image_dimensions(image_data: bytes) -> Tuple[Optional[int], Optional[int
     if not image_data:
         return None, None
     try:
-        with Image.open(io.BytesIO(image_data)) as img:
+        with Image.open(io.BytesIO(image_data), formats=SAFE_INPUT_FORMATS) as img:
             return int(img.width), int(img.height)
     except Exception:
         return None, None

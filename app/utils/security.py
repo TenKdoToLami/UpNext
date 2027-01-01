@@ -18,6 +18,7 @@ from flask import Flask, current_app, has_app_context, jsonify, request
 from PIL import Image
 
 from app.utils.constants import APP_VERSION, LOCALHOST_HOSTS
+from app.utils.image_processor import SAFE_INPUT_FORMATS
 
 IPAddress = Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
 
@@ -254,7 +255,7 @@ def fetch_safe_external_image(
         raise ValueError("Too many redirects while fetching image")
 
     try:
-        with Image.open(io.BytesIO(raw_bytes)) as img:
+        with Image.open(io.BytesIO(raw_bytes), formats=SAFE_INPUT_FORMATS) as img:
             img_format = (img.format or "").upper()
             if img.width * img.height > 40_000_000:
                 raise ValueError("Image dimensions exceed maximum allowed size")

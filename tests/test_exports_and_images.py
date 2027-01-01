@@ -60,6 +60,21 @@ def test_image_processor_resizes_and_validates():
     assert get_image_dimensions(thumb_bytes) == (120, 180)
 
 
+def test_image_processor_only_decodes_safe_formats():
+    """Formats outside the allowlist must be rejected before their decoder runs."""
+    img = Image.new("RGB", (64, 64), (30, 144, 255))
+    for fmt in ("TIFF", "BMP", "PPM"):
+        buf = io.BytesIO()
+        img.save(buf, format=fmt)
+        with pytest.raises(ValueError, match="Invalid or corrupted"):
+            process_image(buf.getvalue())
+        assert get_image_dimensions(buf.getvalue()) == (None, None)
+    for fmt in ("JPEG", "PNG", "WEBP", "GIF"):
+        buf = io.BytesIO()
+        img.save(buf, format=fmt)
+        assert get_image_dimensions(buf.getvalue()) == (64, 64)
+
+
 def test_export_formats_json_csv_xml_html_and_db(client, sample_item_payload):
     """Export endpoint should produce valid pure JSON, zipped JSON/CSV/XML (formula-safe), HTML, and DB."""
     formula_item = dict(sample_item_payload)
